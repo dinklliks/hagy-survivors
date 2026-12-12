@@ -1,14 +1,15 @@
-// The street under everything: one tile (asphalt, lane marks, kerbs, pavements) painted once into
-// an offscreen canvas at the screen's pixels per metre, then stamped across the view through the
-// camera. The tile is repainted only when the scale or the pixel ratio changes (a rotation, a
-// laptop window resized), never per frame; the iOS address bar changes only the height, which
-// keeps the scale.
+// The floor under everything: one tile painted once into an offscreen canvas at the screen's
+// pixels per metre, then stamped across the view through the camera. Each place names its floor
+// (game/places.ts): the street (asphalt, lane marks, kerbs, pavements) or the wedding hall (a
+// parquet dance floor between stone-tiled sides). The tile is repainted only when the floor, the
+// scale or the pixel ratio changes (a new place, a rotation, a laptop window resized), never per
+// frame; the iOS address bar changes only the height, which keeps the scale.
 //
 // `tileOrigins` is pure and tested; painting touches the DOM and is checked in the dev server.
 
 import { createRng } from '../game/rng.ts'
 import { FLOOR_TILE_HEIGHT, FLOOR_TILE_WIDTH } from '../game/tuning.ts'
-import type { Vec } from '../game/types.ts'
+import type { FloorId, Vec } from '../game/types.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 
 /** A tile's size, in metres. */
@@ -46,8 +47,8 @@ export function tileOrigins(view: WorldRect, size: TileSize, anchor: Vec = { x: 
 // ---------- The floor ----------
 
 export interface Floor {
-  /** Draws the street under the camera's view (a `Scene`, or the first layer of one). */
-  draw(ctx: CanvasRenderingContext2D, camera: Camera): void
+  /** Draws `floor` (the street if not given) under the camera's view (the first layer of a scene). */
+  draw(ctx: CanvasRenderingContext2D, camera: Camera, floor?: FloorId): void
 }
 
 /**
@@ -59,15 +60,17 @@ const MAX_TILE_PPM = 128
 export function createFloor(): Floor {
   let tile: HTMLCanvasElement | null = null
   let tilePpm = 0
+  let tileFloor: FloorId = 'street'
 
   return {
-    draw(ctx, camera) {
+    draw(ctx, camera, floor = 'street') {
       // canvas.ts draws in CSS pixels through a transform of the device pixel ratio.
       const dpr = ctx.getTransform().a || 1
       const ppm = Math.min(MAX_TILE_PPM, camera.scale * dpr)
-      if (tile === null || ppm !== tilePpm) {
-        tile = paintTile(ppm)
+      if (tile === null || ppm !== tilePpm || floor !== tileFloor) {
+        tile = paintTile(ppm, floor)
         tilePpm = ppm
+        tileFloor = floor
       }
       // Each tile's edges are snapped to device pixels and shared with its neighbours, so the
       // stamps meet without hairline seams.
@@ -113,13 +116,23 @@ const FLECK_SEED = 0x5eed
 /** Asphalt flecks per tile (about 5 per square metre of road). */
 const FLECKS = 520
 
-function paintTile(ppm: number): HTMLCanvasElement {
+/** A floor's painter: draws one tile, in metres (FLOOR_TILE_WIDTH by FLOOR_TILE_HEIGHT). */
+type Painter = (ctx: CanvasRenderingContext2D) => void
+
+const PAINTERS: Readonly<Record<FloorId, Painter>> = { street: paintStreet, hall: paintHall }
+
+function paintTile(ppm: number, floor: FloorId): HTMLCanvasElement {
   const el = document.createElement('canvas')
   el.width = Math.max(1, Math.round(FLOOR_TILE_WIDTH * ppm))
   el.height = Math.max(1, Math.round(FLOOR_TILE_HEIGHT * ppm))
   const ctx = el.getContext('2d')!
   // Draw in metres; the rounding above is spread evenly across the tile.
   ctx.scale(el.width / FLOOR_TILE_WIDTH, el.height / FLOOR_TILE_HEIGHT)
+  PAINTERS[floor](ctx)
+  return el
+}
+
+function paintStreet(ctx: CanvasRenderingContext2D): void {
   const H = FLOOR_TILE_HEIGHT
 
   // Road.
@@ -168,6 +181,85 @@ function paintTile(ppm: number): HTMLCanvasElement {
     ctx.fillRect(PAVEMENT, i * KERB_STRIPE, KERB, KERB_STRIPE)
     ctx.fillRect(ROAD_RIGHT, i * KERB_STRIPE, KERB, KERB_STRIPE)
   }
+}
 
-  return el
+// ---------- The wedding hall's floor ----------
+
+// Across the tile, in metres from its left edge: stone tiles, a brass strip, the parquet dance
+// floor, a brass strip, stone tiles. Two tiles side by side make one wide stone aisle between
+// dance floors.
+const HALL_STONE = 3
+const HALL_STRIP = 0.12
+const PARQUET_LEFT = HALL_STONE + HALL_STRIP
+const PARQUET_RIGHT = FLOOR_TILE_WIDTH - PARQUET_LEFT
+/** Stone tiles, 1 m square, so the tile holds whole ones every way. */
+const STONE_SIZE = 1
+/** Parquet planks: their width across and their length; the length divides the tile's height. */
+const PLANK_WIDTH = 0.25
+const PLANK_LENGTH = 2
+
+// Mid-tones, as muted as the street's: a light floor would swallow the white tokens and chairs, a
+// dark one the dark outlines.
+const STONE_FILL = '#6b6670'
+const STONE_ALT = '#635e68'
+const STONE_JOINT = '#55505a'
+const STONE_VEIN = 'rgba(255, 255, 255, 0.07)'
+const BRASS = '#a2864c'
+const PARQUET = ['#7d5e43', '#755840', '#836448'] as const
+const PARQUET_JOINT = '#5c4431'
+/** A soft sheen across the dance floor, as if under the hall's lights. */
+const PARQUET_SHEEN = 'rgba(255, 236, 200, 0.06)'
+
+/** Fixed, so the hall looks the same every time. */
+const HALL_SEED = 0x4a11
+
+function paintHall(ctx: CanvasRenderingContext2D): void {
+  const H = FLOOR_TILE_HEIGHT
+  const rng = createRng(HALL_SEED)
+
+  // The stone sides: a checker of two greys, a joint round each, a faint vein across some.
+  for (const left of [0, PARQUET_RIGHT + HALL_STRIP]) {
+    for (let y = 0; y < H; y += STONE_SIZE) {
+      for (let x = left; x < left + HALL_STONE - 1e-9; x += STONE_SIZE) {
+        const odd = (Math.round(x / STONE_SIZE) + Math.round(y / STONE_SIZE)) % 2 === 1
+        ctx.fillStyle = odd ? STONE_ALT : STONE_FILL
+        ctx.fillRect(x, y, STONE_SIZE, STONE_SIZE)
+        if (rng.next() < 0.5) {
+          ctx.strokeStyle = STONE_VEIN
+          ctx.lineWidth = 0.03
+          ctx.beginPath()
+          ctx.moveTo(x + rng.range(0.1, 0.4), y + rng.range(0.1, 0.9))
+          ctx.quadraticCurveTo(x + 0.5, y + rng.range(0.2, 0.8), x + rng.range(0.6, 0.9), y + rng.range(0.1, 0.9))
+          ctx.stroke()
+        }
+      }
+    }
+    ctx.fillStyle = STONE_JOINT
+    for (let x = left; x <= left + HALL_STONE + 1e-9; x += STONE_SIZE) ctx.fillRect(x - 0.015, 0, 0.03, H)
+    for (let y = 0; y < H; y += STONE_SIZE) ctx.fillRect(left, y - 0.015, HALL_STONE, 0.03)
+  }
+
+  // The parquet: planks along the hall, each column's joints offset from its neighbour's, the
+  // offsets repeating within the tile's height so the stamps meet.
+  const columns = Math.round((PARQUET_RIGHT - PARQUET_LEFT) / PLANK_WIDTH)
+  const width = (PARQUET_RIGHT - PARQUET_LEFT) / columns
+  for (let c = 0; c < columns; c++) {
+    const x = PARQUET_LEFT + c * width
+    const offset = ((c * 0.7) % PLANK_LENGTH) - PLANK_LENGTH
+    for (let y = offset, k = 0; y < H; y += PLANK_LENGTH, k++) {
+      ctx.fillStyle = PARQUET[(c + k) % PARQUET.length]
+      ctx.fillRect(x, Math.max(0, y), width, Math.min(H, y + PLANK_LENGTH) - Math.max(0, y))
+      ctx.fillStyle = PARQUET_JOINT
+      if (y >= 0) ctx.fillRect(x, y - 0.01, width, 0.02)
+    }
+    ctx.fillStyle = PARQUET_JOINT
+    ctx.fillRect(x - 0.01, 0, 0.02, H)
+  }
+  ctx.fillStyle = PARQUET_SHEEN
+  ctx.fillRect(PARQUET_LEFT + 2, 0, (PARQUET_RIGHT - PARQUET_LEFT) / 2 - 2, H)
+
+  // The brass strips between the stone and the dance floor.
+  ctx.fillStyle = BRASS
+  ctx.fillRect(HALL_STONE, 0, HALL_STRIP, H)
+  ctx.fillRect(PARQUET_RIGHT, 0, HALL_STRIP, H)
 }

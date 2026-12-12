@@ -77,6 +77,7 @@ import type {
   InputAction,
   KillsEvent,
   Ms,
+  PlaceId,
   RunResult,
   StepInput,
   WeaponId,
@@ -100,6 +101,11 @@ import {
  * Hagy's and the weapons' numbers are read through `run.stats`, which folds the passives in.
  */
 export interface RunConfig {
+  /**
+   * The place the run is in (game/places.ts `placeConfig` sets it with the place's crowd table,
+   * bosses, Choir twist and objects); the scene draws its floor, and winning it opens the next.
+   */
+  readonly place: PlaceId
   readonly hagy: HagyTuning
   /** The crowd's kinds, its table by minute and how it walks. */
   readonly crowd: CrowdTuning
@@ -130,6 +136,7 @@ export interface RunConfig {
 }
 
 export const RUN_CONFIG: RunConfig = {
+  place: 'street',
   hagy: HAGY_TUNING,
   crowd: CROWD_TUNING,
   bosses: BOSS_TUNING,

@@ -98,7 +98,8 @@ describe('the loot pool', () => {
     expect(LOOT_TUNING.foodMinMissing).toBe(FOOD_MIN_MISSING)
     expect(RUN_CONFIG.loot).toBe(LOOT_TUNING)
     expect(FOOD_HEAL).toBe(25)
-    expect(FOOD_LOOKS).toHaveLength(3)
+    // Every place's food (the street's three, the hall's three); each place's objects leave only their own.
+    expect(FOOD_LOOKS).toHaveLength(6)
     expect(LOOT_POOL_SIZE).toBeGreaterThanOrEqual(LOOT_FOOD_LIMIT + LOOT_MAGNET_LIMIT + LOOT_CHEST_LIMIT)
   })
 

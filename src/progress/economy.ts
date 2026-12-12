@@ -4,13 +4,15 @@
 // A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
 // found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
-// the run's counts and one more run to a save (pure); `settleRun` loads the save, records the run
-// and writes it back through `KeyValueStorage`.
+// the run's counts, one more run and, for a win, the place won (which opens the next place:
+// progress/unlocks.ts) to a save (pure); `settleRun` loads the save, records the run and writes
+// it back through `KeyValueStorage`.
 
-import type { RunResult } from '../game/types.ts'
+import type { PlaceId, RunResult } from '../game/types.ts'
 import { COINS_PER_BOSS, COINS_PER_MINUTE, COINS_WIN_BONUS, KILLS_PER_COIN } from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
+import { withWin } from './unlocks.ts'
 
 /** What a run pays, so places (and tests) can pass changed copies. */
 export interface EconomyTuning {
@@ -49,11 +51,20 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
   )
 }
 
-/** `save` with a finished run added: its coins, its counts in the lifetime stats, one more run. */
-export function recordRun(save: Save, result: RunResult, coins: number = coinsFor(result)): Save {
+/**
+ * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
+ * for a win in `place` (when given), that place won.
+ */
+export function recordRun(
+  save: Save,
+  result: RunResult,
+  coins: number = coinsFor(result),
+  place: PlaceId | null = null,
+): Save {
   const stats = save.stats
+  const won = result.won && place !== null ? withWin(save, place) : save
   return {
-    ...save,
+    ...won,
     coins: save.coins + whole(coins),
     stats: {
       kills: stats.kills + whole(result.kills),
@@ -78,13 +89,17 @@ export interface Settled {
   readonly saved: boolean
 }
 
-/** Loads the save, adds the run that just ended (`recordRun`) and writes it back. Call once per run. */
+/**
+ * Loads the save, adds the run that just ended in `place` (`recordRun`) and writes it back. Call
+ * once per run.
+ */
 export function settleRun(
   storage: KeyValueStorage | undefined,
   result: RunResult,
+  place: PlaceId | null = null,
   tuning: EconomyTuning = ECONOMY,
 ): Settled {
   const coins = coinsFor(result, tuning)
-  const save = recordRun(loadSave(storage), result, coins)
+  const save = recordRun(loadSave(storage), result, coins, place)
   return { coins, save, saved: writeSave(storage, save) }
 }

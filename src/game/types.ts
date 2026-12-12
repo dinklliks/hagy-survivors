@@ -20,10 +20,11 @@ export type ShouterKindId = 'kid' | 'scooter' | 'megaphone' | 'fan' | 'bus'
 
 /**
  * The bosses' kinds (`boss` set in their tuning). A boss kind's id is also its key in content.ts
- * `bosses` (its name and face). `mini-boss` comes at 2:30, `mini-boss-2` at 5:00, `choir` is The
- * Choir, the final boss at 7:00 (choir.ts).
+ * `bosses` (its name and face). On the street `mini-boss` comes at 2:30, `mini-boss-2` at 5:00;
+ * the wedding hall has its own two (`uncle`, `dj`) at the same times; `choir` is The Choir, the
+ * final boss at 7:00 in every place (choir.ts; each place has its own twist on it).
  */
-export type BossKindId = 'mini-boss' | 'mini-boss-2' | 'choir'
+export type BossKindId = 'mini-boss' | 'mini-boss-2' | 'choir' | 'uncle' | 'dj'
 
 /** Every kind the enemy pool holds. */
 export type EnemyKindId = ShouterKindId | BossKindId
@@ -107,10 +108,26 @@ export interface BossSpec {
   readonly ahead?: number
 }
 
+// ---------- Places ----------
+
+/**
+ * The places a run can be in, in the order they open (game/places.ts): each is opened by winning
+ * the one before (progress/unlocks.ts). A place's id is also its key in content.ts `places` and in
+ * the save (`placesWon`, `bestExtra`): don't rename one once players have saves.
+ */
+export type PlaceId = 'street' | 'hall'
+
+/** The floor a place is drawn on (render/floor.ts paints each). */
+export type FloorId = 'street' | 'hall'
+
 // ---------- Street objects ----------
 
-/** The breakable things standing on the street (objects.ts). Drawn, not named. */
-export type ObjectKindId = 'bin' | 'kiosk' | 'chairs'
+/**
+ * The breakable things standing around Hagy (objects.ts). Drawn, not named. Each place has its own
+ * (`ObjectTuning.kinds`): the street's bin, kiosk and chairs; the wedding hall's round table,
+ * speaker and balloons.
+ */
+export type ObjectKindId = 'bin' | 'kiosk' | 'chairs' | 'round-table' | 'speaker' | 'balloons'
 
 /** One kind of street object's numbers (the table is `OBJECT_KINDS` in tuning.ts). */
 export interface ObjectKindTuning {
@@ -133,8 +150,11 @@ export type ObjectDrop = 'food' | 'xp' | 'magnet'
  */
 export type LootKindId = 'food' | 'magnet' | 'chest'
 
-/** Food's looks, picked by the drop's draw; all heal the same. Their shown names live in content.ts. */
-export type FoodLook = 'falafel' | 'watermelon' | 'ice-pop'
+/**
+ * Food's looks, picked by the drop's draw from the place's own (`ObjectTuning.foods`); all heal
+ * the same. Their shown names live in content.ts.
+ */
+export type FoodLook = 'falafel' | 'watermelon' | 'ice-pop' | 'skewer' | 'cake' | 'bourekas'
 
 /** Where a heal came from: food eaten off the street, the level-up health filler, or a chest. */
 export type HealSource = 'food' | 'filler' | 'chest'

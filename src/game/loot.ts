@@ -33,8 +33,11 @@ export const LOOT_FOOD = 0
 export const LOOT_MAGNET = 1
 export const LOOT_CHEST = 2
 
-/** Food's looks; a look's place in this list is the number the pool stores (`look`). */
-export const FOOD_LOOKS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop']
+/**
+ * Every food look, in every place; a look's place in this list is the number the pool stores
+ * (`look`). A place's objects leave only their own (`ObjectTuning.foods`).
+ */
+export const FOOD_LOOKS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop', 'skewer', 'cake', 'bourekas']
 
 /** The loot's numbers a run reads (`RunConfig.loot`), so upgrades and places can pass changed copies. */
 export interface LootTuning {

@@ -5,6 +5,7 @@ import type {
   BossSpec,
   CardLevel,
   EnemyKindTuning,
+  FoodLook,
   Ms,
   ObjectKindTuning,
   ShoutTuning,
@@ -150,6 +151,17 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * (RAGE_BOSS_SHARE). No token: beating it ends the run.
    */
   { id: 'choir', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true },
+  /**
+   * The wedding hall's first mini-boss (2:30, HALL_BOSSES): the uncle who won't stop dancing at
+   * Hagy. A little bigger and tougher than the street's first, as slow as a megaphone person, so
+   * the second place's first fight lasts a bit longer. Its token is again about a whole level.
+   */
+  { id: 'uncle', radius: 0.95, speed: 1.2, health: 1000, damage: 25, xp: 65, boss: true },
+  /**
+   * The wedding hall's second mini-boss (5:00): the DJ, faster than the street's second and a
+   * little tougher, so walking away buys less time.
+   */
+  { id: 'dj', radius: 1.0, speed: 1.65, health: 2700, damage: 30, xp: 120, boss: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -186,6 +198,22 @@ export const STREET_WAVES: readonly Wave[] = [
   { from: 300_000, rates: [2.2, 1.2, 0.5, 0, 0.07], health: 1.6 },
   { from: 360_000, rates: [2.5, 1.4, 0.6, 0, 0.09], health: 1.8 },
 ]
+/**
+ * The wedding hall's crowd by the minute (same kinds order). No scooters at first and never the
+ * fans' bus: kids and the guests (the fans, quick and weak) from the start, the band's singers
+ * (megaphone people) from 1:00, kids on scooters from 2:00, everyone a little tougher than on the
+ * street (the second place). About 1.8 XP a second in the first minute and 2.2 in the second, as
+ * on the street (1.8 and 2.1), so the level pace holds (tests/places.test.ts).
+ */
+export const HALL_WAVES: readonly Wave[] = [
+  { from: 0, rates: [1.2, 0, 0, 0.6, 0], health: 1.15 },
+  { from: 60_000, rates: [1.0, 0, 0.15, 0.6, 0], health: 1.2 },
+  { from: 120_000, rates: [1.2, 0.5, 0.3, 1.0, 0], health: 1.3 },
+  { from: 180_000, rates: [1.4, 0.7, 0.4, 1.1, 0], health: 1.45 },
+  { from: 240_000, rates: [1.6, 0.8, 0.5, 1.3, 0], health: 1.65 },
+  { from: 300_000, rates: [1.8, 1.0, 0.6, 1.4, 0], health: 1.85 },
+  { from: 360_000, rates: [2.0, 1.2, 0.7, 1.6, 0], health: 2.1 },
+]
 /** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
 export const CROWD_PUSH_RATE = 8
 /**
@@ -218,6 +246,12 @@ export const CHOIR_AHEAD = 4.5
 export const STREET_BOSSES: readonly BossSpec[] = [
   { kind: 'mini-boss', at: MINI_BOSS_AT },
   { kind: 'mini-boss-2', at: MINI_BOSS_2_AT },
+  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+]
+/** The wedding hall's bosses: the uncle and the DJ at the street's times, then The Choir. */
+export const HALL_BOSSES: readonly BossSpec[] = [
+  { kind: 'uncle', at: MINI_BOSS_AT },
+  { kind: 'dj', at: MINI_BOSS_2_AT },
   { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
 /** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
@@ -264,6 +298,19 @@ export const CHOIR_SPIT_GROUP = 5
 export const CHOIR_SPIT_SPREAD = 0.8
 /** The groups' kinds, in turn (each with the last row's health, like the crowd at 6:00). */
 export const CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['kid', 'scooter', 'kid', 'megaphone']
+/**
+ * The wedding hall's twist on The Choir, the hora: its rings come much faster but thinner (fewer
+ * letters, so wider gaps, a little slower), so the fight is a rhythm of steps through ring after
+ * ring; and it spits bigger groups of guests (fans) more often, like a circle dance closing in.
+ * At 10 letters about 2.7 m out the gaps already pass Hagy (CHOIR_RING_LETTERS' rule). Three rings
+ * live at once at most (life / every), 30 letters, inside CHOIR_LETTER_POOL.
+ */
+export const HALL_CHOIR_RING_EVERY: Ms = 1600
+export const HALL_CHOIR_RING_LETTERS = 10
+export const HALL_CHOIR_LETTER_SPEED = 2.6
+export const HALL_CHOIR_SPIT_EVERY: Ms = 3600
+export const HALL_CHOIR_SPIT_GROUP = 7
+export const HALL_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['fan', 'fan', 'kid', 'megaphone']
 /** As drawn: one beat of its chant (the mouth opening and closing, the crowd round it bobbing); calm: still. */
 export const CHOIR_CHANT_PERIOD: Ms = 640
 /** As drawn: its mouth stays wide open this long after each ring (the shout). */
@@ -653,6 +700,22 @@ export const OBJECT_KINDS: readonly ObjectKindTuning[] = [
   /** A stack of white plastic chairs. */
   { id: 'chairs', radius: 0.55 },
 ]
+/**
+ * The wedding hall's objects (same rules, its own drawings): a round guest table, a DJ's speaker
+ * and a bunch of balloons tied to a weight.
+ */
+export const HALL_OBJECT_KINDS: readonly ObjectKindTuning[] = [
+  /** A round table in a white cloth, a vase of flowers on it. */
+  { id: 'round-table', radius: 0.75 },
+  /** A tall black speaker on its stand. */
+  { id: 'speaker', radius: 0.4 },
+  /** Balloons on strings, tied to a little weight. */
+  { id: 'balloons', radius: 0.4 },
+]
+/** The food the street's objects leave, picked by the drop's draw (loot.ts FOOD_LOOKS holds every look). */
+export const STREET_FOODS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop']
+/** The food the wedding hall's objects leave. */
+export const HALL_FOODS: readonly FoodLook[] = ['skewer', 'cake', 'bourekas']
 /**
  * How many objects stand around Hagy. They appear on the crowd's spawn rectangle (off every
  * phone's screen) and, like a straggler, one left behind moves to the far side at a new spot, so a

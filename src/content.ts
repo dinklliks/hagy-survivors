@@ -9,7 +9,7 @@
 // game plays a generic sound (or nothing) instead.
 
 import type { VoicePack } from './audio.ts'
-import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, ShouterKindId, WeaponId } from './game/types.ts'
+import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, PlaceId, ShouterKindId, WeaponId } from './game/types.ts'
 import type { UpgradeId } from './progress/upgrades.ts'
 
 /** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
@@ -27,6 +27,22 @@ export interface BossContent {
    * If the file is missing or won't load, the silhouette is shown instead.
    */
   readonly photo: string | null
+}
+
+/**
+ * A place's words on the places screen (ui/places.ts). Short: the name on one line and the text
+ * on two on a 320 px phone.
+ */
+export interface PlaceText {
+  /** Its name, such as "הרחוב". */
+  readonly name: string
+  /** A line about it, at most about 40 characters. */
+  readonly text: string
+  /**
+   * "In it", for the next place's lock: "נפתח אחרי ניצחון <in>", such as "ברחוב". Hebrew folds
+   * "in the" into one letter, so it is written out here rather than built from the name.
+   */
+  readonly in: string
 }
 
 /** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
@@ -98,10 +114,13 @@ export interface Content {
    */
   voices: VoicePack
   /**
-   * The bosses: `mini-boss` comes at 2:30, `mini-boss-2` at 5:00, `choir` (the crowd merged into
-   * one head) at 7:00.
+   * The bosses: on the street `mini-boss` comes at 2:30, `mini-boss-2` at 5:00; in the wedding
+   * hall `uncle` and `dj` at the same times; `choir` (the crowd merged into one head) at 7:00 in
+   * every place.
    */
   bosses: BossContent[]
+  /** The places, by id, in the order they open (game/places.ts). */
+  places: Record<PlaceId, PlaceText>
   /**
    * The crowd's kinds as shown in the game (the wave banner says "<name> בדרך!", the result
    * screen). Short: one line on a 320 px phone at the banner's size, about 16 letters at most.
@@ -128,7 +147,13 @@ export const CONTENT: Content = {
     { id: 'mini-boss', name: 'ראש הצועקים', photo: null },
     { id: 'mini-boss-2', name: 'יו"ר האוהדים', photo: null },
     { id: 'choir', name: 'המקהלה', photo: null },
+    { id: 'uncle', name: 'הדוד הרוקד', photo: null },
+    { id: 'dj', name: 'הדי-ג׳יי', photo: null },
   ],
+  places: {
+    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב' },
+    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם' },
+  },
   crowdNames: {
     kid: 'ילדים',
     scooter: 'רוכבי קורקינט',
@@ -171,6 +196,9 @@ export const CONTENT: Content = {
     falafel: 'פלאפל',
     watermelon: 'אבטיח',
     'ice-pop': 'ארטיק',
+    skewer: 'שיפוד',
+    cake: 'עוגה',
+    bourekas: 'בורקס',
   },
   chest: {
     evolve: 'אבולוציה!',

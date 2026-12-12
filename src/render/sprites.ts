@@ -854,10 +854,101 @@ function paintChairs(ctx: Ctx): void {
   }
 }
 
+// The wedding hall's round table: a white cloth falling to the floor in soft folds, a gold
+// runner round its top, a small vase of pink flowers in the middle.
+const CLOTH = '#f3efe6'
+const CLOTH_FOLD = '#d6cfc0'
+const TABLE_GOLD = '#d8a93b'
+const VASE = '#9fd3e6'
+const FLOWER = '#ff7aa8'
+const FLOWER_LEAF = '#4f9a52'
+
+function paintRoundTable(ctx: Ctx): void {
+  // The cloth's skirt: straight down from the top's edge, a wavy hem.
+  ctx.beginPath()
+  ctx.moveTo(-0.82, -0.78)
+  ctx.lineTo(-0.86, -0.12)
+  for (let k = 0; k < 6; k++) ctx.quadraticCurveTo(-0.86 + (k + 0.5) * 0.287, -0.02, -0.86 + (k + 1) * 0.287, -0.12)
+  ctx.lineTo(0.82, -0.78)
+  ctx.closePath()
+  finish(ctx, CLOTH)
+  stroke(ctx, 0.025, CLOTH_FOLD, () => {
+    for (const fx of [-0.5, -0.17, 0.17, 0.5]) {
+      ctx.moveTo(fx, -0.7)
+      ctx.lineTo(fx * 1.05, -0.14)
+    }
+  })
+  // The top, seen a little from above, with its gold runner.
+  oval(ctx, 0, -0.8, 0.84, 0.26, CLOTH)
+  oval(ctx, 0, -0.8, 0.7, 0.19, TABLE_GOLD, false)
+  oval(ctx, 0, -0.8, 0.6, 0.15, CLOTH, false)
+  // The vase and its flowers.
+  box(ctx, -0.08, -1.12, 0.16, 0.3, 0.06, VASE)
+  for (const [fx, fy] of [[-0.14, -1.24], [0.13, -1.26], [0, -1.36], [-0.04, -1.18], [0.08, -1.16]] as const) {
+    disc(ctx, fx, fy, 0.075, FLOWER)
+  }
+  disc(ctx, -0.22, -1.12, 0.05, FLOWER_LEAF)
+  disc(ctx, 0.22, -1.13, 0.05, FLOWER_LEAF)
+}
+
+// The DJ's speaker: a tall black box on a tripod, two grey cones and a small blue light.
+const SPEAKER = '#26262e'
+const SPEAKER_EDGE = '#3c3c47'
+const CONE = '#7d7f8c'
+const CONE_DARK = '#4a4b55'
+const SPEAKER_LIGHT = '#5ad1ff'
+
+function paintSpeaker(ctx: Ctx): void {
+  // The tripod.
+  capsule(ctx, 0, -0.5, -0.36, -0.04, 0.06, SPEAKER_EDGE)
+  capsule(ctx, 0, -0.5, 0.36, -0.04, 0.06, SPEAKER_EDGE)
+  capsule(ctx, 0, -0.75, 0, -0.08, 0.07, SPEAKER_EDGE)
+  // The box and its cones.
+  box(ctx, -0.36, -1.9, 0.72, 1.2, 0.07, SPEAKER)
+  disc(ctx, 0, -1.08, 0.25, CONE_DARK)
+  disc(ctx, 0, -1.08, 0.16, CONE, false)
+  disc(ctx, 0, -1.08, 0.05, CONE_DARK, false)
+  disc(ctx, 0, -1.58, 0.14, CONE_DARK)
+  disc(ctx, 0, -1.58, 0.08, CONE, false)
+  disc(ctx, 0.25, -1.81, 0.035, SPEAKER_LIGHT, false)
+}
+
+// The balloons: five on strings (white, gold, pink, sky blue, white) over a small gold weight.
+const BALLOONS = ['#fbfaf5', '#f2c14e', '#ff8fb1', '#8fd3ff', '#fbfaf5'] as const
+const BALLOON_STRING = '#8a8478'
+const BALLOON_SHINE = 'rgba(255, 255, 255, 0.7)'
+const WEIGHT = '#c99a2e'
+/** Each balloon's centre, in metres from the ground point. */
+const BALLOON_AT = [[-0.3, -1.55], [0.28, -1.6], [0, -1.8], [-0.12, -1.32], [0.18, -1.3]] as const
+
+function paintBalloons(ctx: Ctx): void {
+  stroke(ctx, 0.012, BALLOON_STRING, () => {
+    for (const [bx, by] of BALLOON_AT) {
+      ctx.moveTo(0, -0.22)
+      ctx.quadraticCurveTo(bx * 0.4, (by - 0.22) / 2, bx, by + 0.2)
+    }
+  })
+  BALLOON_AT.forEach(([bx, by], k) => {
+    oval(ctx, bx, by, 0.17, 0.21, BALLOONS[k])
+    oval(ctx, bx - 0.06, by - 0.08, 0.035, 0.055, BALLOON_SHINE, false)
+  })
+  // The weight they're tied to.
+  ctx.beginPath()
+  ctx.moveTo(-0.15, -0.04)
+  ctx.lineTo(-0.1, -0.24)
+  ctx.lineTo(0.1, -0.24)
+  ctx.lineTo(0.15, -0.04)
+  ctx.closePath()
+  finish(ctx, WEIGHT)
+}
+
 const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   bin: { box: { halfWidth: 0.5, top: 1.16, bottom: 0.14 }, shadowX: 0.44, shadowY: 0.13, body: paintBin },
   kiosk: { box: { halfWidth: 1.06, top: 2.04, bottom: 0.2 }, shadowX: 0.95, shadowY: 0.18, body: paintKiosk },
   chairs: { box: { halfWidth: 0.6, top: 1.42, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.13, body: paintChairs },
+  'round-table': { box: { halfWidth: 0.92, top: 1.48, bottom: 0.2 }, shadowX: 0.9, shadowY: 0.18, body: paintRoundTable },
+  speaker: { box: { halfWidth: 0.44, top: 1.96, bottom: 0.14 }, shadowX: 0.42, shadowY: 0.12, body: paintSpeaker },
+  balloons: { box: { halfWidth: 0.5, top: 2.06, bottom: 0.12 }, shadowX: 0.24, shadowY: 0.08, body: paintBalloons },
 }
 
 /** Each kind's main colours, for the flecks it breaks into (particles.ts). */
@@ -865,6 +956,9 @@ export const OBJECT_COLORS: Readonly<Record<ObjectKindId, readonly string[]>> = 
   bin: [BIN_BODY, BIN_LID, BIN_PANEL],
   kiosk: [KIOSK_WOOD, AWNING_RED, AWNING_SAND, GOODS[0]],
   chairs: [CHAIR, CHAIR_SHADE],
+  'round-table': [CLOTH, TABLE_GOLD, FLOWER],
+  speaker: [SPEAKER, CONE, SPEAKER_LIGHT],
+  balloons: [BALLOONS[1], BALLOONS[2], BALLOONS[3], BALLOONS[0]],
 }
 
 /** Each kind's extent around its ground point, in metres (for culling and the size limit). */
@@ -872,25 +966,35 @@ export const OBJECT_BOXES: Readonly<Record<ObjectKindId, SpriteBox>> = {
   bin: OBJECT_ART.bin.box,
   kiosk: OBJECT_ART.kiosk.box,
   chairs: OBJECT_ART.chairs.box,
+  'round-table': OBJECT_ART['round-table'].box,
+  speaker: OBJECT_ART.speaker.box,
+  balloons: OBJECT_ART.balloons.box,
 }
 
+const OBJECT_KIND_IDS = Object.keys(OBJECT_ART) as ObjectKindId[]
+
 export interface ObjectSprites {
-  /** One sheet per kind painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
-  at(ppm: number): Readonly<Record<ObjectKindId, SpriteSheet>>
+  /**
+   * The sheet of every kind in `kinds` (by id) painted at `ppm` (from `spritePpm`): a kind is
+   * painted the first time it's asked for at that `ppm`, so a place paints only its own; all are
+   * repainted when `ppm` changes. Without `kinds`, every kind.
+   */
+  at(ppm: number, kinds?: readonly { readonly id: ObjectKindId }[]): Readonly<Partial<Record<ObjectKindId, SpriteSheet>>>
 }
 
 export function createObjectSprites(): ObjectSprites {
-  let sheets: Record<ObjectKindId, SpriteSheet> | null = null
+  let sheets: Partial<Record<ObjectKindId, SpriteSheet>> = {}
   let painted = 0
   return {
-    at(ppm) {
-      if (sheets === null || ppm !== painted) {
-        sheets = {
-          bin: paintObject(OBJECT_ART.bin, ppm),
-          kiosk: paintObject(OBJECT_ART.kiosk, ppm),
-          chairs: paintObject(OBJECT_ART.chairs, ppm),
-        }
+    at(ppm, kinds) {
+      if (ppm !== painted) {
+        sheets = {}
         painted = ppm
+      }
+      if (kinds === undefined) {
+        for (const id of OBJECT_KIND_IDS) sheets[id] ??= paintObject(OBJECT_ART[id], ppm)
+      } else {
+        for (let k = 0; k < kinds.length; k++) sheets[kinds[k].id] ??= paintObject(OBJECT_ART[kinds[k].id], ppm)
       }
       return sheets
     },
@@ -1050,6 +1154,90 @@ function paintIcePop(ctx: Ctx): void {
   ctx.restore()
 }
 
+// The wedding hall's food. A skewer: chunks of grilled meat with onion and pepper between them on
+// a wooden stick, lying across at a slant.
+const SKEWER_STICK = '#d9b26f'
+const MEAT = '#8a4220'
+const MEAT_GRILL = '#5a2a14'
+const ONION = '#f3e6d0'
+const PEPPER = '#e8442e'
+
+function paintSkewer(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.save()
+  ctx.translate(0, cy)
+  ctx.rotate(-0.35)
+  capsule(ctx, -0.5, 0, 0.5, 0, 0.05, SKEWER_STICK)
+  const pieces = [MEAT, ONION, MEAT, PEPPER, MEAT] as const
+  pieces.forEach((fill, k) => {
+    const px = -0.3 + k * 0.15
+    if (fill === MEAT) {
+      box(ctx, px - 0.08, -0.12, 0.16, 0.24, 0.05, MEAT)
+      stroke(ctx, 0.02, MEAT_GRILL, () => {
+        ctx.moveTo(px - 0.05, -0.06)
+        ctx.lineTo(px + 0.05, -0.1)
+        ctx.moveTo(px - 0.05, 0.06)
+        ctx.lineTo(px + 0.05, 0.02)
+      })
+    } else {
+      box(ctx, px - 0.05, -0.1, 0.1, 0.2, 0.04, fill)
+    }
+  })
+  ctx.restore()
+}
+
+// A slice of the wedding cake: white icing, two sponge layers with pink cream, a strawberry on top.
+const SPONGE = '#f6d58e'
+const ICING = '#fffaf0'
+const CREAM = '#ff9fbf'
+const STRAWBERRY = '#e8334a'
+
+function paintCake(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  // The slice from the side: a wedge, its point to the left.
+  const wedge = (top: number, bottom: number, fill: string, outline: boolean): void => {
+    ctx.beginPath()
+    ctx.moveTo(-0.42, cy + bottom)
+    ctx.lineTo(-0.42, cy + top + 0.08)
+    ctx.lineTo(0.36, cy + top)
+    ctx.lineTo(0.36, cy + bottom)
+    ctx.closePath()
+    finish(ctx, fill, outline)
+  }
+  wedge(-0.22, 0.3, SPONGE, true)
+  wedge(0.0, 0.07, CREAM, false)
+  wedge(-0.22, -0.12, ICING, false)
+  stroke(ctx, 0.01, INK, () => {
+    ctx.moveTo(-0.42, cy - 0.14)
+    ctx.lineTo(-0.42, cy + 0.3)
+  })
+  disc(ctx, 0.12, cy - 0.33, 0.1, STRAWBERRY)
+  disc(ctx, 0.1, cy - 0.42, 0.04, FLOWER_LEAF, false)
+}
+
+// Bourekas: a golden triangle of puff pastry, sesame on top.
+const PASTRY = '#e9a63d'
+const PASTRY_LIGHT = '#f7c86a'
+const SESAME = '#fff4d6'
+
+function paintBourekas(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.beginPath()
+  ctx.moveTo(-0.42, cy + 0.28)
+  ctx.quadraticCurveTo(0, cy + 0.36, 0.42, cy + 0.28)
+  ctx.quadraticCurveTo(0.12, cy - 0.1, 0.02, cy - 0.36)
+  ctx.quadraticCurveTo(-0.1, cy - 0.1, -0.42, cy + 0.28)
+  ctx.closePath()
+  finish(ctx, PASTRY)
+  stroke(ctx, 0.04, PASTRY_LIGHT, () => {
+    ctx.moveTo(-0.22, cy + 0.18)
+    ctx.quadraticCurveTo(-0.02, cy + 0.02, 0.02, cy - 0.2)
+  })
+  for (const [sx, sy] of [[-0.1, 0.1], [0.08, 0.04], [0.16, 0.16], [-0.02, 0.2], [0.02, -0.08]] as const) {
+    oval(ctx, sx, cy + sy, 0.022, 0.012, SESAME, false)
+  }
+}
+
 // The magnet: a thick red horseshoe, open side up, with silver tips.
 const MAGNET_RED = '#e5332a'
 const MAGNET_TIP = '#d9dde6'
@@ -1077,7 +1265,12 @@ const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
   falafel: { glow: FOOD_GLOW, body: paintFalafel },
   watermelon: { glow: FOOD_GLOW, body: paintWatermelon },
   'ice-pop': { glow: FOOD_GLOW, body: paintIcePop },
+  skewer: { glow: FOOD_GLOW, body: paintSkewer },
+  cake: { glow: FOOD_GLOW, body: paintCake },
+  bourekas: { glow: FOOD_GLOW, body: paintBourekas },
 }
+
+const FOOD_LOOK_IDS = Object.keys(FOOD_ART) as FoodLook[]
 
 const MAGNET_ART: LootArt = { glow: '255, 120, 120', body: paintMagnet }
 
@@ -1193,11 +1386,10 @@ export function createLootSprites(): LootSprites {
     at(ppm) {
       if (sheets === null || ppm !== painted) {
         sheets = {
-          foods: {
-            falafel: paintLoot(FOOD_ART.falafel, ppm),
-            watermelon: paintLoot(FOOD_ART.watermelon, ppm),
-            'ice-pop': paintLoot(FOOD_ART['ice-pop'], ppm),
-          },
+          foods: Object.fromEntries(FOOD_LOOK_IDS.map((look) => [look, paintLoot(FOOD_ART[look], ppm)])) as Record<
+            FoodLook,
+            SpriteSheet
+          >,
           magnet: paintLoot(MAGNET_ART, ppm),
           chest: paintLoot(CHEST_ART, ppm, CHEST_BOX, CHEST_SHINE_STEPS),
         }

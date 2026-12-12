@@ -38,8 +38,9 @@ import {
   OBJECT_XP,
   OBJECT_XP_SCATTER,
   OBJECT_XP_TOKENS,
+  STREET_FOODS,
 } from './tuning.ts'
-import type { GameEvent, Ms, ObjectDrop, ObjectKindTuning } from './types.ts'
+import type { FoodLook, GameEvent, Ms, ObjectDrop, ObjectKindTuning } from './types.ts'
 import { dropXp } from './xp.ts'
 
 /** The objects' numbers a run reads (`RunConfig.objects`), so places can pass their own. */
@@ -57,6 +58,8 @@ export interface ObjectTuning {
   readonly pileTokens: number
   /** ...scattered within this many metres of where it stood. */
   readonly pileScatter: number
+  /** The food it may leave (the place's own; at least one), picked by the drop's draw. */
+  readonly foods: readonly FoodLook[]
 }
 
 export const OBJECT_TUNING: ObjectTuning = {
@@ -67,6 +70,7 @@ export const OBJECT_TUNING: ObjectTuning = {
   pileXp: OBJECT_XP,
   pileTokens: OBJECT_XP_TOKENS,
   pileScatter: OBJECT_XP_SCATTER,
+  foods: STREET_FOODS,
 }
 
 /** No objects at all (tests that compare a run with and without them). */
@@ -306,8 +310,8 @@ export function breakMarked(run: Run): number {
 
 /**
  * Rolls what a broken object leaves at (`x`, `y`) and leaves it, all from the objects' stream:
- * one draw picks food, an XP pile or a magnet by `config.objects.drops` (and, for food, its look:
- * the draw spread over food's share). Food and a magnet go into the loot (loot.ts `placeLoot`); a
+ * one draw picks food, an XP pile or a magnet by `config.objects.drops` (and, for food, its look
+ * among the place's `foods`: the draw spread over food's share). Food and a magnet go into the loot (loot.ts `placeLoot`); a
  * pile is `pileXp` split over `pileTokens` tokens through `dropXp` (which folds into the oldest
  * token when the pool is full, so none of it is lost), each scattered evenly within `pileScatter`
  * (two more draws a token). Returns the drop.
@@ -318,8 +322,9 @@ export function leaveDrop(run: Run, x: number, y: number): ObjectDrop {
   const { food, xp, magnet } = tuning.drops
   const t = o.rng.next() * (food + xp + magnet)
   if (t < food) {
-    const look = Math.min(FOOD_LOOKS.length - 1, Math.floor((t / food) * FOOD_LOOKS.length))
-    placeLoot(run.loot, x, y, LOOT_FOOD, look, run.config.loot)
+    const foods = tuning.foods
+    const pick = foods[Math.min(foods.length - 1, Math.floor((t / food) * foods.length))]
+    placeLoot(run.loot, x, y, LOOT_FOOD, Math.max(0, FOOD_LOOKS.indexOf(pick)), run.config.loot)
     return 'food'
   }
   if (t < food + xp) {

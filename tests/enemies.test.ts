@@ -28,9 +28,20 @@ const KINDS: readonly EnemyKindTuning[] = [
 ]
 
 describe('the kinds table', () => {
-  it('has the crowd (the fans and their bus too), the two mini-bosses and The Choir, each with sane numbers', () => {
-    expect(ENEMY_KINDS.map((k) => k.id)).toEqual(['kid', 'scooter', 'megaphone', 'fan', 'bus', 'mini-boss', 'mini-boss-2', 'choir'])
-    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true])
+  it('has the crowd (the fans and their bus too), the street\'s two mini-bosses, The Choir and the hall\'s two, each with sane numbers', () => {
+    expect(ENEMY_KINDS.map((k) => k.id)).toEqual([
+      'kid',
+      'scooter',
+      'megaphone',
+      'fan',
+      'bus',
+      'mini-boss',
+      'mini-boss-2',
+      'choir',
+      'uncle',
+      'dj',
+    ])
+    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true, true, true])
     for (const k of ENEMY_KINDS) {
       expect(k.radius).toBeGreaterThan(0)
       expect(k.speed).toBeGreaterThan(0)

@@ -1,8 +1,9 @@
-// Everything the camera sees, in one fixed order, bottom to top: the floor, the "שקט" tokens, the
+// Everything the camera sees, in one fixed order, bottom to top: the floor (the run's place's,
+// floor.ts), the "שקט" tokens, the
 // "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
-// (on the ground, so it never covers a shouter), the shouters, the street objects (the bin, the
-// kiosk, the chairs: stamped from their sheets in sprites.ts, each shadow then each body, culled
-// by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
+// (on the ground, so it never covers a shouter), the shouters, the place's objects (the street's
+// bin, kiosk and chairs, the hall's tables, speakers and balloons: stamped from their sheets in
+// sprites.ts, each shadow then each body, culled by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
 // it), the crowd flying into The Choir as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
@@ -13,8 +14,8 @@
 // Later tasks fill their layer in `draw`.
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
-// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in a dark crimson shirt (the
-// second mini-boss's deep purple), its
+// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in its own dark shirt
+// (BOSS_KITS: the street's crimson and purple, the hall's green and midnight blue), its
 // face from content.ts (the photo in a circle, or the drawn silhouette), with a thick dark outline
 // and a red glowing halo that swells on each heavy step, over a red danger ring on the ground the
 // size of its body. A hit turns the halo white for a moment. Calm (reduced motion): no stomp and
@@ -121,6 +122,7 @@ import {
 import type { BossKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
+import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
@@ -546,9 +548,9 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const kinds = run.config.objects.kinds
     if (kinds.length === 0) return
     const ppm = spritePpm(camera.scale, dpr)
-    const sheets = objectSprites.at(ppm)
+    const sheets = objectSprites.at(ppm, kinds)
     for (let k = 0; k < kinds.length; k++) {
-      objectSheetOf[k] = sheets[kinds[k].id]
+      objectSheetOf[k] = sheets[kinds[k].id]!
       objectBoxOf[k] = OBJECT_BOXES[kinds[k].id]
     }
     const px = camera.scale / ppm
@@ -637,7 +639,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     draw(ctx, camera, run) {
       // canvas.ts draws in CSS pixels through a transform of the device pixel ratio.
       const dpr = ctx.getTransform().a || 1
-      floor.draw(ctx, camera)
+      floor.draw(ctx, camera, placeById(run.config.place).floor)
       const still = calm()
       drawTokens(ctx, camera, run, dpr, still)
       drawBubbleGlows(ctx, camera, run, still)
@@ -1322,12 +1324,16 @@ function cone(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number, 
 /** A boss's bobblehead is this many times Hagy's (bobblehead.ts sizes): about 4 m tall. */
 const BOSS_FIGURE_SCALE = 2.1
 /**
- * Each bobblehead boss's shirt: the first mini-boss a dark crimson, the second a deep purple, both
- * worn by no shouter and reading as trouble against the grey street.
+ * Each bobblehead boss's shirt: the street's first mini-boss a dark crimson, the second a deep
+ * purple, both worn by no shouter and reading as trouble against the grey street.
  */
 const BOSS_KITS: Readonly<Record<Exclude<BossKindId, 'choir'>, string>> = {
   'mini-boss': '#7a1526',
   'mini-boss-2': '#4b1d6e',
+  // The wedding hall's: the uncle in a dark bottle-green suit, the DJ in deep midnight blue; both
+  // dark against the hall's mid-tone floor, and neither a guest's (the fans') colour.
+  uncle: '#1f5a3a',
+  dj: '#1b2a6b',
 }
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'
