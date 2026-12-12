@@ -10,13 +10,13 @@
 // straight through them.
 //
 // Weapons break them: a weapon's shape (a card's or slipper's circle, a ring's band, the steam aura,
-// Hagy Mode's clear rectangle) marks every standing object whose body it overlaps (`markIn*`, the
-// `hit` flag), and `breakMarked`, the first thing `stepObjects` does after its timer, frees every
-// marked one in that same step and sends `objectBroken`. One touch breaks any kind (no health), a
-// projectile passing over one loses neither a hit nor its memory, and nothing here goes through
-// `damageEnemy`: breaking adds no kill, no rage and no "חגי" roll. A weapon with no shouter in its
-// range takes the nearest object as its target (`nearestObject`, `objectInCircle`), so an empty
-// street still breaks them.
+// the VAR beam's sweep, Hagy Mode's clear rectangle) marks every standing object whose body it
+// overlaps (`markIn*`, the `hit` flag), and `breakMarked`, the first thing `stepObjects` does after
+// its timer, frees every marked one in that same step and sends `objectBroken`. One touch breaks
+// any kind (no health), a projectile passing over one loses neither a hit nor its memory, and
+// nothing here goes through `damageEnemy`: breaking adds no kill, no rage and no "חגי" roll. A
+// weapon with no shouter in its range takes the nearest object as its target (`nearestObject`,
+// `objectInCircle`), so an empty street still breaks them.
 //
 // Each broken object leaves something where it stood (`leaveDrop`, one draw from the same stream):
 // food or a magnet on the ground (loot.ts), or a small pile of "שקט" tokens.
@@ -27,6 +27,7 @@ import { FOOD_LOOKS, LOOT_FOOD, LOOT_MAGNET, placeLoot } from './loot.ts'
 import { createRng, type Rng } from './rng.ts'
 import type { Run } from './run.ts'
 import { rimX, rimY } from './spawner.ts'
+import { sweepTouches } from './weapons/var.ts'
 import {
   OBJECT_COUNT,
   OBJECT_DROPS,
@@ -218,6 +219,32 @@ export function markInBand(
     const dy = objects.y[i] - y
     const d = Math.sqrt(dx * dx + dy * dy)
     if (d - body > radius || d + body < radius - band) continue
+    objects.hit[i] = 1
+    n++
+  }
+  return n
+}
+
+/**
+ * Marks every standing object whose body the VAR beam's line passed over: a line from (`x`, `y`),
+ * `length` long and `half` * 2 wide, turning from angle `from` through `span` radians (the same rule
+ * as for a shouter, weapons/var.ts `sweepTouches`). Returns how many it touches.
+ */
+export function markInSweep(
+  objects: StreetObjects,
+  kinds: readonly ObjectKindTuning[],
+  x: number,
+  y: number,
+  from: number,
+  span: number,
+  length: number,
+  half: number,
+): number {
+  let n = 0
+  for (let i = 0; i < objects.capacity; i++) {
+    if (objects.alive[i] === 0) continue
+    const body = kinds[objects.kind[i]].radius
+    if (!sweepTouches(objects.x[i] - x, objects.y[i] - y, body, from, span, length, half)) continue
     objects.hit[i] = 1
     n++
   }

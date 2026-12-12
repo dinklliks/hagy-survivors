@@ -5,7 +5,7 @@
 // by its own kind's box), the crowd flying into The Choir as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
-// effects (the whistle's rings, the flying cards and slippers), Hagy Mode's glow and shockwave,
+// effects (the whistle's rings, the VAR beam, the flying cards and slippers), Hagy Mode's glow and shockwave,
 // the "חגי" calm's ripple, The Choir's letters (under Hagy, so a ring passing over him never hides
 // him), Hagy, the calm's and Hagy Mode's tints. The particles (particles.ts) go over all of it;
 // main draws them right after the scene.
@@ -38,7 +38,11 @@
 // disc around Hagy with a rim of white puffs that turns slowly and swells for a moment on each tick
 // (still, and no swell, with reduced motion). Mom's slipper is an orange sole with a white strap,
 // at chest height over a shadow, spinning like the card (reduced motion: toe first, no spin).
-// The three read apart at phone size: a thin moving line, a filled warm patch, a solid object.
+// The VAR beam is a violet line on the ground from Hagy, as wide as it hits, with a white-hot core,
+// a dark edge and a bright tip, over a see-through violet fan of the arc it has swept so far; it
+// fades over the end of its sweep (calm: fainter, no fan).
+// They read apart at phone size: a thin growing ring, a filled warm patch, a solid object, a
+// turning line.
 //
 // The evolved forms look upgraded at a glance. The red card is bigger than the yellow one, red with
 // a white rim outside its dark outline, a gold star on its face and a longer, hotter streak, so its
@@ -70,7 +74,7 @@
 // across it now and then (none under reduced motion).
 //
 // `shouterVisible` (also the tokens', the objects', the loot's and the bosses' culling), `spriteReach`, `hagyFaint`,
-// `cardAngle`, `heldWeapon`, `waveAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
+// `cardAngle`, `heldWeapon`, `waveAlpha`, `beamAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
 // `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob` and `bossStomp` are pure and tested; drawing touches the canvas and is checked in
 // the dev server.
 
@@ -192,6 +196,17 @@ export function cardAngle(age: Ms, vx: number, vy: number, calm: boolean, period
 export function heldWeapon(weapons: readonly OwnedWeapon[], id: WeaponId): OwnedWeapon | null {
   for (const w of weapons) if (w.id === id) return w
   return null
+}
+
+/**
+ * How opaque the VAR beam is drawn, 0..1, `age` ms into a sweep of `sweep` ms: full for most of it,
+ * fading over its last fifth. Calm (reduced motion): softer throughout. 0 for a sweep with no time.
+ */
+export function beamAlpha(age: Ms, sweep: Ms, calm: boolean): number {
+  if (!(sweep > 0)) return 0
+  const t = Math.min(1, Math.max(0, age / sweep))
+  const fade = t < 0.8 ? 1 : 0.35 + (0.65 * (1 - t)) / 0.2
+  return (calm ? 0.7 : 0.95) * fade
 }
 
 /**
@@ -605,6 +620,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawLoot(ctx, camera, run, dpr, LOOT_BODY_FRAME, still)
       drawBubbles(ctx, camera, run, dpr, still)
       drawWaves(ctx, camera, run, still)
+      drawBeam(ctx, camera, run, still)
       drawFlights(ctx, camera, run.projectiles)
       drawCards(ctx, camera, run, dpr, still)
       drawSlippers(ctx, camera, run, dpr, still)
@@ -965,6 +981,63 @@ function drawFinalRing(
     ctx.lineTo(sx + c * to, sy + s * to)
   }
   ctx.stroke()
+}
+
+// ---------- The VAR beam ----------
+
+const BEAM_GLOW = '#b68cff'
+const BEAM_CORE = '#f6f0ff'
+const BEAM_EDGE = '#1a1030'
+const BEAM_FAN = 'rgba(182, 140, 255, 0.16)'
+
+/**
+ * The VAR beam while a sweep is on: from Hagy's ground point at its angle now, its length, the
+ * strip as wide as it hits; behind it the fan of arc swept so far (not calm).
+ */
+function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const beam = run.beam
+  if (!beam.active) return
+  const alpha = beamAlpha(beam.age, beam.sweep, calm)
+  if (alpha <= 0) return
+  const scale = camera.scale
+  const p = worldToScreen(camera, run.hagy)
+  const length = beam.length * scale
+  const c = Math.cos(beam.angle)
+  const s = Math.sin(beam.angle)
+  const tx = p.x + c * length
+  const ty = p.y + s * length
+  const width = Math.max(4, beam.half * 2 * scale)
+  ctx.save()
+  if (!calm && beam.angle !== beam.from) {
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = BEAM_FAN
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y)
+    ctx.arc(p.x, p.y, length, beam.from, beam.angle, beam.angle < beam.from)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(p.x, p.y)
+  ctx.lineTo(tx, ty)
+  ctx.globalAlpha = alpha * 0.55
+  ctx.strokeStyle = BEAM_EDGE
+  ctx.lineWidth = width + 3
+  ctx.stroke()
+  ctx.globalAlpha = alpha * 0.8
+  ctx.strokeStyle = BEAM_GLOW
+  ctx.lineWidth = width
+  ctx.stroke()
+  ctx.globalAlpha = alpha
+  ctx.strokeStyle = BEAM_CORE
+  ctx.lineWidth = Math.max(2, width * 0.3)
+  ctx.stroke()
+  ctx.fillStyle = BEAM_CORE
+  ctx.beginPath()
+  ctx.arc(tx, ty, width * 0.6, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.restore()
 }
 
 // ---------- The steam aura ----------

@@ -78,10 +78,14 @@ describe('realOffers', () => {
       'weapon:whistle:1',
       'weapon:steam:1',
       'weapon:slipper:1',
+      'weapon:var:1',
       'passive:pocket:1',
       'passive:lungs:1',
       'passive:legs:1',
       'passive:second-wind:1',
+      'passive:sharp-eye:1',
+      'passive:hot-blood:1',
+      'passive:quiet-reach:1',
     ])
   })
 
@@ -132,13 +136,15 @@ describe('second wind (נשימה שנייה)', () => {
     expect(keys(realOffers(createRun(1, QUIET)))).toContain('passive:second-wind:1')
   })
 
-  it('holding all 4 passives: no new passive offered, only their next levels', () => {
+  it('holding 4 passives (second wind among them): no new passive offered, only their next levels', () => {
     const run = createRun(1, QUIET)
-    for (const id of PASSIVE_IDS) givePassive(run.passives, id)
+    const four = PASSIVE_IDS.slice(0, MAX_PASSIVES)
+    expect(four).toContain('second-wind')
+    for (const id of four) givePassive(run.passives, id)
     expect(run.passives).toHaveLength(MAX_PASSIVES)
     const passives = realOffers(run).filter((o) => o.kind === 'passive')
     expect(passives.some((o) => o.kind === 'passive' && o.level === 1)).toBe(false)
-    expect(keys(passives)).toEqual(PASSIVE_IDS.map((id) => `passive:${id}:2`))
+    expect(keys(passives)).toEqual(four.map((id) => `passive:${id}:2`))
   })
 
   it('is no weapon’s partner: no pair hint, and it makes no evolution ready', () => {
@@ -148,6 +154,31 @@ describe('second wind (נשימה שנייה)', () => {
     for (const id of WEAPON_IDS) expect(WEAPONS[id].partner).not.toBe('second-wind')
     expect(pairHint(run, { kind: 'passive', id: 'second-wind', level: 1 })).toBeNull()
     expect(readyEvolutions(run)).toEqual([])
+  })
+})
+
+describe('5 weapons and 7 passives for 4 slots each', () => {
+  it('there are more of each than the caps hold', () => {
+    expect(WEAPON_IDS.length).toBe(5)
+    expect(PASSIVE_IDS.length).toBe(7)
+    expect(WEAPON_IDS.length).toBeGreaterThan(MAX_WEAPONS)
+    expect(PASSIVE_IDS.length).toBeGreaterThan(MAX_PASSIVES)
+  })
+
+  it('at both caps, only what he holds is offered: the rest stay out of the run', () => {
+    const run = createRun(1, UNARMED)
+    for (const id of ['var', 'steam', 'card', 'slipper'] as const) giveWeapon(run.weapons, id)
+    for (const id of ['quiet-reach', 'hot-blood', 'sharp-eye', 'legs'] as const) givePassive(run.passives, id)
+    expect(keys(realOffers(run))).toEqual([
+      'weapon:card:2',
+      'weapon:steam:2',
+      'weapon:slipper:2',
+      'weapon:var:2',
+      'passive:legs:2',
+      'passive:sharp-eye:2',
+      'passive:hot-blood:2',
+      'passive:quiet-reach:2',
+    ])
   })
 })
 

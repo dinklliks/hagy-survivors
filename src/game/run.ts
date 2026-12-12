@@ -75,6 +75,7 @@ import type {
   XpEvent,
 } from './types.ts'
 import { WEAPONS, giveWeapon, shownId, stepWeapons, type OwnedWeapon, type WeaponRegistry } from './weapons.ts'
+import { createVarBeam, stepBeam, type VarBeam } from './weapons/var.ts'
 import { createWhistleWaves, stepWaves, type WhistleWaves } from './weapons/whistle.ts'
 import {
   XP_TUNING,
@@ -165,6 +166,8 @@ export interface Run extends LevelProgress {
   readonly projectiles: ProjectilePool
   /** The whistle's growing rings (fixed-size pool, WHISTLE_WAVE_POOL slots). */
   readonly waves: WhistleWaves
+  /** The VAR beam's sweep, while one is on. */
+  readonly beam: VarBeam
   /** Shouters silenced so far. */
   kills: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
@@ -234,6 +237,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     weapons,
     projectiles: createProjectilePool(),
     waves: createWhistleWaves(),
+    beam: createVarBeam(),
     kills: 0,
     stepKills: createKillsEvent(),
     stepXp: { type: 'xp', amount: 0 },
@@ -322,7 +326,7 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
 /**
  * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, ready
  * weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
- * back to Hagy where he stands now), whistle rings grow. Then rage (rage.ts): the weapons' kills
+ * back to Hagy where he stands now), whistle rings grow, the VAR beam turns. Then rage (rage.ts): the weapons' kills
  * fill the meter, a full one starts Hagy Mode and its clear, and in Hagy Mode whatever touches him
  * is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
  * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
@@ -341,6 +345,7 @@ function hitCrowd(run: Run, ms: Ms): void {
   const objectKinds = run.config.objects.kinds
   stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, run.hagy, run.objects, objectKinds)
   stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, run.objects, objectKinds)
+  stepBeam(run, ms, kills)
   rollHagiDrop(run.pickups, kills, run.config.pickups)
   stepRage(run, ms, kills)
   stepHagi(run, ms, kills)
@@ -356,8 +361,9 @@ function hitCrowd(run: Run, ms: Ms): void {
  * (`levelUp`); XP that covers more levels waits for the next choice, right after the pick.
  */
 function pickUpXp(run: Run, ms: Ms): void {
-  const { hagy, config } = run
-  const got = stepXpTokens(run.tokens, hagy.x, hagy.y, run.stats.hagy.radius, ms, config.xp)
+  const { hagy, stats } = run
+  // The run's XP numbers with the quiet magnet's pickup radius folded in.
+  const got = stepXpTokens(run.tokens, hagy.x, hagy.y, stats.hagy.radius, ms, stats.xp)
   if (got > 0) {
     run.xp += got
     run.stepXp.amount = got
@@ -486,6 +492,13 @@ export function runDigest(run: Run): string {
       parts.push(wv.band[w], wv.push[w], pushed)
     }
   }
+  const bm = run.beam
+  parts.push('|', bm.dir)
+  if (bm.active) {
+    let hit = 0
+    for (let e = 0; e < bm.enemySlots; e++) hit += bm.hit[e]
+    parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, hit)
+  }
   const t = run.tokens
   parts.push('|', run.level, run.xp, t.drops)
   for (let i = 0; i < t.capacity; i++) {
@@ -516,6 +529,7 @@ export function runDigest(run: Run): string {
   for (const p of run.passives) parts.push(p.id, p.level)
   const st = run.stats
   parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.regen, st.hagy.maxSpeed)
+  parts.push(st.damageScale, st.cooldownScale, st.pickupScale, st.xp.pickupRadius)
   if (run.choice === null) parts.push('|', 'no choice')
   else parts.push('|', 'choice', run.choice.level, ...run.choice.offers.map(offerKey))
   return parts.join(' ')

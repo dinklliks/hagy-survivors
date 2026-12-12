@@ -115,11 +115,15 @@ export type ChestReward =
 
 // ---------- Weapons ----------
 
-/** The weapons a run can hold. Task 29 adds VAR. */
-export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper'
+/** The weapons a run can hold. */
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var'
 
-/** The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them. */
-export type PassiveId = 'pocket' | 'lungs' | 'legs' | 'second-wind'
+/**
+ * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
+ * `quiet-reach` is the "quiet magnet" (a wider "שקט" pickup), named so it never reads like the
+ * `magnet` drop.
+ */
+export type PassiveId = 'pocket' | 'lungs' | 'legs' | 'second-wind' | 'sharp-eye' | 'hot-blood' | 'quiet-reach'
 
 /**
  * A weapon's evolved form: the red card (bounces between shouters) and "שריקת סיום" (a wider ring
@@ -169,6 +173,19 @@ export interface SlipperLevel extends WeaponLevel {
   readonly speed: number
   /** How far it flies out before it turns back to Hagy, in metres. */
   readonly range: number
+}
+
+/**
+ * One level of the VAR beam (the table is `VAR_LEVELS` in tuning.ts): a line from Hagy that sweeps
+ * an arc across the nearest shouter, hitting each shouter it passes once per sweep.
+ */
+export interface VarLevel extends WeaponLevel {
+  /** How far the beam reaches from Hagy's centre, in metres (it fires only at something this close). */
+  readonly length: number
+  /** The angle one sweep turns through, in radians, centred on the target. */
+  readonly arc: number
+  /** How long one sweep takes, in ms (well under `cooldown`). */
+  readonly sweep: Ms
 }
 
 // ---------- Offers ----------

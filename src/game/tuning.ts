@@ -10,6 +10,7 @@ import type {
   ShouterKindId,
   SlipperLevel,
   SteamLevel,
+  VarLevel,
   Wave,
   WhistleLevel,
 } from './types.ts'
@@ -355,6 +356,23 @@ export const SLIPPER_MAX_FLIGHT: Ms = 4000
 /** ms for one full turn of a flying slipper as drawn (reduced motion: no spin, toe first). */
 export const SLIPPER_SPIN_PERIOD: Ms = 260
 
+// ---------- The VAR beam ----------
+
+/**
+ * The VAR beam's 5 levels: a line from Hagy, `length` long, that sweeps `arc` radians across the
+ * nearest shouter within `length` in `sweep` ms, hitting each shouter its line passes once a sweep.
+ * Each sweep turns the other way from the last. Slow to come back, but it cuts a slice of crowd.
+ */
+export const VAR_LEVELS: readonly VarLevel[] = [
+  { damage: 14, cooldown: 2600, length: 5, arc: 1.2, sweep: 450 },
+  { damage: 16, cooldown: 2400, length: 5.5, arc: 1.3, sweep: 450 },
+  { damage: 20, cooldown: 2200, length: 6, arc: 1.45, sweep: 500 },
+  { damage: 24, cooldown: 2000, length: 6.5, arc: 1.6, sweep: 500 },
+  { damage: 30, cooldown: 1700, length: 7, arc: 1.8, sweep: 550 },
+]
+/** The beam's width as a hit, in metres (a shouter whose body touches the line's strip is hit). */
+export const VAR_BEAM_WIDTH = 0.5
+
 // ---------- Evolutions ----------
 // A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
 // The evolved form keeps the weapon's top level for what isn't listed here, read through
@@ -610,6 +628,19 @@ export const LEGS_SPEED: readonly number[] = [1.06, 1.12, 1.18, 1.24, 1.3]
  * main way back.
  */
 export const SECOND_WIND_REGEN: readonly number[] = [0.3, 0.6, 0.9, 1.2, 1.5]
+/** Sharp eye (the VAR's partner): every weapon's damage, evolved forms included, is multiplied by this. */
+export const SHARP_EYE_DAMAGE: readonly number[] = [1.08, 1.16, 1.24, 1.32, 1.4]
+/**
+ * Hot blood (steam's partner): every weapon's time between uses (a steam tick's included, and
+ * "שריקת סיום"'s) is multiplied by this.
+ */
+export const HOT_BLOOD_COOLDOWN: readonly number[] = [0.94, 0.88, 0.82, 0.76, 0.7]
+/**
+ * The quiet magnet ("quiet-reach"): the radius at which a resting "שקט" token starts flying to Hagy
+ * (XP_PICKUP_RADIUS) is multiplied by this, 1.6 m becoming 3.84 m at the top. Food, magnets and
+ * chests keep their own reach: they never fly.
+ */
+export const QUIET_REACH_PICKUP: readonly number[] = [1.25, 1.5, 1.75, 2, 2.4]
 
 // ---------- Sprites ----------
 

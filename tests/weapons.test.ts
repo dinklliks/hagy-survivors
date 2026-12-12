@@ -12,6 +12,8 @@ import {
   PROJECTILE_HIT_MEMORY,
   SLIPPER_LEVELS,
   STEAM_LEVELS,
+  VAR_BEAM_WIDTH,
+  VAR_LEVELS,
   WEAPON_LEVELS,
   WHISTLE_LEVELS,
 } from '../src/game/tuning.ts'
@@ -44,7 +46,7 @@ function throwsOver(run: Run, ms: number, dt: number): number {
 
 describe('the registry', () => {
   it('lists every weapon, each with 5 levels; a partner passive only with an evolved form', () => {
-    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper'])
+    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper', 'var'])
     expect(WEAPON_IDS).toEqual(Object.keys(WEAPONS))
     for (const id of WEAPON_IDS) {
       const def = WEAPONS[id]
@@ -58,10 +60,11 @@ describe('the registry', () => {
     }
   })
 
-  it('the whistle pairs with the lungs and evolves into the final whistle; steam and the slipper wait for theirs', () => {
+  it('the whistle pairs with the lungs and evolves into the final whistle; steam, the slipper and the VAR wait for theirs', () => {
     expect(WEAPONS.whistle).toMatchObject({ partner: 'lungs', evolved: 'final-whistle', levels: WHISTLE_LEVELS })
     expect(WEAPONS.steam).toMatchObject({ partner: null, evolved: null, levels: STEAM_LEVELS })
     expect(WEAPONS.slipper).toMatchObject({ partner: null, evolved: null, levels: SLIPPER_LEVELS })
+    expect(WEAPONS.var).toMatchObject({ partner: null, evolved: null, levels: VAR_LEVELS, width: VAR_BEAM_WIDTH })
   })
 
   it('no new weapon gets worse with a level', () => {

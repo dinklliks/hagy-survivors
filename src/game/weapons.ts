@@ -24,6 +24,8 @@ import {
   SLIPPER_RADIUS,
   SLIPPER_TARGET_RANGE,
   STEAM_LEVELS,
+  VAR_BEAM_WIDTH,
+  VAR_LEVELS,
   WEAPON_LEVELS,
   WHISTLE_BAND,
   WHISTLE_LEVELS,
@@ -35,6 +37,7 @@ import type {
   PassiveId,
   SlipperLevel,
   SteamLevel,
+  VarLevel,
   WeaponId,
   WeaponLevel,
   WhistleLevel,
@@ -42,6 +45,7 @@ import type {
 import { throwCards, throwRedCards } from './weapons/card.ts'
 import { throwSlippers } from './weapons/slipper.ts'
 import { steamTick } from './weapons/steam.ts'
+import { fireBeam } from './weapons/var.ts'
 import { blowFinalWhistle, blowWhistle } from './weapons/whistle.ts'
 
 /** What every weapon has in the registry. */
@@ -51,7 +55,8 @@ export interface WeaponDef<L extends WeaponLevel = WeaponLevel> {
   readonly levels: readonly L[]
   /**
    * The passive that, with this weapon at its top level, lets it evolve; `null` while it has no
-   * evolution yet (steam and the slipper until tasks 29–30), so it's never offered one.
+   * evolution yet (steam, the slipper and the VAR until task 30, which pairs them with hot blood,
+   * the legs and sharp eye), so it's never offered one.
    */
   readonly partner: PassiveId | null
   /** What it evolves into, or `null` while it has no evolution yet. */
@@ -119,12 +124,19 @@ export interface SlipperDef extends WeaponDef<SlipperLevel> {
   readonly targetRange: number
 }
 
-/** Every weapon by id. Task 29 adds VAR. */
+/** The VAR beam: a line from Hagy sweeping an arc across the nearest shouter (weapons/var.ts). */
+export interface VarDef extends WeaponDef<VarLevel> {
+  /** The line's width as a hit, in metres. */
+  readonly width: number
+}
+
+/** Every weapon by id. */
 export interface WeaponRegistry {
   readonly card: CardDef
   readonly whistle: WhistleDef
   readonly steam: SteamDef
   readonly slipper: SlipperDef
+  readonly var: VarDef
 }
 
 export const WEAPONS: WeaponRegistry = {
@@ -161,7 +173,7 @@ export const WEAPONS: WeaponRegistry = {
   steam: {
     id: 'steam',
     levels: STEAM_LEVELS,
-    // Hot blood (task 29) and the evolved form (task 30) come later.
+    // Hot blood, with the evolved form (task 30).
     partner: null,
     evolved: null,
   },
@@ -174,10 +186,18 @@ export const WEAPONS: WeaponRegistry = {
     radius: SLIPPER_RADIUS,
     targetRange: SLIPPER_TARGET_RANGE,
   },
+  var: {
+    id: 'var',
+    levels: VAR_LEVELS,
+    // Sharp eye, with the evolved form (task 30).
+    partner: null,
+    evolved: null,
+    width: VAR_BEAM_WIDTH,
+  },
 }
 
 /** Every weapon id, in the registry's order. */
-export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper']
+export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var']
 
 /** A weapon a run holds. */
 export interface OwnedWeapon {
@@ -253,6 +273,11 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const def = run.stats.weapons.slipper
       const level = levelOf(def, weapon.level)
       return throwSlippers(run, def, level) ? level.cooldown : null
+    }
+    case 'var': {
+      const def = run.stats.weapons.var
+      const level = levelOf(def, weapon.level)
+      return fireBeam(run, def, level) ? level.cooldown : null
     }
   }
 }

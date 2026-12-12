@@ -20,14 +20,22 @@ import {
   LUNGS_RADIUS,
   PASSIVE_LEVELS,
   POCKET_CARDS,
+  HOT_BLOOD_COOLDOWN,
+  QUIET_REACH_PICKUP,
   SECOND_WIND_REGEN,
+  SHARP_EYE_DAMAGE,
   SLIPPER_LEVELS,
   STEAM_LEVELS,
+  VAR_LEVELS,
   WHISTLE_LEVELS,
+  XP_PICKUP_RADIUS,
 } from '../src/game/tuning.ts'
 import type { Offer, PassiveId } from '../src/game/types.ts'
 import { stepWeapons } from '../src/game/weapons.ts'
 import { liveWaves } from '../src/game/weapons/whistle.ts'
+import { WEAPON_IDS } from '../src/game/weapons.ts'
+import { dropXp } from '../src/game/xp.ts'
+import { LOOT_FOOD, liveLoot, placeLoot } from '../src/game/loot.ts'
 
 /** No spawns, and tough shouters that stand still, so each test places its own and counts hits. */
 const STILL: RunConfig = {
@@ -63,9 +71,9 @@ function pick(run: Run, ...offers: Offer[]): void {
 
 describe('the passive tables', () => {
   it('every passive has a value for each of its 5 levels, rising', () => {
-    expect(PASSIVE_IDS).toEqual(['pocket', 'lungs', 'legs', 'second-wind'])
+    expect(PASSIVE_IDS).toEqual(['pocket', 'lungs', 'legs', 'second-wind', 'sharp-eye', 'hot-blood', 'quiet-reach'])
     expect(RUN_CONFIG.passives).toBe(PASSIVE_TUNING)
-    for (const table of [POCKET_CARDS, LUNGS_RADIUS, LEGS_SPEED, SECOND_WIND_REGEN]) {
+    for (const table of [POCKET_CARDS, LUNGS_RADIUS, LEGS_SPEED, SECOND_WIND_REGEN, SHARP_EYE_DAMAGE, QUIET_REACH_PICKUP]) {
       expect(table.length).toBe(PASSIVE_LEVELS)
       for (let k = 1; k < table.length; k++) expect(table[k]).toBeGreaterThan(table[k - 1])
     }
@@ -73,6 +81,16 @@ describe('the passive tables', () => {
     for (const n of POCKET_CARDS) expect(Number.isInteger(n)).toBe(true)
     expect(LUNGS_RADIUS[0]).toBeGreaterThan(1)
     expect(LEGS_SPEED[0]).toBeGreaterThan(1)
+  })
+
+  it('hot blood: 5 falling cooldown scales, all below 1 and above 0', () => {
+    expect(PASSIVE_TUNING.hotBloodCooldown).toBe(HOT_BLOOD_COOLDOWN)
+    expect(HOT_BLOOD_COOLDOWN).toHaveLength(PASSIVE_LEVELS)
+    for (let k = 1; k < HOT_BLOOD_COOLDOWN.length; k++) expect(HOT_BLOOD_COOLDOWN[k]).toBeLessThan(HOT_BLOOD_COOLDOWN[k - 1])
+    expect(HOT_BLOOD_COOLDOWN[0]).toBeLessThan(1)
+    expect(HOT_BLOOD_COOLDOWN[PASSIVE_LEVELS - 1]).toBeGreaterThan(0)
+    expect(SHARP_EYE_DAMAGE[0]).toBeGreaterThan(1)
+    expect(QUIET_REACH_PICKUP[0]).toBeGreaterThan(1)
   })
 
   it('second wind: 5 rising levels, 0.3 to 1.5 health a second', () => {
@@ -263,5 +281,103 @@ describe('what the passives do in a run', () => {
     expect(liveWaves(plain.waves)).toBe(0)
     expect(liveWaves(strong.waves)).toBe(1)
     expect(strong.waves.maxRadius[0]).toBeCloseTo(base * LUNGS_RADIUS[1], 10)
+  })
+})
+
+describe('sharp eye, hot blood and the quiet magnet', () => {
+  it('sharp eye: every weapon’s damage, evolved forms included, times its scale; nothing else', () => {
+    const none = statsFor({ config: RUN_CONFIG, passives: [] })
+    for (let level = 1; level <= PASSIVE_LEVELS; level++) {
+      const k = SHARP_EYE_DAMAGE[level - 1]
+      const stats = statsFor({ config: RUN_CONFIG, passives: held(['sharp-eye', level]) })
+      expect(stats.damageScale).toBe(k)
+      for (const id of WEAPON_IDS) {
+        stats.weapons[id].levels.forEach((l, i) => {
+          const base = RUN_CONFIG.weapons[id].levels[i]
+          expect(l.damage).toBeCloseTo(base.damage * k, 10)
+          expect({ ...l, damage: 0 }).toEqual({ ...base, damage: 0 })
+        })
+      }
+      expect(stats.weapons.card.red.damage).toBeCloseTo(RUN_CONFIG.weapons.card.red.damage * k, 10)
+      expect(stats.weapons.whistle.final.damage).toBeCloseTo(RUN_CONFIG.weapons.whistle.final.damage * k, 10)
+      expect(stats.weapons.whistle.final.cooldown).toBe(RUN_CONFIG.weapons.whistle.final.cooldown)
+      expect(stats.hagy).toEqual(none.hagy)
+      expect(stats.xp).toEqual(none.xp)
+    }
+  })
+
+  it('hot blood: every weapon’s cooldown, "שריקת סיום"’s included, times its scale; nothing else', () => {
+    const k = HOT_BLOOD_COOLDOWN[2]
+    const stats = statsFor({ config: RUN_CONFIG, passives: held(['hot-blood', 3]) })
+    expect(stats.cooldownScale).toBe(k)
+    for (const id of WEAPON_IDS) {
+      stats.weapons[id].levels.forEach((l, i) => {
+        const base = RUN_CONFIG.weapons[id].levels[i]
+        expect(l.cooldown).toBeCloseTo(base.cooldown * k, 10)
+        expect({ ...l, cooldown: 0 }).toEqual({ ...base, cooldown: 0 })
+      })
+    }
+    expect(stats.weapons.whistle.final.cooldown).toBeCloseTo(RUN_CONFIG.weapons.whistle.final.cooldown * k, 10)
+    expect(stats.weapons.whistle.final.damage).toBe(RUN_CONFIG.weapons.whistle.final.damage)
+    expect(stats.weapons.var.levels.map((l) => l.sweep)).toEqual(VAR_LEVELS.map((l) => l.sweep))
+  })
+
+  it('the quiet magnet: only the tokens’ pickup radius, nothing about the weapons or Hagy', () => {
+    const none = statsFor({ config: RUN_CONFIG, passives: [] })
+    expect(none.xp).toEqual(RUN_CONFIG.xp)
+    for (let level = 1; level <= PASSIVE_LEVELS; level++) {
+      const stats = statsFor({ config: RUN_CONFIG, passives: held(['quiet-reach', level]) })
+      expect(stats.pickupScale).toBe(QUIET_REACH_PICKUP[level - 1])
+      expect(stats.xp).toEqual({ ...RUN_CONFIG.xp, pickupRadius: XP_PICKUP_RADIUS * QUIET_REACH_PICKUP[level - 1] })
+      expect(stats.weapons).toEqual(none.weapons)
+      expect(stats.hagy).toEqual(none.hagy)
+    }
+  })
+
+  it('the quiet magnet’s id and card read nothing like the magnet drop', () => {
+    expect(PASSIVE_IDS.some((id) => id.includes('magnet'))).toBe(false)
+  })
+
+  it('sharp eye in a run: a steam tick hits harder', () => {
+    const steamOnly: RunConfig = { ...STILL, startWeapons: ['steam'] }
+    for (const [run, k] of [
+      [createRun(1, steamOnly), 1],
+      [runWith(steamOnly, ['sharp-eye', 2]), SHARP_EYE_DAMAGE[1]],
+    ] as const) {
+      const i = spawnEnemy(run.enemies, KID, 1, 0, steamOnly.crowd.kinds)
+      rebuildGrid(run.grid, run.enemies, run.hagy.x, run.hagy.y)
+      stepWeapons(run, 16)
+      expect(run.enemies.health[i]).toBeCloseTo(1000 - STEAM_LEVELS[0].damage * k, 10)
+    }
+  })
+
+  it('hot blood in a run: the steam ticks again sooner', () => {
+    const steamOnly: RunConfig = { ...STILL, startWeapons: ['steam'] }
+    for (const [run, k] of [
+      [createRun(1, steamOnly), 1],
+      [runWith(steamOnly, ['hot-blood', 5]), HOT_BLOOD_COOLDOWN[4]],
+    ] as const) {
+      spawnEnemy(run.enemies, KID, 1, 0, steamOnly.crowd.kinds)
+      rebuildGrid(run.grid, run.enemies, run.hagy.x, run.hagy.y)
+      stepWeapons(run, 16)
+      expect(run.weapons[0].cooldown).toBeCloseTo(STEAM_LEVELS[0].cooldown * k - 16, 10)
+    }
+  })
+
+  it('the quiet magnet in a run: a token further out flies to him; food that far stays put', () => {
+    const at = XP_PICKUP_RADIUS * 1.3
+    expect(XP_PICKUP_RADIUS * QUIET_REACH_PICKUP[1]).toBeGreaterThan(at)
+    const plain = createRun(1, UNARMED)
+    const quiet = runWith(UNARMED, ['quiet-reach', 2])
+    for (const run of [plain, quiet]) {
+      dropXp(run.tokens, at, 0, 1)
+      placeLoot(run.loot, 0, at, LOOT_FOOD)
+      run.hagy.health = 50
+      step(run, 16, [], FULL_LIMITS)
+      expect(liveLoot(run.loot, LOOT_FOOD)).toBe(1)
+      expect(run.hagy.health).toBe(50)
+    }
+    expect(plain.tokens.speed.some((v) => v > 0)).toBe(false)
+    expect(quiet.tokens.speed.some((v) => v > 0)).toBe(true)
   })
 })

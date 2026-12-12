@@ -201,6 +201,14 @@ const ICONS: Record<CardIcon, string> = {
       <path d="M19.5 15h17v7h-17z" fill="#f4f2ea" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />
       <path d="M24 30v9" stroke="rgb(255 255 255 / 0.45)" stroke-width="2.4" stroke-linecap="round" />
     </g>`,
+  // A review monitor with a violet beam fanning out of it across the card.
+  var: `
+    <path d="M24 30L46 8v22z" fill="rgb(190 150 255 / 0.35)" />
+    <path d="M24 30L46 8" stroke="#e9dcff" stroke-width="2.6" stroke-linecap="round" />
+    <rect x="3" y="20" width="24" height="17" rx="3" fill="#2b2f45" stroke="${INK}" stroke-width="2.4" />
+    <rect x="6.5" y="23.5" width="17" height="10" rx="1.5" fill="#b68cff" />
+    <text x="15" y="31.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>
+    <path d="M11 37l-2 6h12l-2-6" fill="#2b2f45" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />
@@ -228,6 +236,28 @@ const ICONS: Record<CardIcon, string> = {
     <path d="M27 43s-14-8.5-17.2-17.4C7.4 19.2 11.4 12.6 18 12.6c3.7 0 6.6 2 9 5.2 2.4-3.2 5.3-5.2 9-5.2 6.6 0 10.6 6.6 8.2 13C41 34.5 27 43 27 43z" fill="#66e8c2" stroke="${INK}" stroke-width="2.4" />
     <path d="M15 20c1-2.6 2.8-3.6 4.6-3.6" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.4" stroke-linecap="round" fill="none" />
     <path d="M39 3v10M34 8h10" stroke="#fff" stroke-width="3" stroke-linecap="round" />`,
+  // An eye with a mint iris and a crosshair: every hit lands where it hurts.
+  'sharp-eye': `
+    <path d="M3 24c5-9 12-14 21-14s16 5 21 14c-5 9-12 14-21 14S8 33 3 24z" fill="#fff" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <circle cx="24" cy="24" r="8" fill="#66e8c2" stroke="${INK}" stroke-width="2.2" />
+    <circle cx="24" cy="24" r="3.4" fill="${INK}" />
+    <path d="M24 2v6M24 40v6M41 6l-3 4" stroke="#fff" stroke-width="2.6" stroke-linecap="round" />`,
+  // A thermometer in the red, with heat curling off it: everything comes back sooner.
+  'hot-blood': `
+    <path d="M33 10c-2 3 2 5 0 8M40 14c-2 3 2 5 0 8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.8" />
+    <path d="M18 8a6 6 0 0 1 12 0v20a9.5 9.5 0 1 1-12 0z" fill="#f4f2ea" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M24 12v20" stroke="#ff4b4b" stroke-width="4.4" stroke-linecap="round" />
+    <circle cx="24" cy="35.5" r="5.6" fill="#ff4b4b" />
+    <path d="M30 14h4M30 20h4" stroke="${INK}" stroke-width="2" stroke-linecap="round" />`,
+  // A big mint ear with "שקט" tokens drifting in to it from far away.
+  'quiet-reach': `
+    <path d="M14 26c0-11 6-18 15-18 8 0 14 6 14 14 0 6-3 9-6 12-3 3-3 6-4 8-1 3-4 4-6 4-4 0-6-3-6-6" fill="#66e8c2" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M22 24c0-5 3-9 7-9s7 3 7 7c0 3-2 4-4 5" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" />
+    <g fill="#d9f8ee" stroke="${INK}" stroke-width="1.6">
+      <circle cx="4" cy="12" r="2.6" />
+      <circle cx="5" cy="34" r="2.2" />
+      <circle cx="9" cy="23" r="1.8" />
+    </g>`,
   health: `
     <path d="M24 41s-15-9.2-18.6-18.8C2.8 15.2 7.2 8 14.4 8c4 0 7.2 2.2 9.6 5.6C26.4 10.2 29.6 8 33.6 8c7.2 0 11.6 7.2 9 14.2C39 31.8 24 41 24 41z" fill="#ff5a5f" stroke="${INK}" stroke-width="2.4" />
     <path d="M12 16c1-3 3-4 5-4" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.6" stroke-linecap="round" fill="none" />

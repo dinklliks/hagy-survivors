@@ -22,6 +22,7 @@ import { CROWD_TUNING, rimX, rimY } from '../src/game/spawner.ts'
 import { OBJECT_BOXES } from '../src/render/sprites.ts'
 import {
   BUBBLE_BOB,
+  beamAlpha,
   bossStomp,
   bubbleAlpha,
   bubbleBob,
@@ -149,6 +150,26 @@ describe('waveAlpha', () => {
   it('stays within 0..1 for odd input', () => {
     for (const [r, max] of [[-1, 4], [9, 4], [1, 0]]) {
       const a = waveAlpha(r, max, false)
+      expect(a).toBeGreaterThanOrEqual(0)
+      expect(a).toBeLessThanOrEqual(1)
+    }
+  })
+})
+
+describe('beamAlpha', () => {
+  it('full for most of the sweep, fading over its end', () => {
+    expect(beamAlpha(0, 500, false)).toBeCloseTo(0.95, 12)
+    expect(beamAlpha(350, 500, false)).toBeCloseTo(0.95, 12)
+    expect(beamAlpha(450, 500, false)).toBeLessThan(0.95)
+    expect(beamAlpha(450, 500, false)).toBeGreaterThan(beamAlpha(500, 500, false))
+    expect(beamAlpha(500, 500, false)).toBeCloseTo(0.95 * 0.35, 12)
+  })
+
+  it('calm is softer; no sweep time draws nothing; always within 0..1', () => {
+    expect(beamAlpha(100, 500, true)).toBeLessThan(beamAlpha(100, 500, false))
+    expect(beamAlpha(100, 0, false)).toBe(0)
+    for (const age of [-50, 0, 250, 500, 900]) {
+      const a = beamAlpha(age, 500, false)
       expect(a).toBeGreaterThanOrEqual(0)
       expect(a).toBeLessThanOrEqual(1)
     }

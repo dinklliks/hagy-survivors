@@ -7,17 +7,41 @@
 // - Faster legs: a higher top speed for Hagy.
 // - "נשימה שנייה" (second wind): health creeps back while run time advances (run.ts applies it). It
 //   is no weapon's partner, so it never evolves anything.
+// - Sharp eye (the VAR's partner once task 30 gives it an evolution): every weapon hits harder,
+//   the evolved forms included.
+// - Hot blood (steam's partner, likewise): every weapon comes back sooner (a shorter cooldown, a
+//   steam tick's and "שריקת סיום"'s too).
+// - The quiet magnet (`quiet-reach`): resting "שקט" tokens start flying to Hagy from further away.
+//   Only the tokens: food, magnets and chests never fly. Its id and its card's name keep it apart
+//   from the `magnet` drop.
 //
 // Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
 
 import type { HagyTuning } from './hagy.ts'
 import type { RunConfig } from './run.ts'
-import { LEGS_SPEED, LUNGS_RADIUS, POCKET_CARDS, SECOND_WIND_REGEN } from './tuning.ts'
-import type { PassiveId } from './types.ts'
+import {
+  HOT_BLOOD_COOLDOWN,
+  LEGS_SPEED,
+  LUNGS_RADIUS,
+  POCKET_CARDS,
+  QUIET_REACH_PICKUP,
+  SECOND_WIND_REGEN,
+  SHARP_EYE_DAMAGE,
+} from './tuning.ts'
+import type { PassiveId, WeaponLevel } from './types.ts'
 import type { WeaponRegistry } from './weapons.ts'
+import type { XpTuning } from './xp.ts'
 
 /** Every passive id, in the order offers list them. */
-export const PASSIVE_IDS: readonly PassiveId[] = ['pocket', 'lungs', 'legs', 'second-wind']
+export const PASSIVE_IDS: readonly PassiveId[] = [
+  'pocket',
+  'lungs',
+  'legs',
+  'second-wind',
+  'sharp-eye',
+  'hot-blood',
+  'quiet-reach',
+]
 
 /** A passive a run holds. */
 export interface OwnedPassive {
@@ -56,6 +80,12 @@ export interface PassiveTuning {
   readonly legsSpeed: readonly number[]
   /** Second wind: health back per second of run time. */
   readonly secondWindRegen: readonly number[]
+  /** Sharp eye: every weapon's damage times this. */
+  readonly sharpEyeDamage: readonly number[]
+  /** Hot blood: every weapon's cooldown times this. */
+  readonly hotBloodCooldown: readonly number[]
+  /** The quiet magnet: the "שקט" tokens' pickup radius times this. */
+  readonly quietReachPickup: readonly number[]
 }
 
 export const PASSIVE_TUNING: PassiveTuning = {
@@ -63,6 +93,9 @@ export const PASSIVE_TUNING: PassiveTuning = {
   lungsRadius: LUNGS_RADIUS,
   legsSpeed: LEGS_SPEED,
   secondWindRegen: SECOND_WIND_REGEN,
+  sharpEyeDamage: SHARP_EYE_DAMAGE,
+  hotBloodCooldown: HOT_BLOOD_COOLDOWN,
+  quietReachPickup: QUIET_REACH_PICKUP,
 }
 
 /**
@@ -88,10 +121,26 @@ export interface RunStats {
   readonly speedScale: number
   /** Health back per second of run time (second wind), 0 without it. */
   readonly regen: number
+  /** Every weapon's damage scale (sharp eye), 1 without it. */
+  readonly damageScale: number
+  /** Every weapon's cooldown scale (hot blood), 1 without it. */
+  readonly cooldownScale: number
+  /** The "שקט" tokens' pickup-radius scale (the quiet magnet), 1 without it. */
+  readonly pickupScale: number
   /** Hagy's numbers, top speed included. */
   readonly hagy: HagyTuning
-  /** Every weapon's numbers: the config's registry with each level's count and radii folded in. */
+  /**
+   * Every weapon's numbers: the config's registry with each level's count, radii, damage and
+   * cooldown folded in (the evolved forms' damage and cooldown too).
+   */
   readonly weapons: WeaponRegistry
+  /** The XP numbers, the pickup radius folded in. */
+  readonly xp: XpTuning
+}
+
+/** `level` with its damage times `damage` and its cooldown times `cooldown`. */
+function scaled<L extends WeaponLevel>(level: L, damage: number, cooldown: number): L {
+  return { ...level, damage: level.damage * damage, cooldown: level.cooldown * cooldown }
 }
 
 /**
@@ -108,18 +157,36 @@ export function statsFor(run: {
   const areaScale = passiveValue(tuning.lungsRadius, passiveLevel(passives, 'lungs'), 1)
   const speedScale = passiveValue(tuning.legsSpeed, passiveLevel(passives, 'legs'), 1)
   const regen = passiveValue(tuning.secondWindRegen, passiveLevel(passives, 'second-wind'), 0)
-  const { card, whistle, steam } = config.weapons
+  const ds = passiveValue(tuning.sharpEyeDamage, passiveLevel(passives, 'sharp-eye'), 1)
+  const cs = passiveValue(tuning.hotBloodCooldown, passiveLevel(passives, 'hot-blood'), 1)
+  const pickupScale = passiveValue(tuning.quietReachPickup, passiveLevel(passives, 'quiet-reach'), 1)
+  const { card, whistle, steam, slipper } = config.weapons
+  const beam = config.weapons.var
   return {
     extraCards,
     areaScale,
     speedScale,
     regen,
+    damageScale: ds,
+    cooldownScale: cs,
+    pickupScale,
     hagy: { ...config.hagy, maxSpeed: config.hagy.maxSpeed * speedScale },
     weapons: {
       ...config.weapons,
-      card: { ...card, levels: card.levels.map((l) => ({ ...l, count: l.count + extraCards })) },
-      whistle: { ...whistle, levels: whistle.levels.map((l) => ({ ...l, radius: l.radius * areaScale })) },
-      steam: { ...steam, levels: steam.levels.map((l) => ({ ...l, radius: l.radius * areaScale })) },
+      card: {
+        ...card,
+        levels: card.levels.map((l) => ({ ...scaled(l, ds, cs), count: l.count + extraCards })),
+        red: { ...card.red, damage: card.red.damage * ds },
+      },
+      whistle: {
+        ...whistle,
+        levels: whistle.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })),
+        final: { ...whistle.final, damage: whistle.final.damage * ds, cooldown: whistle.final.cooldown * cs },
+      },
+      steam: { ...steam, levels: steam.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })) },
+      slipper: { ...slipper, levels: slipper.levels.map((l) => scaled(l, ds, cs)) },
+      var: { ...beam, levels: beam.levels.map((l) => scaled(l, ds, cs)) },
     },
+    xp: { ...config.xp, pickupRadius: config.xp.pickupRadius * pickupScale },
   }
 }
