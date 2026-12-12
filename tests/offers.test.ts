@@ -81,6 +81,7 @@ describe('realOffers', () => {
       'passive:pocket:1',
       'passive:lungs:1',
       'passive:legs:1',
+      'passive:second-wind:1',
     ])
   })
 
