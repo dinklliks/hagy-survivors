@@ -560,15 +560,20 @@ export const OBJECT_XP_TOKENS = 4
 /** The pile's tokens are scattered (seeded) within this many metres of where the object stood. */
 export const OBJECT_XP_SCATTER = 0.6
 
-// ---------- Loot: food and magnets on the ground ----------
+// ---------- Loot: food, magnets and chests on the ground ----------
 
 /** Most food lying on the street at once; one more removes the oldest food. Food never times out. */
 export const LOOT_FOOD_LIMIT = 6
 /** Most magnets lying on the street at once; one more removes the oldest magnet. */
 export const LOOT_MAGNET_LIMIT = 2
-/** Slots in the loot pool, allocated once per run: food and magnets at their limits, plus room for 3 boss chests. */
+/**
+ * Most chests (left where a mini-boss fell) lying on the street at once; one more removes the
+ * oldest chest. A chest never times out.
+ */
+export const LOOT_CHEST_LIMIT = 3
+/** Slots in the loot pool, allocated once per run: food, magnets and chests at their limits. */
 export const LOOT_POOL_SIZE = 11
-/** Hagy picks up food or a magnet once its centre is within his body's radius plus this, in metres. */
+/** Hagy picks up food, a magnet or a chest once its centre is within his body's radius plus this, in metres. */
 export const LOOT_RADIUS = 0.5
 /** Health one food gives back (fixed; never past max health). */
 export const FOOD_HEAL = 25

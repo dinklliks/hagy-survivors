@@ -4,12 +4,14 @@
 // `ahead`, The Choir forming in sight), and walks in: a boss kind in the same pool
 // as the crowd (its `boss` flag keeps Hagy Mode, the "חגי" calm and "שריקת סיום" from skipping
 // the fight). It is hurt like anyone, through `damageEnemy`, and drops its kind's big XP token
-// when it goes down. The run tracks every live boss by its pool slot (one arrival number per
+// when it goes down, and every boss but The Choir leaves a chest where it fell (loot.ts, chest.ts).
+// The run tracks every live boss by its pool slot (one arrival number per
 // slot), reports each one's fall (`bossDown`, The Choir's from run.ts), and shows one bar in the
 // HUD: the latest arrival still alive. Nothing here allocates per frame (an event is made once
 // per boss).
 
 import { spawnEnemy } from './enemies.ts'
+import { LOOT_CHEST, placeLoot } from './loot.ts'
 import type { Run } from './run.ts'
 import { BOSS_WARNING, ENEMY_POOL_SIZE, STREET_BOSSES } from './tuning.ts'
 import type { BossKindId, BossSpec, GameEvent, Ms } from './types.ts'
@@ -63,7 +65,8 @@ function latestBoss(state: BossState): number {
 /**
  * The bosses' turn, after this step's hits (so a boss that went down is noticed before its slot
  * can be handed to a new shouter): every tracked boss found dead is forgotten, with a `bossDown`
- * event where it fell, in slot order; if the shown one went, the bar moves to the latest arrival
+ * event where it fell, in slot order, and a chest laid there (none for The Choir, whose fall ends
+ * the run before this turn; checked by kind all the same); if the shown one went, the bar moves to the latest arrival
  * still up. The next one's warning goes out `warning` ms before its time; at its time it appears
  * straight up the street from Hagy, on the
  * spawn rectangle's top edge (or its spec's `ahead` metres up), with its kind's full health. It
@@ -87,6 +90,7 @@ export function stepBosses(run: Run): number {
       if (pool.alive[i] === 0 && kind.boss) {
         const event: GameEvent = { type: 'bossDown', boss: kind.id as BossKindId, x: pool.x[i], y: pool.y[i] }
         run.events.push(event)
+        if (kind.id !== 'choir') placeLoot(run.loot, pool.x[i], pool.y[i], LOOT_CHEST, 0, run.config.loot)
       }
       state.arrival[i] = 0
       state.tracked--

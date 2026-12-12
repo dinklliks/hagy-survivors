@@ -1,5 +1,5 @@
 // What lies on the street until Hagy walks over it: food and magnets, left by the broken street
-// objects (objects.ts `breakMarked`). Nothing here ever times out, flies or moves: food he can't eat
+// objects (objects.ts `breakMarked`), and chests, left where a mini-boss fell (bosses.ts). Nothing here ever times out, flies or moves: food he can't eat
 // yet (at full health) stays where it is and is eaten when he comes back hurt. Past a kind's limit
 // the oldest of that kind goes, so the street never fills up.
 //
@@ -7,19 +7,31 @@
 //   `foodMinMissing` health is missing.
 // - A magnet sets every resting "שקט" token on the street flying to him (`vacuumXp`) and sends
 //   `magnet`. It moves no food.
+// - A chest gives what chest.ts `openChest` picks (an evolution, a level, or health) and sends
+//   `chest`. With nothing to give (everything full and too little health missing) it stays.
 //
 // The items live in one small fixed pool of typed arrays; nothing here allocates per frame (an
 // event object per heal is fine: a few a minute).
 
+import { openChest } from './chest.ts'
 import type { Run } from './run.ts'
-import { FOOD_HEAL, FOOD_MIN_MISSING, LOOT_FOOD_LIMIT, LOOT_MAGNET_LIMIT, LOOT_POOL_SIZE, LOOT_RADIUS } from './tuning.ts'
+import {
+  FOOD_HEAL,
+  FOOD_MIN_MISSING,
+  LOOT_CHEST_LIMIT,
+  LOOT_FOOD_LIMIT,
+  LOOT_MAGNET_LIMIT,
+  LOOT_POOL_SIZE,
+  LOOT_RADIUS,
+} from './tuning.ts'
 import type { FoodLook, GameEvent, LootKindId } from './types.ts'
 import { vacuumXp } from './xp.ts'
 
 /** The loot kinds; a kind's place in this list is the number the pool stores. */
-export const LOOT_KINDS: readonly LootKindId[] = ['food', 'magnet']
+export const LOOT_KINDS: readonly LootKindId[] = ['food', 'magnet', 'chest']
 export const LOOT_FOOD = 0
 export const LOOT_MAGNET = 1
+export const LOOT_CHEST = 2
 
 /** Food's looks; a look's place in this list is the number the pool stores (`look`). */
 export const FOOD_LOOKS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop']
@@ -32,12 +44,12 @@ export interface LootTuning {
   readonly radius: number
   /** Health one food gives back (never past max health). */
   readonly foodHeal: number
-  /** Food is eaten only when at least this much health is missing. */
+  /** Food is eaten (and a chest with only health to give is opened) only when at least this much health is missing. */
   readonly foodMinMissing: number
 }
 
 export const LOOT_TUNING: LootTuning = {
-  limits: { food: LOOT_FOOD_LIMIT, magnet: LOOT_MAGNET_LIMIT },
+  limits: { food: LOOT_FOOD_LIMIT, magnet: LOOT_MAGNET_LIMIT, chest: LOOT_CHEST_LIMIT },
   radius: LOOT_RADIUS,
   foodHeal: FOOD_HEAL,
   foodMinMissing: FOOD_MIN_MISSING,
@@ -138,7 +150,10 @@ const MAGNET: GameEvent = { type: 'magnet' }
  * whose centre is within Hagy's body radius plus `radius` of his:
  * - food is eaten when at least `foodMinMissing` health is missing: he gets `foodHeal` back (capped
  *   at max health) and `heal` is sent; otherwise it stays;
- * - a magnet is picked up: every resting token flies to him and `magnet` is sent.
+ * - a magnet is picked up: every resting token flies to him and `magnet` is sent;
+ * - a chest is opened (chest.ts `openChest`) when it has something to give; otherwise it stays.
+ *   This runs before the tokens' turn, so a level-up later in the step rolls its cards after the
+ *   chest's reward; and never while a choice is open (`step` returns before it).
  */
 export function stepLoot(run: Run): void {
   const l = run.loot
@@ -164,6 +179,8 @@ export function stepLoot(run: Run): void {
       l.alive[i] = 0
       vacuumXp(run.tokens, run.config.xp)
       run.events.push(MAGNET)
+    } else if (l.kind[i] === LOOT_CHEST) {
+      if (openChest(run) !== null) l.alive[i] = 0
     }
   }
 }

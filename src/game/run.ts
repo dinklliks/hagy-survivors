@@ -2,7 +2,7 @@
 // events the step produced (reused every step, so a frame creates no garbage). It holds Hagy, the
 // crowd, his weapons and what they threw, the kills, the "שקט" tokens they dropped, his level and
 // XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
-// calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave (loot.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
+// calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave and the bosses' chests (loot.ts, chest.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
 // (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended.
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so does a letter of The Choir's rings. At health 0
@@ -114,7 +114,7 @@ export interface RunConfig {
   readonly choir: ChoirTuning
   /** The street objects: their kinds, how many stand around Hagy, how soon a broken one is replaced. */
   readonly objects: ObjectTuning
-  /** Food and magnets on the ground: how many of each may lie there, the reach, food's heal. */
+  /** Food, magnets and chests on the ground: how many of each may lie there, the reach, food's heal. */
   readonly loot: LootTuning
 }
 
@@ -200,7 +200,7 @@ export interface Run extends LevelProgress {
   hagiLeft: Ms
   /** The street objects standing around Hagy (fixed-size pool, OBJECT_POOL_SIZE slots, with their own chance). */
   readonly objects: StreetObjects
-  /** Food and magnets the broken objects left on the ground (fixed-size pool, LOOT_POOL_SIZE slots). */
+  /** Food and magnets the broken objects left, and the chests the bosses left, on the ground (fixed-size pool, LOOT_POOL_SIZE slots). */
   readonly loot: Loot
   /** The open level-up (its 3 cards), or `null` while the run goes on. */
   choice: Choice | null

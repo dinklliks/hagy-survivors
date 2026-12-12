@@ -196,6 +196,15 @@ describe('slotsForStep', () => {
     expect(slotsForStep(silent)).toEqual([])
   })
 
+  it('a chest and its heal are silent until the chest has its own sound', () => {
+    const events: GameEvent[] = [
+      { type: 'heal', amount: 30, health: 80, from: 'chest', look: null },
+      { type: 'chest', reward: { kind: 'health', amount: 30 } },
+      { type: 'chest', reward: { kind: 'passive', id: 'legs', level: 2 } },
+    ]
+    expect(slotsForStep(events)).toEqual([])
+  })
+
   it('two objects broken in one step are one `break`', () => {
     const events: GameEvent[] = [
       { type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'xp' },

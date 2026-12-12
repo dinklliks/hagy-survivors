@@ -91,14 +91,27 @@ export type ObjectDrop = 'food' | 'xp' | 'magnet'
 
 // ---------- Loot ----------
 
-/** What lies on the ground until Hagy walks over it (loot.ts). Never times out, never flies. */
-export type LootKindId = 'food' | 'magnet'
+/**
+ * What lies on the ground until Hagy walks over it (loot.ts). Never times out, never flies. A
+ * `chest` is left where a mini-boss fell (bosses.ts); what it gives is chest.ts's.
+ */
+export type LootKindId = 'food' | 'magnet' | 'chest'
 
 /** Food's looks, picked by the drop's draw; all heal the same. Their shown names live in content.ts. */
 export type FoodLook = 'falafel' | 'watermelon' | 'ice-pop'
 
-/** Where a heal came from: food eaten off the street, or the level-up health filler. */
-export type HealSource = 'food' | 'filler'
+/** Where a heal came from: food eaten off the street, the level-up health filler, or a chest. */
+export type HealSource = 'food' | 'filler' | 'chest'
+
+/**
+ * What an opened chest gave (chest.ts): a ready evolution (`weapon` turned into `evolved`), one
+ * level on a weapon or passive he holds (`level` is its new level), or health (`amount` given).
+ */
+export type ChestReward =
+  | { readonly kind: 'evolve'; readonly weapon: WeaponId; readonly evolved: EvolvedWeaponId }
+  | { readonly kind: 'weapon'; readonly id: WeaponId; readonly level: number }
+  | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
+  | { readonly kind: 'health'; readonly amount: number }
 
 // ---------- Weapons ----------
 
@@ -294,12 +307,18 @@ export type GameEvent =
    */
   | { type: 'objectBroken'; object: ObjectKindId; x: number; y: number; drop: ObjectDrop }
   /**
-   * Hagy got `amount` health back, leaving `health`: from food he walked over (`look` is its look)
-   * or the level-up health filler (`look` null). Regen sends nothing. One made per heal.
+   * Hagy got `amount` health back, leaving `health`: from food he walked over (`look` is its look),
+   * the level-up health filler or a chest (`look` null). Regen sends nothing. One made per heal.
    */
   | { type: 'heal'; amount: number; health: number; from: HealSource; look: FoodLook | null }
   /** Hagy walked over a magnet: every resting "שקט" token on the street flies to him. */
   | { type: 'magnet' }
+  /**
+   * Hagy opened a chest a mini-boss left: `reward` is what it gave. Sent after what the reward
+   * itself sends (`evolve` for an evolution, `heal` from `chest` for health). The run doesn't
+   * pause and no choice opens. One made per chest.
+   */
+  | { type: 'chest'; reward: ChestReward }
   /**
    * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
    * `result.won` is true when The Choir went down, false when Hagy's health ran out.

@@ -1,0 +1,420 @@
+import { describe, expect, it } from 'vitest'
+import { NO_BOSSES, stepBosses, type BossTuning } from '../src/game/bosses.ts'
+import { chestLevels, chestReward, openChest } from '../src/game/chest.ts'
+import { createKillsEvent, damageEnemy, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
+import { HAGY_TUNING } from '../src/game/hagy.ts'
+import { LOOT_CHEST, LOOT_KINDS, LOOT_TUNING, liveLoot, oldestLoot, placeLoot } from '../src/game/loot.ts'
+import { NO_OBJECTS } from '../src/game/objects.ts'
+import { openChoice } from '../src/game/offers.ts'
+import { givePassive, statsFor } from '../src/game/passives.ts'
+import { createRng } from '../src/game/rng.ts'
+import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
+import { CROWD_TUNING } from '../src/game/spawner.ts'
+import {
+  ENEMY_KINDS,
+  FILLER_HEALTH,
+  LEGS_SPEED,
+  LOOT_CHEST_LIMIT,
+  OBJECT_SEED_MIX,
+  PASSIVE_LEVELS,
+  WEAPON_LEVELS,
+} from '../src/game/tuning.ts'
+import type { ChestReward, GameEvent, Ms, StepInput } from '../src/game/types.ts'
+import { dropXp, xpToNext } from '../src/game/xp.ts'
+
+const FRAME: Ms = 1000 / 60
+const NONE: StepInput = []
+const MAX = HAGY_TUNING.maxHealth
+const MINI = kindIndex('mini-boss')
+const CHOIR = kindIndex('choir')
+
+/** No crowd, no bosses, no weapons and no objects by themselves: only Hagy and what each test lays. */
+const BARE: RunConfig = {
+  ...RUN_CONFIG,
+  crowd: { ...CROWD_TUNING, waves: [] },
+  bosses: NO_BOSSES,
+  startWeapons: [],
+  objects: NO_OBJECTS,
+}
+
+/** A bare run holding `weapons` at their levels (an `evolved` one too) and `passives` at theirs. */
+function holding(
+  seed: number,
+  weapons: readonly { id: 'card' | 'whistle' | 'steam' | 'slipper'; level: number; evolved?: boolean }[],
+  passives: readonly { id: 'pocket' | 'lungs' | 'legs' | 'second-wind'; level: number }[] = [],
+  config: RunConfig = BARE,
+): Run {
+  const run = createRun(seed, config)
+  for (const w of weapons) run.weapons.push({ id: w.id, level: w.level, evolved: w.evolved ?? false, cooldown: 0 })
+  for (const p of passives) givePassive(run.passives, p.id).level = p.level
+  run.stats = statsFor(run)
+  return run
+}
+
+/** Lays a chest at Hagy's feet. */
+function chestUnder(run: Run): number {
+  return placeLoot(run.loot, run.hagy.x, run.hagy.y, LOOT_CHEST, 0, run.config.loot)
+}
+
+/** Steps `count` frames of `dt` and returns every event they sent (copied, the list is reused). */
+function collect(run: Run, count: number, dt: Ms = FRAME, input: StepInput = NONE): GameEvent[] {
+  const out: GameEvent[] = []
+  for (let n = 0; n < count; n++) out.push(...step(run, dt, n === 0 ? input : NONE, FULL_LIMITS))
+  return out
+}
+
+function chests(events: readonly GameEvent[]): ChestReward[] {
+  const out: ChestReward[] = []
+  for (const e of events) if (e.type === 'chest') out.push(e.reward)
+  return out
+}
+
+/** The first number the objects' stream of a fresh run with `seed` gives. */
+function firstObjectDraw(seed: number): number {
+  return createRng((seed ^ OBJECT_SEED_MIX) >>> 0).next()
+}
+
+describe('the chest in the loot', () => {
+  it('is a third loot kind with its own limit', () => {
+    expect(LOOT_KINDS[LOOT_CHEST]).toBe('chest')
+    expect(LOOT_TUNING.limits.chest).toBe(LOOT_CHEST_LIMIT)
+    expect(LOOT_CHEST_LIMIT).toBe(3)
+  })
+
+  it('the 4th chest removes the oldest chest', () => {
+    const run = createRun(1, BARE)
+    for (let k = 0; k < LOOT_CHEST_LIMIT + 1; k++) placeLoot(run.loot, 50 + k, 0, LOOT_CHEST, 0, run.config.loot)
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(LOOT_CHEST_LIMIT)
+    expect(run.loot.x[oldestLoot(run.loot, LOOT_CHEST)]).toBe(51)
+  })
+})
+
+describe('what a chest gives', () => {
+  it('a ready evolution first, through applyOffer: the weapon evolves, its cooldown resets, `evolve` then `chest`', () => {
+    // The card is at its top with its partner held, and the whistle could still take a level.
+    const run = holding(2, [{ id: 'card', level: WEAPON_LEVELS }, { id: 'whistle', level: 1 }], [{ id: 'pocket', level: 1 }])
+    run.weapons[0].cooldown = 500
+    run.hagy.health = MAX - 50
+    expect(openChest(run)).toEqual({ kind: 'evolve', weapon: 'card', evolved: 'red-card' })
+    expect(run.weapons[0]).toMatchObject({ id: 'card', evolved: true, cooldown: 0 })
+    expect(run.weapons[1].level).toBe(1)
+    expect(run.hagy.health).toBe(MAX - 50)
+    expect(run.events).toEqual([
+      { type: 'evolve', weapon: 'card', evolved: 'red-card' },
+      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' } },
+    ])
+    // An evolution draws nothing: the objects' stream is where it was.
+    expect(run.objects.rng.next()).toBe(firstObjectDraw(2))
+  })
+
+  it('with two ready, the first in the order he got the weapons', () => {
+    const run = holding(
+      3,
+      [{ id: 'whistle', level: WEAPON_LEVELS }, { id: 'card', level: WEAPON_LEVELS }],
+      [{ id: 'pocket', level: 1 }, { id: 'lungs', level: 1 }],
+    )
+    expect(openChest(run)).toEqual({ kind: 'evolve', weapon: 'whistle', evolved: 'final-whistle' })
+    expect(chestReward(run)).toEqual({ kind: 'evolve', weapon: 'card', evolved: 'red-card' })
+  })
+
+  it('otherwise a level, even when he is hurt (a level beats health)', () => {
+    const run = holding(4, [{ id: 'steam', level: 2 }])
+    run.hagy.health = 10
+    expect(openChest(run)).toEqual({ kind: 'weapon', id: 'steam', level: 3 })
+    expect(run.weapons[0].level).toBe(3)
+    expect(run.hagy.health).toBe(10)
+    expect(run.events).toEqual([{ type: 'chest', reward: { kind: 'weapon', id: 'steam', level: 3 } }])
+  })
+
+  it('a passive level too, with the numbers recomputed', () => {
+    const run = holding(5, [], [{ id: 'legs', level: 1 }])
+    expect(openChest(run)).toEqual({ kind: 'passive', id: 'legs', level: 2 })
+    expect(run.passives[0].level).toBe(2)
+    expect(run.stats.speedScale).toBe(LEGS_SPEED[1])
+    expect(run.stats.hagy.maxSpeed).toBeCloseTo(HAGY_TUNING.maxSpeed * LEGS_SPEED[1], 12)
+  })
+
+  it('otherwise health, the filler’s amount, capped at max, with a `heal` from the chest', () => {
+    const run = createRun(6, BARE)
+    run.hagy.health = 40
+    expect(openChest(run)).toEqual({ kind: 'health', amount: FILLER_HEALTH })
+    expect(run.hagy.health).toBe(40 + FILLER_HEALTH)
+    expect(run.events).toEqual([
+      { type: 'heal', amount: FILLER_HEALTH, health: 40 + FILLER_HEALTH, from: 'chest', look: null },
+      { type: 'chest', reward: { kind: 'health', amount: FILLER_HEALTH } },
+    ])
+
+    const near = createRun(6, BARE)
+    near.hagy.health = MAX - 10
+    expect(openChest(near)).toEqual({ kind: 'health', amount: 10 })
+    expect(near.hagy.health).toBe(MAX)
+  })
+
+  it('with nothing to give (everything full, full health or a crumb missing) it opens to nothing', () => {
+    const run = holding(
+      7,
+      [{ id: 'card', level: 3, evolved: true }, { id: 'steam', level: WEAPON_LEVELS }],
+      [{ id: 'lungs', level: PASSIVE_LEVELS }],
+    )
+    expect(chestLevels(run)).toEqual([])
+    expect(openChest(run)).toBeNull()
+    run.hagy.health = MAX - 0.5
+    expect(openChest(run)).toBeNull()
+    expect(run.events).toEqual([])
+    expect(run.weapons.map((w) => w.level)).toEqual([3, WEAPON_LEVELS])
+  })
+})
+
+describe('the level pick', () => {
+  it('lists owned items below their top, skipping full and evolved ones and items he doesn’t hold', () => {
+    const run = holding(
+      8,
+      [
+        { id: 'slipper', level: 2 },
+        { id: 'card', level: 4, evolved: true },
+        { id: 'steam', level: WEAPON_LEVELS },
+        { id: 'whistle', level: 4 },
+      ],
+      [{ id: 'second-wind', level: 3 }, { id: 'pocket', level: PASSIVE_LEVELS }, { id: 'legs', level: 1 }],
+    )
+    expect(chestLevels(run)).toEqual([
+      { kind: 'weapon', id: 'slipper', level: 3 },
+      { kind: 'weapon', id: 'whistle', level: 5 },
+      { kind: 'passive', id: 'second-wind', level: 4 },
+      { kind: 'passive', id: 'legs', level: 2 },
+    ])
+  })
+
+  it('is one draw from the objects’ stream, seeded, and leaves the run’s generator where it was', () => {
+    const make = (seed: number) =>
+      holding(seed, [{ id: 'slipper', level: 2 }, { id: 'whistle', level: 1 }], [{ id: 'legs', level: 3 }, { id: 'pocket', level: 1 }])
+    for (let seed = 0; seed < 40; seed++) {
+      const run = make(seed)
+      const other = make(seed)
+      const levels = chestLevels(run)
+      const expected = levels[Math.floor(firstObjectDraw(seed) * levels.length)]
+      expect(openChest(run)).toEqual(expected)
+      // The same seed picks the same.
+      expect(openChest(other)).toEqual(expected)
+      // The run's generator (the cards, the crowd) is untouched.
+      expect(run.rng.next()).toBe(createRng(seed).next())
+      // Exactly one draw from the objects' stream.
+      const stream = createRng((seed ^ OBJECT_SEED_MIX) >>> 0)
+      stream.next()
+      expect(run.objects.rng.next()).toBe(stream.next())
+    }
+  })
+
+  it('over many seeds it gives weapons and passives alike, never a full or evolved one', () => {
+    const seen = new Set<string>()
+    for (let seed = 0; seed < 200; seed++) {
+      const run = holding(
+        seed,
+        [{ id: 'card', level: 2 }, { id: 'steam', level: WEAPON_LEVELS }, { id: 'whistle', level: 2, evolved: true }],
+        [{ id: 'legs', level: 1 }, { id: 'lungs', level: PASSIVE_LEVELS }],
+      )
+      const reward = openChest(run)
+      expect(reward).not.toBeNull()
+      if (reward === null || (reward.kind !== 'weapon' && reward.kind !== 'passive')) throw new Error('not a level')
+      seen.add(`${reward.kind}:${reward.id}`)
+    }
+    expect([...seen].sort()).toEqual(['passive:legs', 'weapon:card'])
+  })
+})
+
+describe('opening a chest in a run', () => {
+  it('a chest under Hagy opens in the step, and is gone', () => {
+    const run = holding(9, [{ id: 'steam', level: 1 }])
+    chestUnder(run)
+    const events = collect(run, 1)
+    expect(chests(events)).toEqual([{ kind: 'weapon', id: 'steam', level: 2 }])
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+    expect(run.choice).toBeNull()
+  })
+
+  it('a level on the legs makes Hagy faster from the next step', () => {
+    const run = holding(10, [], [{ id: 'legs', level: 1 }])
+    const plain = holding(10, [], [{ id: 'legs', level: 1 }])
+    chestUnder(run)
+    collect(run, 1)
+    collect(plain, 1)
+    expect(run.stats.speedScale).toBe(LEGS_SPEED[1])
+    const right: StepInput = [{ type: 'move', vector: { x: 1, y: 0 } }]
+    collect(run, 180, FRAME, right)
+    collect(plain, 180, FRAME, right)
+    expect(run.hagy.vx).toBeCloseTo(HAGY_TUNING.maxSpeed * LEGS_SPEED[1], 9)
+    expect(plain.hagy.vx).toBeCloseTo(HAGY_TUNING.maxSpeed * LEGS_SPEED[0], 9)
+    expect(run.hagy.vx).toBeGreaterThan(plain.hagy.vx)
+  })
+
+  it('with a level-up in the same step, no card offers the evolution the chest just gave', () => {
+    const config: RunConfig = { ...BARE, offers: { ...BARE.offers, maxWeapons: 1, maxPassives: 1 } }
+    const run = holding(11, [{ id: 'card', level: WEAPON_LEVELS }], [{ id: 'pocket', level: 1 }], config)
+    chestUnder(run)
+    dropXp(run.tokens, run.hagy.x, run.hagy.y, xpToNext(1, run.config.xp))
+    const events = collect(run, 1)
+    const types = events.map((e) => e.type)
+    expect(types.indexOf('chest')).toBeLessThan(types.indexOf('levelUp'))
+    expect(chests(events)).toEqual([{ kind: 'evolve', weapon: 'card', evolved: 'red-card' }])
+    expect(run.choice).not.toBeNull()
+    expect(run.choice?.offers.some((o) => o.kind === 'evolve')).toBe(false)
+    expect(run.choice?.offers).toContainEqual({ kind: 'passive', id: 'pocket', level: 2 })
+  })
+
+  it('with a level-up in the same step, the card for the item the chest raised shows the level after it', () => {
+    const config: RunConfig = { ...BARE, offers: { ...BARE.offers, maxWeapons: 1, maxPassives: 0 } }
+    const run = holding(12, [{ id: 'whistle', level: 2 }], [], config)
+    chestUnder(run)
+    dropXp(run.tokens, run.hagy.x, run.hagy.y, xpToNext(1, run.config.xp))
+    const events = collect(run, 1)
+    expect(chests(events)).toEqual([{ kind: 'weapon', id: 'whistle', level: 3 }])
+    expect(run.choice?.offers).toContainEqual({ kind: 'weapon', id: 'whistle', level: 4 })
+  })
+
+  it('never pauses the run nor opens a choice by itself', () => {
+    const run = holding(13, [{ id: 'whistle', level: WEAPON_LEVELS }], [{ id: 'lungs', level: 1 }])
+    chestUnder(run)
+    const events = collect(run, 1)
+    expect(chests(events)).toHaveLength(1)
+    expect(events.some((e) => e.type === 'levelUp')).toBe(false)
+    expect(run.choice).toBeNull()
+    const at = run.elapsed
+    collect(run, 3)
+    expect(run.elapsed).toBeCloseTo(at + 3 * FRAME, 9)
+  })
+
+  it('a chest lying under Hagy is not opened while a choice is open, and opens once it is picked', () => {
+    const run = holding(14, [{ id: 'steam', level: 1 }])
+    run.xp = xpToNext(1, run.config.xp)
+    expect(openChoice(run)).toBe(true)
+    chestUnder(run)
+    expect(chests(collect(run, 30))).toEqual([])
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(1)
+    const events = collect(run, 1, FRAME, [{ type: 'choose', index: 0 }])
+    expect(run.choice).toBeNull()
+    expect(chests(events)).toHaveLength(1)
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+  })
+
+  it('with everything full and full health it stays, then opens after a hit', () => {
+    const run = createRun(15, BARE)
+    chestUnder(run)
+    expect(chests(collect(run, 30))).toEqual([])
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(1)
+    // A shouter touching him: the hit comes after the loot's turn, so the chest opens next step.
+    const kid = kindIndex('kid')
+    spawnEnemy(run.enemies, kid, run.hagy.x + 0.3, run.hagy.y, run.config.crowd.kinds)
+    const hit = collect(run, 1)
+    const damage = ENEMY_KINDS[kid].damage
+    expect(hit.filter((e) => e.type === 'hurt')).toEqual([{ type: 'hurt', damage, health: MAX - damage }])
+    expect(chests(hit)).toEqual([])
+    const after = collect(run, 1)
+    expect(chests(after)).toEqual([{ kind: 'health', amount: damage }])
+    expect(run.hagy.health).toBe(MAX)
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+  })
+})
+
+/** Two mini-bosses, 10 s apart. */
+const TWO: BossTuning = {
+  schedule: [
+    { kind: 'mini-boss', at: 5000 },
+    { kind: 'mini-boss', at: 15_000 },
+  ],
+  warning: 3000,
+}
+
+/** No crowd, no weapons, no objects and a Hagy who can't fall: only the bosses happen. */
+function bossConfig(bosses: BossTuning): RunConfig {
+  return { ...BARE, hagy: { ...HAGY_TUNING, maxHealth: 1e9 }, bosses }
+}
+
+function playTo(run: Run, until: Ms, dt: Ms = 50): GameEvent[] {
+  const out: GameEvent[] = []
+  while (run.elapsed < until) out.push(...step(run, dt, NONE, FULL_LIMITS))
+  return out
+}
+
+describe('bosses leave chests', () => {
+  it('every mini-boss leaves one where it fell', () => {
+    const run = createRun(16, bossConfig(TWO))
+    playTo(run, 5000)
+    const first = run.boss.slot
+    playTo(run, 15_000)
+    const second = run.boss.slot
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+    // Far from Hagy, so neither is opened.
+    run.enemies.x[first] = 14
+    run.enemies.y[first] = -12
+    damageEnemy(run.enemies, first, ENEMY_KINDS[MINI].health, createKillsEvent())
+    step(run, 50, NONE, FULL_LIMITS)
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(1)
+    run.enemies.x[second] = -13
+    run.enemies.y[second] = -15
+    damageEnemy(run.enemies, second, ENEMY_KINDS[MINI].health, createKillsEvent())
+    step(run, 50, NONE, FULL_LIMITS)
+    const places: [number, number][] = []
+    for (let i = 0; i < run.loot.capacity; i++) {
+      if (run.loot.alive[i] === 1 && run.loot.kind[i] === LOOT_CHEST) places.push([run.loot.x[i], run.loot.y[i]])
+    }
+    expect(places.sort((a, b) => a[0] - b[0])).toEqual([
+      [-13, -15],
+      [14, -12],
+    ])
+  })
+
+  it('The Choir leaves none (checked by kind)', () => {
+    const run = createRun(17, BARE)
+    const slot = spawnEnemy(run.enemies, CHOIR, 5, -20, run.config.crowd.kinds)
+    run.boss.arrival[slot] = 1
+    run.boss.tracked = 1
+    run.boss.slot = slot
+    damageEnemy(run.enemies, slot, ENEMY_KINDS[CHOIR].health, createKillsEvent())
+    stepBosses(run)
+    expect(run.events).toContainEqual({ type: 'bossDown', boss: 'choir', x: 5, y: -20 })
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+  })
+})
+
+describe('replay', () => {
+  it('two runs with a mini-boss, its chest opened by walking over it, end with the same digest', () => {
+    const config: RunConfig = {
+      ...RUN_CONFIG,
+      hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
+      bosses: { schedule: [{ kind: 'mini-boss', at: 3000 }], warning: 1000 },
+      startWeapons: ['card', 'steam'],
+    }
+    const play = (): { run: Run; events: GameEvent[] } => {
+      const run = createRun(18, config)
+      const events: GameEvent[] = []
+      const frame = (input: StepInput) => {
+        for (const e of step(run, 33, input, FULL_LIMITS)) {
+          if (e.type !== 'kills' && e.type !== 'xp') events.push({ ...e } as GameEvent)
+        }
+        if (run.choice !== null) step(run, 0, [{ type: 'choose', index: 0 }], FULL_LIMITS)
+      }
+      // The boss arrives at 3 s up the street and walks in; at 6 s it is still metres away.
+      while (run.elapsed < 6000) frame(NONE)
+      const boss = run.boss.slot
+      expect(boss).toBeGreaterThanOrEqual(0)
+      damageEnemy(run.enemies, boss, 1e9, createKillsEvent())
+      for (let n = 0; n < 10 && liveLoot(run.loot, LOOT_CHEST) === 0; n++) frame(NONE)
+      // Walk to the chest.
+      const c = oldestLoot(run.loot, LOOT_CHEST)
+      expect(Math.hypot(run.loot.x[c] - run.hagy.x, run.loot.y[c] - run.hagy.y)).toBeGreaterThan(3)
+      for (let n = 0; n < 900 && run.loot.alive[c] === 1; n++) {
+        const dx = run.loot.x[c] - run.hagy.x
+        const dy = run.loot.y[c] - run.hagy.y
+        const d = Math.hypot(dx, dy) || 1
+        frame([{ type: 'move', vector: { x: dx / d, y: dy / d } }])
+      }
+      frame([{ type: 'releaseAll' }])
+      return { run, events }
+    }
+    const a = play()
+    const b = play()
+    expect(a.events.some((e) => e.type === 'chest')).toBe(true)
+    expect(runDigest(a.run)).toBe(runDigest(b.run))
+    expect(a.events.map((e) => e.type)).toEqual(b.events.map((e) => e.type))
+  })
+})
