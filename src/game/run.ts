@@ -315,7 +315,9 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
  * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
  * it's on, every token flies to him. Every kill goes through `damageEnemy` into `run.stepKills`;
  * when any fell, the total grows and one `kills` event is sent (after `rageStart` and `hagiStart`,
- * holding their kills too). A shouter silenced here can no longer touch Hagy this step.
+ * holding their kills too). A shouter silenced here can no longer touch Hagy this step. The
+ * weapons and Hagy Mode's clear also mark the street objects they touch; those break in
+ * `stepObjects`, later in the step, with no kill.
  */
 function hitCrowd(run: Run, ms: Ms): void {
   const kills = run.stepKills
@@ -323,8 +325,9 @@ function hitCrowd(run: Run, ms: Ms): void {
   fadeFlashes(run.enemies, ms)
   stepWeapons(run, ms)
   const { kinds } = run.config.crowd
-  stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, run.hagy)
-  stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills)
+  const objectKinds = run.config.objects.kinds
+  stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, run.hagy, run.objects, objectKinds)
+  stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, run.objects, objectKinds)
   rollHagiDrop(run.pickups, kills, run.config.pickups)
   stepRage(run, ms, kills)
   stepHagi(run, ms, kills)

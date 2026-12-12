@@ -1,28 +1,61 @@
 import { describe, expect, it } from 'vitest'
 import { NO_BOSSES } from '../src/game/bosses.ts'
 import { choirCame } from '../src/game/choir.ts'
-import { kindIndex, spawnEnemy } from '../src/game/enemies.ts'
+import { createEnemyPool, createKillsEvent, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
+import { createGrid, rebuildGrid } from '../src/game/grid.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import {
   NO_OBJECTS,
   OBJECT_TUNING,
+  breakMarked,
   createStreetObjects,
   liveObjects,
+  markInBand,
+  markInCircle,
+  markInRect,
+  nearestObject,
+  objectInCircle,
   placeObject,
   type StreetObjects,
 } from '../src/game/objects.ts'
+import {
+  PROJECTILE_CARD,
+  PROJECTILE_RED_CARD,
+  PROJECTILE_SLIPPER,
+  createProjectilePool,
+  setBounce,
+  spawnProjectile,
+  stepProjectiles,
+} from '../src/game/projectiles.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
+  CARD_LEVELS,
+  CARD_RADIUS,
+  ENEMY_KINDS,
   OBJECT_COUNT,
   OBJECT_KINDS,
   OBJECT_POOL_SIZE,
   OBJECT_RESPAWN,
+  RAGE_CLEAR_HEIGHT,
+  RAGE_CLEAR_WIDTH,
+  RED_CARD_BOUNCE_RANGE,
+  RED_CARD_SPEED,
+  SLIPPER_TARGET_RANGE,
   SPAWN_HEIGHT,
   SPAWN_WIDTH,
+  STEAM_LEVELS,
   STRAGGLER_MARGIN,
+  SUBSTEP,
+  WEAPON_LEVELS,
+  WHISTLE_LEVELS,
 } from '../src/game/tuning.ts'
-import type { InputAction, Ms, StepInput } from '../src/game/types.ts'
+import type { EnemyKindTuning, GameEvent, InputAction, Ms, StepInput, WeaponId } from '../src/game/types.ts'
+import { WEAPONS, levelOf, stepWeapons } from '../src/game/weapons.ts'
+import { throwCards } from '../src/game/weapons/card.ts'
+import { throwSlippers } from '../src/game/weapons/slipper.ts'
+import { steamTick } from '../src/game/weapons/steam.ts'
+import { blowWhistle, finalWhistleRadius, liveWaves } from '../src/game/weapons/whistle.ts'
 
 const HALF_W = SPAWN_WIDTH / 2
 const HALF_H = SPAWN_HEIGHT / 2
@@ -351,5 +384,382 @@ describe('objects block nobody', () => {
     expect(liveObjects(a.objects)).toBe(OBJECT_COUNT)
     expect(liveObjects(b.objects)).toBe(0)
     expect([a.hagy.x, a.hagy.y, a.hagy.health]).toEqual([b.hagy.x, b.hagy.y, b.hagy.health])
+  })
+})
+
+// ---------- Weapons break objects (H3) ----------
+
+const BIN = OBJECT_KINDS.findIndex((k) => k.id === 'bin')
+const KIOSK = OBJECT_KINDS.findIndex((k) => k.id === 'kiosk')
+const BIN_RADIUS = OBJECT_KINDS[BIN].radius
+/** Shouters that stand still, are too tough to fall and don't hurt, so hits can be counted. */
+const STILL_TOUGH: readonly EnemyKindTuning[] = ENEMY_KINDS.map((k) => ({ ...k, speed: 0, health: 1000, damage: 0 }))
+const STILL_KID = kindIndex('kid')
+
+/** Only `weapons` on an empty, still street, with no object appearing by itself. */
+function armedRun(weapons: WeaponId[], seed = 1): Run {
+  return createRun(seed, { ...BARE, startWeapons: weapons, crowd: { ...CROWD_TUNING, waves: [], kinds: STILL_TOUGH } })
+}
+
+/** Steps `count` frames and returns every event they sent (copied, the list is reused). */
+function collect(run: Run, count: number, dt: Ms = FRAME): GameEvent[] {
+  const out: GameEvent[] = []
+  for (let n = 0; n < count; n++) out.push(...step(run, dt, [], FULL_LIMITS))
+  return out
+}
+
+function broken(events: readonly GameEvent[]): GameEvent[] {
+  return events.filter((e) => e.type === 'objectBroken')
+}
+
+/** A bare projectile world: a pool, a still tough crowd and its grid, an objects pool. */
+function flightWorld() {
+  return {
+    shots: createProjectilePool(8),
+    enemies: createEnemyPool(16),
+    grid: createGrid(16),
+    kills: createKillsEvent(),
+    objects: createStreetObjects(1),
+  }
+}
+
+type FlightWorld = ReturnType<typeof flightWorld>
+
+function fly(w: FlightWorld, dt: Ms, home = { x: 0, y: 0 }): void {
+  rebuildGrid(w.grid, w.enemies, 0, 0)
+  stepProjectiles(w.shots, w.enemies, w.grid, STILL_TOUGH, dt, w.kills, home, w.objects, OBJECT_KINDS)
+}
+
+describe('marking and breaking', () => {
+  it('nearestObject: the nearest standing, unmarked one in range; a tie goes to the lower slot', () => {
+    const o = createStreetObjects(1)
+    expect(nearestObject(o, 0, 0, 10)).toBe(-1)
+    placeObject(o, 5, 0, BIN)
+    placeObject(o, 0, -3, KIOSK)
+    placeObject(o, 3, 0, BIN)
+    expect(nearestObject(o, 0, 0, 10)).toBe(1)
+    expect(nearestObject(o, 0, 0, 2.9)).toBe(-1)
+    o.hit[1] = 1
+    expect(nearestObject(o, 0, 0, 10)).toBe(2)
+    o.alive[2] = 0
+    expect(nearestObject(o, 0, 0, 10)).toBe(0)
+  })
+
+  it('markInCircle and objectInCircle: the body counts, not only the centre', () => {
+    const o = createStreetObjects(1)
+    placeObject(o, 2 + BIN_RADIUS - 0.01, 0, BIN)
+    placeObject(o, 2 + BIN_RADIUS + 0.01, 1e-9, BIN)
+    expect(objectInCircle(o, OBJECT_KINDS, 0, 0, 2)).toBe(true)
+    expect(markInCircle(o, OBJECT_KINDS, 0, 0, 2)).toBe(1)
+    expect([o.hit[0], o.hit[1]]).toEqual([1, 0])
+    // A marked one no longer counts as something to blow at.
+    expect(objectInCircle(o, OBJECT_KINDS, 0, 0, 2)).toBe(false)
+  })
+
+  it('markInBand: a ring band overlaps the body as it does a shouter\'s', () => {
+    const o = createStreetObjects(1)
+    placeObject(o, 4, 0, BIN) // body 3.55..4.45
+    expect(markInBand(o, OBJECT_KINDS, 0, 0, 3.5, 0.6)).toBe(0) // the front short of it
+    expect(markInBand(o, OBJECT_KINDS, 0, 0, 5.1, 0.6)).toBe(0) // the band's back past it
+    expect(markInBand(o, OBJECT_KINDS, 0, 0, 3.6, 0.6)).toBe(1)
+    o.hit[0] = 0
+    expect(markInBand(o, OBJECT_KINDS, 0, 0, 5.0, 0.6)).toBe(1)
+  })
+
+  it('markInRect: a body reaching into the rectangle', () => {
+    const o = createStreetObjects(1)
+    placeObject(o, 6 + BIN_RADIUS - 0.01, 0, BIN)
+    placeObject(o, 6 + BIN_RADIUS + 0.01, 0, BIN)
+    placeObject(o, 0, -(13 + BIN_RADIUS - 0.01), BIN)
+    placeObject(o, 0, 13 + BIN_RADIUS + 0.01, BIN)
+    expect(markInRect(o, OBJECT_KINDS, 0, 0, 12, 26)).toBe(2)
+    expect(Array.from(o.hit)).toEqual([1, 0, 1, 0])
+  })
+
+  it('breakMarked frees the marked in slot order, sends objectBroken and starts the timer', () => {
+    const run = createRun(1, BARE)
+    placeObject(run.objects, 1, 2, KIOSK)
+    placeObject(run.objects, 3, 4, BIN)
+    placeObject(run.objects, 5, 6, BIN)
+    run.objects.hit[2] = 1
+    run.objects.hit[0] = 1
+    expect(breakMarked(run)).toBe(2)
+    expect(run.events).toEqual([
+      { type: 'objectBroken', object: 'kiosk', x: 1, y: 2 },
+      { type: 'objectBroken', object: 'bin', x: 5, y: 6 },
+    ])
+    expect(Array.from(run.objects.alive.subarray(0, 3))).toEqual([0, 1, 0])
+    expect(Array.from(run.objects.hit)).toEqual([0, 0, 0, 0])
+    expect(run.objects.respawn).toBe(BARE.objects.respawn)
+    // Nothing marked: nothing breaks, the timer is left alone.
+    run.objects.respawn = 10
+    expect(breakMarked(run)).toBe(0)
+    expect(run.objects.respawn).toBe(10)
+  })
+
+  it('what is marked in a step breaks in that step; a new one waits the full respawn', () => {
+    const run = createRun(4, EMPTY)
+    frames(run, 1)
+    const slot = run.objects.alive.indexOf(1)
+    run.objects.hit[slot] = 1
+    const events = collect(run, 1)
+    expect(broken(events)).toHaveLength(1)
+    expect(run.objects.alive[slot]).toBe(0)
+    expect(run.objects.respawn).toBe(OBJECT_RESPAWN)
+    frames(run, Math.floor(OBJECT_RESPAWN / FRAME) - 2)
+    expect(run.objects.respawn).toBeGreaterThan(0)
+    expect(liveObjects(run.objects)).toBe(OBJECT_COUNT - 1)
+    frames(run, 4)
+    expect(liveObjects(run.objects)).toBe(OBJECT_COUNT)
+  })
+})
+
+describe('passing over', () => {
+  it('a card through an object breaks it and still hits the shouter behind it, its pierce unchanged', () => {
+    const run = armedRun(['card'])
+    const e = spawnEnemy(run.enemies, STILL_KID, 6, 0, run.config.crowd.kinds)
+    placeObject(run.objects, 3, 0, BIN)
+    let seen: GameEvent[] = []
+    for (let n = 0; n < 30 && seen.length === 0; n++) seen = broken(collect(run, 1))
+    expect(seen).toEqual([{ type: 'objectBroken', object: 'bin', x: 3, y: 0 }])
+    const p = run.projectiles
+    const card = p.alive.indexOf(1)
+    expect(card).toBeGreaterThanOrEqual(0)
+    expect(p.hitsLeft[card]).toBe(CARD_LEVELS[0].pierce + 1)
+    expect(p.hitCount[card]).toBe(0)
+    // Within one cooldown, so only the first card has flown: it reaches the shouter all the same.
+    collect(run, 20)
+    expect(run.elapsed).toBeLessThan(CARD_LEVELS[0].cooldown)
+    expect(run.enemies.health[e]).toBe(1000 - CARD_LEVELS[0].damage)
+    expect(run.kills).toBe(0)
+  })
+
+  it('on a 50 ms frame a card can\'t skip an object, at any place along its path', () => {
+    for (let k = 0; k < 40; k++) {
+      const w = flightWorld()
+      const at = 1 + k * 0.137
+      // Its edge just inside the card's reach, off the line of flight.
+      placeObject(w.objects, at, CARD_RADIUS + BIN_RADIUS - 0.01, BIN)
+      spawnProjectile(w.shots, PROJECTILE_CARD, 0, 0, RED_CARD_SPEED, 0, CARD_RADIUS, 10, 0, 12)
+      for (let n = 0; n < 20; n++) fly(w, 50)
+      expect(w.objects.hit[0], `at ${at}`).toBe(1)
+    }
+    expect(RED_CARD_SPEED * (SUBSTEP / 1000)).toBeLessThan(2 * BIN_RADIUS)
+  })
+
+  it('a returning slipper breaks what it crosses on the way back', () => {
+    const w = flightWorld()
+    const i = spawnProjectile(w.shots, PROJECTILE_SLIPPER, 0, 0, 10, 0, 0.35, 5, 1, 4)
+    while (w.shots.back[i] === 0) fly(w, 20)
+    // Placed after it turned, on its way home.
+    placeObject(w.objects, 2, 0, BIN)
+    for (let n = 0; n < 40 && w.shots.alive[i] === 1; n++) fly(w, 20)
+    expect(w.objects.hit[0]).toBe(1)
+    expect(w.shots.hitCount[i]).toBe(0)
+  })
+
+  it('a red card breaks what it crosses while bouncing, and its bounce goes on', () => {
+    const w = flightWorld()
+    const a = spawnEnemy(w.enemies, STILL_KID, 3, 0, STILL_TOUGH)
+    const b = spawnEnemy(w.enemies, STILL_KID, 3, 3, STILL_TOUGH)
+    // Between the first shouter and the second: crossed only on the bounce.
+    placeObject(w.objects, 3, 1.5, BIN)
+    const i = spawnProjectile(w.shots, PROJECTILE_RED_CARD, 0, 0, RED_CARD_SPEED, 0, CARD_RADIUS, 10, 2, 10)
+    setBounce(w.shots, i, RED_CARD_BOUNCE_RANGE)
+    for (let n = 0; n < 30; n++) fly(w, 20)
+    expect(w.objects.hit[0]).toBe(1)
+    expect(w.enemies.health[a]).toBe(990)
+    expect(w.enemies.health[b]).toBe(990)
+  })
+
+  it('"שריקת סיום" breaks what its ring crosses', () => {
+    const run = armedRun(['whistle'])
+    run.weapons[0].level = WEAPON_LEVELS
+    run.weapons[0].evolved = true
+    const def = run.stats.weapons.whistle
+    const radius = finalWhistleRadius(def, levelOf(def, WEAPON_LEVELS))
+    // Beyond the plain whistle's reach, inside the final one's.
+    placeObject(run.objects, 0, radius - 0.2, BIN)
+    expect(radius - 0.2 - BIN_RADIUS).toBeGreaterThan(levelOf(def, WEAPON_LEVELS).radius)
+    const events = collect(run, 60)
+    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: 0, y: radius - 0.2 }])
+  })
+
+  it('a plain whistle ring breaks what it crosses, and one past its reach stands', () => {
+    const run = armedRun(['whistle'])
+    const level = WHISTLE_LEVELS[0]
+    placeObject(run.objects, level.radius, 0, BIN)
+    placeObject(run.objects, -(level.radius + BIN_RADIUS + 0.2), 0, BIN)
+    const events = collect(run, 60)
+    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: level.radius, y: 0 }])
+    expect(run.objects.alive[1]).toBe(1)
+  })
+})
+
+describe('as the target', () => {
+  it('the card aims at a shouter in range even when an object is nearer; with none, at the object', () => {
+    const withShouter = armedRun(['card'])
+    spawnEnemy(withShouter.enemies, STILL_KID, 0, -6, withShouter.config.crowd.kinds)
+    placeObject(withShouter.objects, 2, 0, BIN)
+    expect(throwCards(withShouter, WEAPONS.card, CARD_LEVELS[0])).toBe(true)
+    expect(withShouter.projectiles.vy[withShouter.projectiles.alive.indexOf(1)]).toBeLessThan(0)
+    expect(withShouter.projectiles.vx[withShouter.projectiles.alive.indexOf(1)]).toBeCloseTo(0, 9)
+
+    const alone = armedRun(['card'])
+    placeObject(alone.objects, 2, 0, BIN)
+    expect(throwCards(alone, WEAPONS.card, CARD_LEVELS[0])).toBe(true)
+    const i = alone.projectiles.alive.indexOf(1)
+    expect(alone.projectiles.vx[i]).toBeCloseTo(CARD_LEVELS[0].speed, 9)
+    expect(alone.projectiles.vy[i]).toBeCloseTo(0, 9)
+
+    // Out of range, it waits.
+    const far = armedRun(['card'])
+    placeObject(far.objects, WEAPONS.card.targetRange + 0.1, 0, BIN)
+    expect(throwCards(far, WEAPONS.card, CARD_LEVELS[0])).toBe(false)
+  })
+
+  it('the whistle blows for a shouter in range, or with none for an object reaching inside it', () => {
+    const level = WHISTLE_LEVELS[0]
+    const withShouter = armedRun(['whistle'])
+    spawnEnemy(withShouter.enemies, STILL_KID, 0, -2, withShouter.config.crowd.kinds)
+    placeObject(withShouter.objects, 1, 0, BIN)
+    expect(blowWhistle(withShouter, level)).toBe(true)
+
+    const inside = armedRun(['whistle'])
+    placeObject(inside.objects, level.radius + BIN_RADIUS - 0.05, 0, BIN)
+    expect(blowWhistle(inside, level)).toBe(true)
+    expect(liveWaves(inside.waves)).toBe(1)
+
+    const outside = armedRun(['whistle'])
+    placeObject(outside.objects, level.radius + BIN_RADIUS + 0.05, 0, BIN)
+    expect(blowWhistle(outside, level)).toBe(false)
+    stepWeapons(outside, 20)
+    expect(outside.weapons[0].cooldown).toBe(0)
+  })
+
+  it('steam: marking an object counts as a tick; with nothing in the aura it waits', () => {
+    const level = STEAM_LEVELS[0]
+    const alone = armedRun(['steam'])
+    placeObject(alone.objects, level.radius + BIN_RADIUS - 0.05, 0, BIN)
+    rebuildGrid(alone.grid, alone.enemies, 0, 0)
+    stepWeapons(alone, 20)
+    expect(alone.objects.hit[0]).toBe(1)
+    expect(alone.weapons[0].cooldown).toBeGreaterThan(0)
+
+    const outside = armedRun(['steam'])
+    placeObject(outside.objects, level.radius + BIN_RADIUS + 0.05, 0, BIN)
+    rebuildGrid(outside.grid, outside.enemies, 0, 0)
+    expect(steamTick(outside, level)).toBe(false)
+    expect(outside.objects.hit[0]).toBe(0)
+
+    // With a shouter in the aura too: both.
+    const both = armedRun(['steam'])
+    const e = spawnEnemy(both.enemies, STILL_KID, -1, 0, both.config.crowd.kinds)
+    placeObject(both.objects, 1, 0, BIN)
+    rebuildGrid(both.grid, both.enemies, 0, 0)
+    expect(steamTick(both, level)).toBe(true)
+    expect(both.enemies.health[e]).toBe(1000 - level.damage)
+    expect(both.objects.hit[0]).toBe(1)
+    // And through a step it breaks.
+    expect(broken(collect(alone, 1))).toHaveLength(1)
+  })
+
+  it('the slipper flies along his facing with a shouter in range; with none, at the nearest object', () => {
+    const level = { ...WEAPONS.slipper.levels[0], count: 1 }
+    const withShouter = armedRun(['slipper'])
+    withShouter.hagy.faceX = -1
+    withShouter.hagy.faceY = 0
+    spawnEnemy(withShouter.enemies, STILL_KID, 0, 6, withShouter.config.crowd.kinds)
+    placeObject(withShouter.objects, 2, 0, BIN)
+    expect(throwSlippers(withShouter, WEAPONS.slipper, level)).toBe(true)
+    const s = withShouter.projectiles.alive.indexOf(1)
+    expect(withShouter.projectiles.vx[s]).toBeCloseTo(-level.speed, 9)
+
+    const alone = armedRun(['slipper'])
+    alone.hagy.faceX = -1
+    alone.hagy.faceY = 0
+    placeObject(alone.objects, 0, 3, BIN)
+    expect(throwSlippers(alone, WEAPONS.slipper, level)).toBe(true)
+    const i = alone.projectiles.alive.indexOf(1)
+    expect(alone.projectiles.vx[i]).toBeCloseTo(0, 9)
+    expect(alone.projectiles.vy[i]).toBeCloseTo(level.speed, 9)
+
+    const far = armedRun(['slipper'])
+    placeObject(far.objects, 0, SLIPPER_TARGET_RANGE + 0.1, BIN)
+    expect(throwSlippers(far, WEAPONS.slipper, level)).toBe(false)
+  })
+
+  it('a slipper thrown at an object in an empty street breaks it', () => {
+    const run = armedRun(['slipper'])
+    placeObject(run.objects, -3, 0, BIN)
+    const events = collect(run, 60)
+    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: -3, y: 0 }])
+  })
+})
+
+describe('Hagy Mode', () => {
+  it('breaks an object inside the clear rectangle and leaves one outside', () => {
+    const run = armedRun([])
+    placeObject(run.objects, RAGE_CLEAR_WIDTH / 2 - 0.5, RAGE_CLEAR_HEIGHT / 2 - 0.5, KIOSK)
+    placeObject(run.objects, RAGE_CLEAR_WIDTH / 2 + BIN_RADIUS + 0.1, 0, BIN)
+    run.rage = 1
+    const events = collect(run, 1)
+    expect(events.some((e) => e.type === 'rageStart')).toBe(true)
+    expect(broken(events)).toEqual([
+      { type: 'objectBroken', object: 'kiosk', x: RAGE_CLEAR_WIDTH / 2 - 0.5, y: RAGE_CLEAR_HEIGHT / 2 - 0.5 },
+    ])
+    expect(run.objects.alive[1]).toBe(1)
+  })
+
+  it('touching one during Hagy Mode does nothing', () => {
+    const run = armedRun([])
+    run.rage = 1
+    collect(run, 1)
+    expect(run.rageLeft).toBeGreaterThan(0)
+    placeObject(run.objects, 0, 0, BIN)
+    expect(broken(collect(run, 30))).toEqual([])
+    expect(run.objects.alive[0]).toBe(1)
+  })
+})
+
+describe('breaking is not a kill', () => {
+  it('changes neither the kills nor the rage, and draws nothing from the bubble\'s stream', () => {
+    const a = armedRun(['card', 'whistle', 'steam', 'slipper'], 8)
+    const b = armedRun(['card', 'whistle', 'steam', 'slipper'], 8)
+    placeObject(a.objects, 2, 0, BIN)
+    placeObject(a.objects, 0, -4, KIOSK)
+    const events = collect(a, 120)
+    collect(b, 120)
+    expect(broken(events)).toHaveLength(2)
+    expect(events.some((e) => e.type === 'kills')).toBe(false)
+    expect([a.kills, a.rage]).toEqual([0, 0])
+    expect([b.kills, b.rage]).toEqual([0, 0])
+    expect(a.pickups.rng.next()).toBe(b.pickups.rng.next())
+    expect(a.rng.next()).toBe(b.rng.next())
+  })
+})
+
+describe('a seeded run with weapons and objects replays', () => {
+  it('the same seed and frames give the same breaks and the same digest', () => {
+    const play = (): { run: Run; breaks: string } => {
+      const run = createRun(4321, { ...RUN_CONFIG, hagy: TOUGH, startWeapons: ['card', 'whistle', 'steam', 'slipper'] })
+      // One right in his way, so at least one breaks.
+      placeObject(run.objects, 0, -3, KIOSK)
+      const moves: InputAction[] = [UP, RIGHT, { type: 'move', vector: { x: -0.6, y: 0.8 } }, STOP]
+      const seen: string[] = []
+      for (let n = 0; n < 2400; n++) {
+        const input: InputAction[] = n % 300 === 0 ? [moves[(n / 300) % moves.length]] : []
+        if (run.choice !== null) input.push({ type: 'choose', index: 0 })
+        for (const e of step(run, n % 7 === 0 ? 33 : FRAME, input, FULL_LIMITS)) {
+          if (e.type === 'objectBroken') seen.push(`${run.elapsed} ${e.object} ${e.x} ${e.y}`)
+        }
+      }
+      return { run, breaks: seen.join('|') }
+    }
+    const a = play()
+    const b = play()
+    expect(a.breaks.length).toBeGreaterThan(0)
+    expect(a.breaks).toBe(b.breaks)
+    expect(runDigest(a.run)).toBe(runDigest(b.run))
   })
 })

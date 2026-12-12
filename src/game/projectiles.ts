@@ -13,12 +13,17 @@
 // a card, and after each hit that leaves it hits to spare it picks the nearest live shouter it
 // hasn't hit within its `bounceRange` of where it is and homes on it (turning toward it every
 // sub-step, so a walking shouter can't sidestep it). With nobody left in reach it flies on straight.
+//
+// Every kind, both ways, marks the street objects it passes over (objects.ts `markInCircle`) after
+// each sub-step's move; they break later in the step. Passing over one uses no hit and leaves the
+// projectile's memory and flight as they were.
 
 import { damageEnemy, type EnemyPool } from './enemies.ts'
 import { forEachNear, type Grid } from './grid.ts'
+import { markInCircle, type StreetObjects } from './objects.ts'
 import { fixedSteps } from './substeps.ts'
-import { PROJECTILE_HIT_MEMORY, PROJECTILE_POOL_SIZE, SLIPPER_MAX_FLIGHT, SUBSTEP } from './tuning.ts'
-import type { EnemyKindTuning, KillsEvent, Ms, Vec } from './types.ts'
+import { OBJECT_KINDS, PROJECTILE_HIT_MEMORY, PROJECTILE_POOL_SIZE, SLIPPER_MAX_FLIGHT, SUBSTEP } from './tuning.ts'
+import type { EnemyKindTuning, KillsEvent, Ms, ObjectKindTuning, Vec } from './types.ts'
 
 /** What a projectile is, for its flight and for drawing. Later weapons add theirs. */
 export const PROJECTILE_CARD = 0
@@ -224,7 +229,9 @@ function hitOne(e: number): void {
  * flown its range, is removed. A slipper turns back instead, flies at `home` (Hagy, as he stands
  * this frame) and is removed on reaching him or after SLIPPER_MAX_FLIGHT. A red card that hit
  * someone this sub-step and has hits left turns to its next shouter (`bounce`), and homes on it
- * while it lives. Kills land in `kills`. Reads `grid` as rebuilt this frame.
+ * while it lives. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects` given
+ * (of kinds `objectKinds`), every projectile also marks each object it overlaps after each
+ * sub-step's move (its hits, memory and flight untouched).
  */
 export function stepProjectiles(
   pool: ProjectilePool,
@@ -234,6 +241,8 @@ export function stepProjectiles(
   dt: Ms,
   kills: KillsEvent,
   home: Vec,
+  objects: StreetObjects | null = null,
+  objectKinds: readonly ObjectKindTuning[] = OBJECT_KINDS,
   substep: Ms = SUBSTEP,
 ): void {
   const { steps, leftover } = fixedSteps(pool.carry, dt, substep)
@@ -259,6 +268,7 @@ export function stepProjectiles(
       y[i] += vy[i] * seconds
       travel[i] -= Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]) * seconds
       age[i] += substep
+      if (objects !== null) markInCircle(objects, objectKinds, x[i], y[i], pool.radius[i])
       hitSlot = i
       const before = hitsLeft[i]
       forEachNear(grid, enemies, x[i], y[i], pool.radius[i] + widest, hitOne)

@@ -2,7 +2,8 @@
 // radius, hitting each shouter it reaches once. The rings live in a small fixed pool on the run (no
 // objects during a run); each one remembers whom it has hit with one flag per enemy slot. A ring
 // stays where it was blown while Hagy walks on (a shockwave, not a halo). It's blown only while a
-// shouter stands inside the radius, so it never shrieks at an empty street.
+// shouter stands inside the radius, so it never shrieks at an empty street; with no shouter there,
+// a street object whose body reaches inside the radius is reason enough (objects.ts).
 //
 // The hit: a shouter whose body overlaps the band from the ring's front back WHISTLE_BAND metres.
 // The band is thicker than the front moves in a 50 ms frame plus a shouter's walk, so no shouter
@@ -14,12 +15,16 @@
 // kinds can grow at once. A pushed shouter keeps its grid cell until the next rebuild. A boss
 // (its kind's `boss` flag) is hit but never pushed: a big shouter shoved about would look wrong,
 // and the boss fight stays a fight.
+//
+// A ring's band marks every street object it overlaps, by the same rule (objects.ts `markInBand`);
+// they break later in the step.
 
 import { damageEnemy, type EnemyPool } from '../enemies.ts'
 import { forEachNear, type Grid } from '../grid.ts'
+import { markInBand, objectInCircle, type StreetObjects } from '../objects.ts'
 import type { Run } from '../run.ts'
-import { ENEMY_POOL_SIZE, WHISTLE_BAND, WHISTLE_WAVE_POOL } from '../tuning.ts'
-import type { EnemyKindTuning, KillsEvent, Ms, WhistleLevel } from '../types.ts'
+import { ENEMY_POOL_SIZE, OBJECT_KINDS, WHISTLE_BAND, WHISTLE_WAVE_POOL } from '../tuning.ts'
+import type { EnemyKindTuning, KillsEvent, Ms, ObjectKindTuning, WhistleLevel } from '../types.ts'
 import type { WhistleDef } from '../weapons.ts'
 import { nearestShouter } from './card.ts'
 
@@ -114,12 +119,23 @@ export function startWave(
 }
 
 /**
+ * Whether the whistle has something to blow at within `radius` of Hagy: a shouter's centre, or,
+ * with none, a street object's body (one already marked to break doesn't count).
+ */
+function somethingInReach(run: Run, radius: number): boolean {
+  const { hagy } = run
+  if (nearestShouter(run.enemies, hagy.x, hagy.y, radius) >= 0) return true
+  return objectInCircle(run.objects, run.config.objects.kinds, hagy.x, hagy.y, radius)
+}
+
+/**
  * Blows the whistle from where Hagy stands, if a shouter's centre is within the level's radius of
- * him and a ring is free. Returns whether it blew (else it waits, ready).
+ * him (or, with none, a street object's body reaches inside it) and a ring is free. Returns
+ * whether it blew (else it waits, ready).
  */
 export function blowWhistle(run: Run, level: WhistleLevel, band: number = run.stats.weapons.whistle.band): boolean {
-  const { hagy, enemies } = run
-  if (nearestShouter(enemies, hagy.x, hagy.y, level.radius) < 0) return false
+  const { hagy } = run
+  if (!somethingInReach(run, level.radius)) return false
   return startWave(run.waves, hagy.x, hagy.y, level.radius, level.speed, level.damage, band) >= 0
 }
 
@@ -133,10 +149,10 @@ export function finalWhistleRadius(def: WhistleDef, level: WhistleLevel): number
  * (`finalWhistleRadius`), its speed, damage, band and push. Returns whether it blew.
  */
 export function blowFinalWhistle(run: Run, def: WhistleDef, level: WhistleLevel): boolean {
-  const { hagy, enemies } = run
+  const { hagy } = run
   const final = def.final
   const radius = finalWhistleRadius(def, level)
-  if (nearestShouter(enemies, hagy.x, hagy.y, radius) < 0) return false
+  if (!somethingInReach(run, radius)) return false
   return startWave(run.waves, hagy.x, hagy.y, radius, final.speed, final.damage, final.band, final.push) >= 0
 }
 
@@ -186,7 +202,8 @@ function hitOne(e: number): void {
  * that ring whose body overlaps its band (its `band` metres back from the front). A pushing ring
  * ("שריקת סיום") also carries each shouter it has hit that is still in its band out to its front,
  * until that shouter has been pushed the ring's `push` (never a boss). A ring that has reached its stop is gone
- * after that last hit. Kills land in `kills`. Reads `grid` as rebuilt this frame.
+ * after that last hit. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects`
+ * given (of kinds `objectKinds`), each ring also marks every object its band overlaps.
  */
 export function stepWaves(
   waves: WhistleWaves,
@@ -195,6 +212,8 @@ export function stepWaves(
   kinds: readonly EnemyKindTuning[],
   dt: Ms,
   kills: KillsEvent,
+  objects: StreetObjects | null = null,
+  objectKinds: readonly ObjectKindTuning[] = OBJECT_KINDS,
 ): void {
   if (!(dt > 0)) return
   let widest = 0
@@ -208,6 +227,7 @@ export function stepWaves(
     waves.radius[w] = Math.min(waves.maxRadius[w], waves.radius[w] + (waves.speed[w] * dt) / 1000)
     hitRing = w
     forEachNear(grid, enemies, waves.x[w], waves.y[w], waves.radius[w] + widest, hitOne)
+    if (objects !== null) markInBand(objects, objectKinds, waves.x[w], waves.y[w], waves.radius[w], waves.band[w])
     if (waves.radius[w] >= waves.maxRadius[w]) waves.alive[w] = 0
   }
   hitWaves = null

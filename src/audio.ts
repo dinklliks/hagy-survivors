@@ -180,7 +180,8 @@ export function resolveSlot(
 
 /**
  * The one-shot slot an event sounds, or `null` (the end of Hagy Mode or of the calm is silent; a
- * boss going down sounds through its kill, and The Choir's through `runOver`).
+ * boss going down sounds through its kill, and The Choir's through `runOver`; a broken object has
+ * no sound yet).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -207,6 +208,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':
+    case 'objectBroken':
       return null
   }
 }

@@ -178,6 +178,10 @@ describe('slotsForStep', () => {
     expect(slotsForStep([{ type: 'bossDown', boss: 'mini-boss', x: 1, y: 2 }])).toEqual([])
   })
 
+  it('a broken object is silent until it gets its own sound (H6)', () => {
+    expect(slotsForStep([{ type: 'objectBroken', object: 'bin', x: 1, y: 2 }])).toEqual([])
+  })
+
   it('keeps the order the events came in, each slot at most once', () => {
     const events: GameEvent[] = [
       { type: 'rageStart', cleared: 3 },

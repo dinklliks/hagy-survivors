@@ -1,12 +1,14 @@
 // The yellow card: thrown from Hagy at the nearest shouter in range, a fan of `count` cards around
 // that aim, each flying straight until it has hit `pierce + 1` shouters or flown its range
-// (projectiles.ts moves them and finds the hits).
+// (projectiles.ts moves them and finds the hits). With no shouter in range, the nearest street
+// object in range is the target instead (objects.ts), so an empty street still breaks them.
 //
 // Evolved (with the pocket), it's the red card: the same fan at the same target, as many cards as
 // the top yellow card (the pocket's extra ones included), harder and faster, and each card bounces
 // from shouter to shouter (projectiles.ts `bounce`).
 
 import type { EnemyPool } from '../enemies.ts'
+import { nearestObject } from '../objects.ts'
 import { PROJECTILE_CARD, PROJECTILE_RED_CARD, setBounce, spawnProjectile } from '../projectiles.ts'
 import type { Run } from '../run.ts'
 import type { CardLevel } from '../types.ts'
@@ -34,9 +36,9 @@ export function nearestShouter(pool: EnemyPool, x: number, y: number, range: num
 }
 
 /**
- * Throws one volley of cards at the nearest shouter in `def.targetRange`, or nothing when no
- * shouter is that close. Returns whether it threw. A shouter right on Hagy's centre is aimed at
- * along his facing.
+ * Throws one volley of cards at the nearest shouter in `def.targetRange`; with none that close, at
+ * the nearest street object that close; else nothing. Returns whether it threw. A target right on
+ * Hagy's centre is aimed at along his facing.
  */
 export function throwCards(run: Run, def: CardDef, level: CardLevel): boolean {
   return throwFan(run, def, level, PROJECTILE_CARD, level.speed, level.damage, level.pierce, 0)
@@ -61,11 +63,19 @@ function throwFan(
   pierce: number,
   bounceRange: number,
 ): boolean {
-  const { hagy, enemies } = run
+  const { hagy, enemies, objects } = run
+  let dx: number
+  let dy: number
   const target = nearestShouter(enemies, hagy.x, hagy.y, def.targetRange)
-  if (target < 0) return false
-  const dx = enemies.x[target] - hagy.x
-  const dy = enemies.y[target] - hagy.y
+  if (target >= 0) {
+    dx = enemies.x[target] - hagy.x
+    dy = enemies.y[target] - hagy.y
+  } else {
+    const object = nearestObject(objects, hagy.x, hagy.y, def.targetRange)
+    if (object < 0) return false
+    dx = objects.x[object] - hagy.x
+    dy = objects.y[object] - hagy.y
+  }
   const aim = dx === 0 && dy === 0 ? Math.atan2(hagy.faceY, hagy.faceX) : Math.atan2(dy, dx)
   const count = Math.max(1, Math.floor(level.count))
   for (let j = 0; j < count; j++) {

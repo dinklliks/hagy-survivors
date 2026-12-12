@@ -7,7 +7,16 @@
 //
 // They have their own seeded stream (`seed ^ OBJECT_SEED_MIX`), so they never shift the crowd's
 // spawns or the cards, and they never touch the enemy pool or its grid: Hagy and the crowd walk
-// straight through them. Weapons break them (task H3) through the `hit` flags.
+// straight through them.
+//
+// Weapons break them: a weapon's shape (a card's or slipper's circle, a ring's band, the steam aura,
+// Hagy Mode's clear rectangle) marks every standing object whose body it overlaps (`markIn*`, the
+// `hit` flag), and `breakMarked`, the first thing `stepObjects` does after its timer, frees every
+// marked one in that same step and sends `objectBroken`. One touch breaks any kind (no health), a
+// projectile passing over one loses neither a hit nor its memory, and nothing here goes through
+// `damageEnemy`: breaking adds no kill, no rage and no "חגי" roll. A weapon with no shouter in its
+// range takes the nearest object as its target (`nearestObject`, `objectInCircle`), so an empty
+// street still breaks them.
 //
 // The objects live in a small fixed pool of typed arrays; nothing here allocates per frame.
 
@@ -15,7 +24,7 @@ import { createRng, type Rng } from './rng.ts'
 import type { Run } from './run.ts'
 import { rimX, rimY } from './spawner.ts'
 import { OBJECT_COUNT, OBJECT_KINDS, OBJECT_POOL_SIZE, OBJECT_RESPAWN, OBJECT_SEED_MIX } from './tuning.ts'
-import type { Ms, ObjectKindTuning } from './types.ts'
+import type { GameEvent, Ms, ObjectKindTuning } from './types.ts'
 
 /** The objects' numbers a run reads (`RunConfig.objects`), so places can pass their own. */
 export interface ObjectTuning {
@@ -48,7 +57,7 @@ export interface StreetObjects {
   /** Its kind, by place in `ObjectTuning.kinds`. */
   readonly kind: Uint8Array
   readonly alive: Uint8Array
-  /** 1 once a weapon has touched it this step (it breaks in that step, task H3). */
+  /** 1 once a weapon has touched it this step (it breaks in that step, `breakMarked`). */
   readonly hit: Uint8Array
   /** ms until the next one may appear; 0 when the timer is out. */
   respawn: Ms
@@ -95,9 +104,155 @@ export function placeObject(objects: StreetObjects, x: number, y: number, kind: 
 }
 
 /**
+ * The slot of the standing, unmarked object whose centre is nearest (`x`, `y`) and no further than
+ * `range`, or -1 when there is none (one already marked breaks this step anyway). A tie goes to
+ * the lower slot, so it replays.
+ */
+export function nearestObject(objects: StreetObjects, x: number, y: number, range: number): number {
+  let best = -1
+  let bestD2 = range * range
+  for (let i = 0; i < objects.capacity; i++) {
+    if (objects.alive[i] === 0 || objects.hit[i] === 1) continue
+    const dx = objects.x[i] - x
+    const dy = objects.y[i] - y
+    const d2 = dx * dx + dy * dy
+    if (d2 < bestD2 || (best < 0 && d2 === bestD2)) {
+      best = i
+      bestD2 = d2
+    }
+  }
+  return best
+}
+
+/** Whether object slot `i` stands and its body (its kind's radius) overlaps the circle of `radius` around (`x`, `y`). */
+function inCircle(o: StreetObjects, kinds: readonly ObjectKindTuning[], i: number, x: number, y: number, radius: number): boolean {
+  if (o.alive[i] === 0) return false
+  const reach = radius + kinds[o.kind[i]].radius
+  const dx = o.x[i] - x
+  const dy = o.y[i] - y
+  return dx * dx + dy * dy < reach * reach
+}
+
+/**
+ * Whether a standing, unmarked object's body reaches inside the circle of `radius` around
+ * (`x`, `y`) (the whistle's "someone to blow at", when no shouter is in its radius).
+ */
+export function objectInCircle(
+  objects: StreetObjects,
+  kinds: readonly ObjectKindTuning[],
+  x: number,
+  y: number,
+  radius: number,
+): boolean {
+  for (let i = 0; i < objects.capacity; i++) {
+    if (objects.hit[i] === 0 && inCircle(objects, kinds, i, x, y, radius)) return true
+  }
+  return false
+}
+
+/**
+ * Marks every standing object whose body overlaps the circle of `radius` around (`x`, `y`)
+ * (centres closer than the two radii: a card, a slipper, the steam aura). Returns how many it
+ * touches (marked before or now).
+ */
+export function markInCircle(
+  objects: StreetObjects,
+  kinds: readonly ObjectKindTuning[],
+  x: number,
+  y: number,
+  radius: number,
+): number {
+  let n = 0
+  for (let i = 0; i < objects.capacity; i++) {
+    if (!inCircle(objects, kinds, i, x, y, radius)) continue
+    objects.hit[i] = 1
+    n++
+  }
+  return n
+}
+
+/**
+ * Marks every standing object whose body overlaps a ring's band: from its front at `radius` around
+ * (`x`, `y`) back `band` metres (the same rule as a shouter's body, weapons/whistle.ts). Returns
+ * how many it touches.
+ */
+export function markInBand(
+  objects: StreetObjects,
+  kinds: readonly ObjectKindTuning[],
+  x: number,
+  y: number,
+  radius: number,
+  band: number,
+): number {
+  let n = 0
+  for (let i = 0; i < objects.capacity; i++) {
+    if (objects.alive[i] === 0) continue
+    const body = kinds[objects.kind[i]].radius
+    const dx = objects.x[i] - x
+    const dy = objects.y[i] - y
+    const d = Math.sqrt(dx * dx + dy * dy)
+    if (d - body > radius || d + body < radius - band) continue
+    objects.hit[i] = 1
+    n++
+  }
+  return n
+}
+
+/**
+ * Marks every standing object whose body reaches into the `width` x `height` rectangle centred on
+ * (`cx`, `cy`) (Hagy Mode's clear, the same rule as for a shouter). Returns how many it touches.
+ */
+export function markInRect(
+  objects: StreetObjects,
+  kinds: readonly ObjectKindTuning[],
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+): number {
+  const halfW = width / 2
+  const halfH = height / 2
+  let n = 0
+  for (let i = 0; i < objects.capacity; i++) {
+    if (objects.alive[i] === 0) continue
+    const r = kinds[objects.kind[i]].radius
+    const dx = objects.x[i] - cx
+    const dy = objects.y[i] - cy
+    if (dx > halfW + r || dx < -halfW - r || dy > halfH + r || dy < -halfH - r) continue
+    objects.hit[i] = 1
+    n++
+  }
+  return n
+}
+
+/**
+ * Breaks every marked object, in slot order: its slot is freed, its mark cleared, and
+ * `{ type: 'objectBroken', object, x, y }` is sent (one event object per break, a few a minute).
+ * When any broke, the respawn timer starts over (`config.objects.respawn`). Returns how many broke.
+ */
+export function breakMarked(run: Run): number {
+  const o = run.objects
+  const kinds = run.config.objects.kinds
+  let broke = 0
+  for (let i = 0; i < o.capacity; i++) {
+    if (o.hit[i] === 0) continue
+    o.hit[i] = 0
+    if (o.alive[i] === 0) continue
+    o.alive[i] = 0
+    broke++
+    const event: GameEvent = { type: 'objectBroken', object: kinds[o.kind[i]].id, x: o.x[i], y: o.y[i] }
+    run.events.push(event)
+  }
+  if (broke > 0) o.respawn = run.config.objects.respawn
+  return broke
+}
+
+/**
  * The objects' turn in a step, every step with time (The Choir's fight included), around Hagy as
  * he stands now:
- * 1. the respawn timer counts down by `ms`;
+ * 1. the respawn timer counts down by `ms`, then everything the weapons and Hagy Mode marked this
+ *    step breaks (`breakMarked`, which starts the timer over, so a break this step waits the full
+ *    `respawn` from here);
  * 2. one more than the straggler margin outside the crowd's spawn rectangle moves to its far side,
  *    at a new spot along that side (one draw); past both an end and a side, it goes to the far end;
  * 3. while fewer than `count` stand and the timer is out, one appears at a seeded point on the
@@ -110,6 +265,7 @@ export function stepObjects(run: Run, ms: Ms): void {
   const hx = run.hagy.x
   const hy = run.hagy.y
   o.respawn = Math.max(0, o.respawn - ms)
+  breakMarked(run)
 
   const w = crowd.spawnWidth
   const h = crowd.spawnHeight

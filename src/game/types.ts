@@ -271,6 +271,12 @@ export type GameEvent =
    */
   | { type: 'bossDown'; boss: BossKindId; x: number; y: number }
   /**
+   * A weapon (or Hagy Mode's clear) broke street object `object` standing at (`x`, `y`), its
+   * ground point. No kill: it adds nothing to the kills, the rage or the "חגי" roll. One made per
+   * broken object, never per frame.
+   */
+  | { type: 'objectBroken'; object: ObjectKindId; x: number; y: number }
+  /**
    * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
    * `result.won` is true when The Choir went down, false when Hagy's health ran out.
    */

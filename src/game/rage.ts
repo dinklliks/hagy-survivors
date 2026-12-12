@@ -10,11 +10,16 @@
 // walk), so Hagy Mode never skips a boss fight. A boss touching him during Hagy Mode is harmless
 // but isn't carded.
 //
+// The clear also marks every street object whose body reaches into the rectangle (objects.ts
+// `markInRect`); they break later in the step, with no kill. Touching one during Hagy Mode does
+// nothing.
+//
 // Every kill goes through `damageEnemy`, so the XP drops and the step's `kills` report come for free.
 // Nothing here allocates per frame (the touch test's callback is made once).
 
 import { damageEnemy, type EnemyPool } from './enemies.ts'
 import { forEachNear } from './grid.ts'
+import { markInRect } from './objects.ts'
 import type { Run } from './run.ts'
 import {
   RAGE_BOSS_SHARE,
@@ -88,14 +93,16 @@ export function stepRage(run: Run, ms: Ms, kills: KillsEvent): void {
 
 /**
  * Starts Hagy Mode: the meter empties, its time is set, every shouter in the clear rectangle
- * around Hagy is carded into `kills` (a boss loses its share and slows instead) and `rageStart`
- * is sent with how many were carded. Returns that number.
+ * around Hagy is carded into `kills` (a boss loses its share and slows instead), every street
+ * object reaching into it is marked to break, and `rageStart` is sent with how many were carded
+ * (objects don't count). Returns that number.
  */
 export function startHagyMode(run: Run, kills: KillsEvent): number {
   const tuning = run.config.rage
   run.rage = 0
   run.rageLeft = tuning.duration
   const cleared = clearView(run.enemies, run.config.crowd.kinds, run.hagy.x, run.hagy.y, tuning, kills)
+  markInRect(run.objects, run.config.objects.kinds, run.hagy.x, run.hagy.y, tuning.clearWidth, tuning.clearHeight)
   run.events.push({ type: 'rageStart', cleared })
   return cleared
 }

@@ -1,10 +1,13 @@
 // Steam: an aura of angry steam around Hagy. Every tick (the level's cooldown) every shouter whose
 // body reaches into the aura loses the level's damage. A tick with nobody in the aura does nothing,
-// so the aura waits, ready, and ticks the moment someone steps in. No state of its own: the aura
+// so the aura waits, ready, and ticks the moment someone steps in. Every tick also marks each street
+// object whose body reaches into the aura (objects.ts), and marking one counts as doing something,
+// so an empty street's steam still breaks what Hagy walks up to. No state of its own: the aura
 // is always on Hagy, and the drawing reads the weapon's cooldown for the swell after a tick.
 
 import { damageEnemy } from '../enemies.ts'
 import { forEachNear } from '../grid.ts'
+import { markInCircle } from '../objects.ts'
 import type { Run } from '../run.ts'
 import type { SteamLevel } from '../types.ts'
 
@@ -28,8 +31,9 @@ function scald(e: number): void {
 
 /**
  * One tick of the aura: every shouter whose body reaches into `level.radius` around Hagy (centres
- * closer than the aura's radius plus the shouter's) takes `level.damage`. Returns whether it hit
- * anyone. Reads the grid as rebuilt this frame.
+ * closer than the aura's radius plus the shouter's) takes `level.damage`, and every street object
+ * whose body reaches into it is marked to break. Returns whether it hit anyone or marked anything.
+ * Reads the grid as rebuilt this frame.
  */
 export function steamTick(run: Run, level: SteamLevel): boolean {
   let widest = 0
@@ -40,5 +44,6 @@ export function steamTick(run: Run, level: SteamLevel): boolean {
   forEachNear(run.grid, run.enemies, run.hagy.x, run.hagy.y, level.radius + widest, scald)
   tickRun = null
   tickLevel = null
-  return tickHits > 0
+  const marked = markInCircle(run.objects, run.config.objects.kinds, run.hagy.x, run.hagy.y, level.radius)
+  return tickHits > 0 || marked > 0
 }
