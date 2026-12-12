@@ -545,6 +545,21 @@ export const COINS_PER_BOSS = 25
 /** Beating The Choir adds this. */
 export const COINS_WIN_BONUS = 150
 
+// ---------- Shop upgrades (progress/upgrades.ts) ----------
+// Permanent, bought between runs with coins: 5 levels each, each level dearer than the last (a
+// list's length is the upgrade's top level). Everything about all three costs about 4200 coins:
+// some 10 wins, or 40-odd lost 3-minute runs. Tune with the coins above.
+
+/** Max health added per level of "max health" (food still heals FOOD_HEAL, the filler FILLER_HEALTH). */
+export const UPGRADE_HEALTH_STEP = 10
+export const UPGRADE_HEALTH_PRICES: readonly number[] = [60, 120, 200, 300, 450]
+/** Share of top speed added per level of "speed" (multiplies with the legs passive). */
+export const UPGRADE_SPEED_STEP = 0.04
+export const UPGRADE_SPEED_PRICES: readonly number[] = [80, 150, 250, 380, 550]
+/** Share of XP gained added per level of "XP gain" (every level costs that much less XP). */
+export const UPGRADE_XP_STEP = 0.06
+export const UPGRADE_XP_PRICES: readonly number[] = [100, 180, 300, 450, 650]
+
 // ---------- Rage and Hagy Mode ----------
 
 /**

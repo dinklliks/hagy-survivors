@@ -1,7 +1,7 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
-   cards (ui/level-up.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, rotate 100 (over everything). */
+   cards (ui/level-up.ts), the shop (ui/shop.ts) and the rotate overlay (ui/rotate.ts).
+   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop 35, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -2184,6 +2184,327 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .rotate-overlay .phone {
+    animation: none;
+  }
+}
+
+/* ---------- Shop (ui/shop.ts) ---------- */
+/* The "חנות" button on the start and result screens: smaller and quieter than the main button
+   under it, a dark pill with a gold rim, the coin and the bank. Still a 48 px thumb target. The
+   result screen's waits out the same delay as "עוד פעם" (--tap-delay). */
+
+.shop-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 22px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(29 29 39 / 0.82);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 210 63 / 0.55),
+    0 6px 16px rgb(0 0 0 / 0.4);
+  color: #fff;
+  font: inherit;
+  font-size: 18px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.shop-button:active {
+  translate: 0 2px;
+  background: rgb(29 29 39 / 0.95);
+}
+
+.shop-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.shop-button-bank {
+  color: var(--yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+.result-shop {
+  animation: again-in 200ms ease-out var(--tap-delay, 600ms) backwards;
+}
+
+.shop-button .coin-icon,
+.shop .coin-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff3b0 0 18%, var(--yellow) 20% 62%, #d9a514 64%);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+/* The shop's layer: over the screens, the play column only, every tap its own. Sized for a
+   320 × 568 phone: the title, the bank, 3 rows of about 96 px and "חזרה" fit without scrolling;
+   a shorter screen scrolls the rows. */
+.shop {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 35;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 16px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 16px)
+    calc(var(--inset-left) + 14px);
+  background:
+    radial-gradient(90% 50% at 50% 30%, rgb(255 210 63 / 0.12), rgb(255 210 63 / 0) 70%),
+    rgb(21 21 28 / 0.95);
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: screen-in 180ms ease-out;
+}
+
+.shop[hidden] {
+  display: none;
+}
+
+.shop-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  gap: clamp(10px, 2.4cqh, 20px);
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+}
+
+.shop-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.shop-title {
+  margin: 0;
+  font-size: 40px;
+  font-size: clamp(32px, min(11cqw, 7cqh), 54px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.shop-bank {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgb(255 210 63 / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.4);
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.shop-bank-coins {
+  color: var(--yellow);
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.shop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.shop-row.full {
+  background: rgb(255 210 63 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.35);
+}
+
+/* A level just bought: the row pops once. */
+.shop-row.bought {
+  animation: shop-bought 420ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes shop-bought {
+  from {
+    scale: 0.94;
+    background: rgb(255 210 63 / 0.35);
+  }
+}
+
+.shop-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+
+.shop-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.shop-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  text-align: start;
+}
+
+.shop-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.shop-name {
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.shop-pips {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.shop-pip {
+  width: 12px;
+  height: 7px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.shop-pip.on {
+  background: var(--yellow);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+.shop-text {
+  font-size: 14px;
+  line-height: 1.3;
+  opacity: 0.82;
+}
+
+.shop-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.shop-now {
+  color: var(--yellow);
+}
+
+.shop-arrow {
+  opacity: 0.6;
+}
+
+.shop-next {
+  color: #6ee7c5;
+}
+
+/* The buy button: the price on a yellow chip; greyed out without the coins, plain at the top. */
+.shop-buy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 76px;
+  min-height: 48px;
+  padding: 6px 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(#ffe27a, var(--yellow) 55%);
+  box-shadow: 0 4px 0 var(--yellow-deep);
+  color: var(--ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.shop-buy:active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--yellow-deep);
+}
+
+.shop-buy:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.shop-buy:disabled {
+  background: rgb(255 255 255 / 0.12);
+  box-shadow: none;
+  color: rgb(255 255 255 / 0.55);
+  cursor: default;
+}
+
+.shop-buy.top {
+  background: none;
+  color: var(--yellow);
+  font-size: 15px;
+}
+
+.shop-note {
+  margin: 0;
+  color: #ff9a9a;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.shop-note[hidden] {
+  display: none;
+}
+
+.shop-close {
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-row.bought {
     animation: none;
   }
 }

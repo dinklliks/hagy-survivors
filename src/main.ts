@@ -11,7 +11,9 @@
 // "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Either way, right then and only
 // then, the run is settled into the save (progress/economy.ts: its coins, the lifetime stats, one
-// more run) and the result screen shows the coins it paid. Each step's events sound their
+// more run) and the result screen shows the coins it paid. The start and result screens open the
+// shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
+// created with the bought levels folded into its config (`applyUpgrades`). Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -28,7 +30,7 @@ import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
-import { createRun, step, type Run } from './game/run.ts'
+import { RUN_CONFIG, createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, GameEvent, RunResult } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
@@ -49,12 +51,15 @@ import {
 import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
 import { createScene } from './render/scene.ts'
 import { settleRun } from './progress/economy.ts'
+import { loadSave } from './progress/save.ts'
+import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
 import { createLevelUp, levelUpView } from './ui/level-up.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
+import { createShop, shopView } from './ui/shop.ts'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const flags = debugFlags(location.search)
@@ -72,9 +77,14 @@ const quality = createQuality()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
 
-/** A new run; under `?stress` its crowd starts at the cap. */
+/** The run's config with the upgrades bought in the shop, read from the save each time. */
+function upgradedConfig(): RunConfig {
+  return applyUpgrades(RUN_CONFIG, upgradeLevels(loadSave(defaultStorage())))
+}
+
+/** A new run, with the bought upgrades; under `?stress` its crowd starts at the cap. */
 function newRun(): Run {
-  const r = createRun(randomSeed())
+  const r = createRun(randomSeed(), upgradedConfig())
   if (flags.stress) fillCrowd(r.enemies, quality.limits.enemyCap, r.hagy.x, r.hagy.y, r.seed, r.config.crowd)
   return r
 }
@@ -125,12 +135,22 @@ const scene = createScene({
 const controls = createTouchControls(loop.input, () => canvas.camera())
 const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digit) => levelUp.key(digit) })
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
-const screens = createScreens({ onStart: startRun, onResume: resume, onMute: toggleMute })
+const screens = createScreens({ onStart: startRun, onResume: resume, onMute: toggleMute, onShop: openShop })
+const shop = createShop({ onBuy: buy, onClose: closeShop })
 const levelUp = createLevelUp({ onPick: pick })
 const rotate = createRotateOverlay()
 const debug = flags.debug ? createDebugPanel() : null
 const fpsMeter = createFpsMeter()
-app.append(canvas.el, controls.el, levelUp.el, hud.el, ...(debug !== null ? [debug.el] : []), screens.el, rotate.el)
+app.append(
+  canvas.el,
+  controls.el,
+  levelUp.el,
+  hud.el,
+  ...(debug !== null ? [debug.el] : []),
+  screens.el,
+  shop.el,
+  rotate.el,
+)
 
 // ---------- Drawing ----------
 
@@ -172,6 +192,7 @@ function draw(): void {
 function endRun(result: RunResult): void {
   const settled = settleRun(defaultStorage(), result)
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
+  screens.setBank(settled.save.coins)
   loop.stop()
 }
 
@@ -279,6 +300,27 @@ function afterglow(now: number): void {
   if (busy(particles)) afterglowFrame = requestAnimationFrame(afterglow)
 }
 
+// ---------- Shop ----------
+
+/** Over the start or result screen, which stops taking taps and keys until it closes. */
+function openShop(): void {
+  screens.el.inert = true
+  shop.show(shopView(loadSave(defaultStorage())))
+}
+
+/** One more level of `id`, saved; the shop shows the new bank and levels, or why nothing changed. */
+function buy(id: UpgradeId): void {
+  const bought = purchase(defaultStorage(), id)
+  const ok = bought.result.ok
+  shop.show(shopView(bought.save, { bought: ok ? id : null, refusal: ok ? null : bought.result.reason }))
+  screens.setBank(bought.save.coins)
+}
+
+function closeShop(): void {
+  screens.el.inert = false
+  shop.show(null)
+}
+
 // ---------- Sound ----------
 
 function toggleMute(): void {
@@ -304,9 +346,10 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
-  if (loop.status().kind === 'paused') resume()
+  if (shop.isOpen()) closeShop()
+  else if (loop.status().kind === 'paused') resume()
   else loop.pause()
 }
 
@@ -330,4 +373,5 @@ const refresh = () => {
 canvas.onResize(refresh)
 refresh()
 screens.show(screenFor(loop.status(), run.result))
+screens.setBank(loadSave(defaultStorage()).coins)
 syncMute()

@@ -10,6 +10,7 @@
 
 import type { VoicePack } from './audio.ts'
 import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, ShouterKindId, WeaponId } from './game/types.ts'
+import type { UpgradeId } from './progress/upgrades.ts'
 
 /** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
 export interface BossContent {
@@ -49,6 +50,19 @@ export interface ChestWords {
   readonly level: string
   /** Over the coins it gave ("+15"), such as "מטבעות". */
   readonly coins: string
+}
+
+/**
+ * A shop upgrade's words. The shop adds the numbers from tuning.ts: "+20 <unit>" now, and what
+ * the next level brings. Short: the name on one line and the text on two on a 320 px phone.
+ */
+export interface UpgradeText {
+  /** The upgrade's name, a few words. */
+  readonly name: string
+  /** What it does, at most about 40 characters. */
+  readonly text: string
+  /** After its bonus, such as "חיים" ("+20 חיים"); the speed and XP bonuses are shares ("+8%"). */
+  readonly unit: string
 }
 
 /** The words on every level-up card, by what the card gives. */
@@ -100,6 +114,8 @@ export interface Content {
   foods: Record<FoodLook, string>
   /** The chest's banner words (`ChestWords`). */
   chest: ChestWords
+  /** The shop's permanent upgrades, by id (progress/upgrades.ts). */
+  upgrades: Record<UpgradeId, UpgradeText>
 }
 
 export const CONTENT: Content = {
@@ -157,5 +173,10 @@ export const CONTENT: Content = {
     evolve: 'אבולוציה!',
     level: 'רמה',
     coins: 'מטבעות',
+  },
+  upgrades: {
+    health: { name: 'לב חזק', text: 'יותר חיים בתחילת כל ריצה', unit: 'חיים' },
+    speed: { name: 'נעלי ריצה', text: 'חאגאי הולך מהר יותר', unit: 'מהירות' },
+    xp: { name: 'ראש פתוח', text: 'כל השקט שווה יותר, רמות מהר יותר', unit: 'שקט' },
   },
 }

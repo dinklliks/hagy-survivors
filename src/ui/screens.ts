@@ -7,6 +7,9 @@
 // confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם" (`resultView`).
 // Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
 // the coins it paid and how many are in the bank now (`payView`).
+// The start and result screens also have a smaller "חנות" button showing the coins in the bank
+// (`setBank`); it opens the shop (ui/shop.ts, its own layer over this one). On the result screen
+// it waits out the same tap delay as "עוד פעם".
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -89,6 +92,8 @@ export interface ScreenHandlers {
   onResume(): void
   /** The mute button on the start, pause and result screens. Main wires it to the audio's mute. */
   onMute(): void
+  /** The "חנות" button on the start and result screens: open the shop. */
+  onShop(): void
 }
 
 export interface Screens {
@@ -98,6 +103,8 @@ export interface Screens {
   setMuted(muted: boolean): void
   /** What the run that just ended paid, for the result screen; `null` hides the coins line. */
   setPay(pay: ResultPay | null): void
+  /** The coins in the bank, shown on the "חנות" buttons. */
+  setBank(coins: number): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -131,6 +138,8 @@ const WIN_ART = `
 </div>`
 // Confetti over the win: a dozen pieces in the game's colours, each with its own lane and timing (style.css).
 const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</div>`
+/** The "חנות" button: a coin, the word and the bank. */
+const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><span>חנות</span><span class="shop-button-bank" dir="ltr">0</span>`
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
 
 /** How to walk: a thumb on a phone, the keys on a laptop. */
@@ -149,6 +158,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       <h1 id="start-title" class="game-title"><span>חאגאי</span><span class="title-accent">נגד כולם</span></h1>
       <p class="screen-tagline">כל הרחוב צועק עליו. תחזיקו מעמד.</p>
       <button type="button" class="screen-button start-button">${PLAY_ICON}<span>יאללה, משחקים</span></button>
+      <button type="button" class="shop-button start-shop">${SHOP_BUTTON_INNER}</button>
       <p class="screen-howto start-howto"></p>
     </section>
     <section class="screen screen-pause" aria-labelledby="pause-title" hidden>
@@ -176,6 +186,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         <span class="result-bank"></span>
       </p>
       <button type="button" class="screen-button again-button">${AGAIN_ICON}<span>עוד פעם</span></button>
+      <button type="button" class="shop-button result-shop">${SHOP_BUTTON_INNER}</button>
     </section>`
   const start = el.querySelector<HTMLElement>('.screen-start')!
   const pause = el.querySelector<HTMLElement>('.screen-pause')!
@@ -195,14 +206,23 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const startButton = el.querySelector<HTMLButtonElement>('.start-button')!
   const resumeButton = el.querySelector<HTMLButtonElement>('.resume-button')!
   const againButton = el.querySelector<HTMLButtonElement>('.again-button')!
+  const startShop = el.querySelector<HTMLButtonElement>('.start-shop')!
+  const resultShop = el.querySelector<HTMLButtonElement>('.result-shop')!
+  const shopBanks = el.querySelectorAll<HTMLSpanElement>('.shop-button-bank')
   startButton.addEventListener('click', () => handlers.onStart())
   resumeButton.addEventListener('click', () => handlers.onResume())
   // The button fades in over the same delay its presses are ignored for (style.css).
   againButton.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
+  resultShop.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
   let resultShownAt = -Infinity
   againButton.addEventListener('click', () => {
     if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
     handlers.onStart()
+  })
+  startShop.addEventListener('click', () => handlers.onShop())
+  resultShop.addEventListener('click', () => {
+    if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
+    handlers.onShop()
   })
   const mute = createMuteButton(() => handlers.onMute(), 'screen-mute')
   mute.el.hidden = true
@@ -253,6 +273,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       const view = payView(pay)
       resultEarned.textContent = view.earned
       resultBank.textContent = view.bank
+    },
+    setBank(coins) {
+      for (const bank of shopBanks) bank.textContent = String(coins)
     },
   }
 }
