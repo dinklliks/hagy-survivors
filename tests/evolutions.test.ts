@@ -502,16 +502,17 @@ describe('"שריקת סיום"', () => {
     expect(blows.length).toBeGreaterThanOrEqual(3)
   })
 
-  it.skip('pushes the crowd off Hagy through `step`, and the digest sees it', () => {
+  it('pushes the crowd off Hagy through `step`, and the digest sees it', () => {
     const run = armed('whistle', [['lungs', 1]])
     pick(run, [{ kind: 'evolve', id: 'whistle' }])
-    const i = spawnEnemy(run.enemies, KID, 1, 0)
+    // The run's tough kid (a real one would fall to the first ring and never be pushed).
+    const i = spawnEnemy(run.enemies, KID, 1, 0, STILL.crowd.kinds)
     const twin = createRun(1, UNARMED)
     giveWeapon(twin.weapons, 'whistle').level = WEAPON_LEVELS
     givePassive(twin.passives, 'lungs')
     twin.stats = statsFor(twin)
     pick(twin, [{ kind: 'evolve', id: 'whistle' }])
-    spawnEnemy(twin.enemies, KID, 1, 0)
+    spawnEnemy(twin.enemies, KID, 1, 0, STILL.crowd.kinds)
     for (let k = 0; k < 30; k++) {
       step(run, 20, [], FULL_LIMITS)
       step(twin, 20, [], FULL_LIMITS)

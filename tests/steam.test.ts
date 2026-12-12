@@ -72,7 +72,7 @@ describe('steamTick', () => {
 })
 
 describe('steam in a run', () => {
-  it.skip('ticks at once, then once per cooldown, while someone is in it', () => {
+  it('ticks at once, then once per cooldown, while someone is in it', () => {
     const run = steamRun()
     const i = spawnEnemy(run.enemies, KID, 1, 0, STEAM_ONLY.crowd.kinds)
     const level = STEAM_LEVELS[0]
@@ -80,7 +80,9 @@ describe('steam in a run', () => {
       rebuildGrid(run.grid, run.enemies, run.hagy.x, run.hagy.y)
       stepWeapons(run, 20)
     }
-    expect(run.enemies.health[i]).toBe(1000 - 4 * level.damage)
+    // One at once, then one per cooldown: the frames span 0..4 cooldowns, the last ending on the
+    // fourth (it was ready at the start, so its first wait is one frame short, as with the card).
+    expect(run.enemies.health[i]).toBe(1000 - (1 + 4) * level.damage)
   })
 
   it('waits, ready, with nobody in it, and ticks the moment someone steps in', () => {

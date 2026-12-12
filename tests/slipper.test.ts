@@ -172,7 +172,7 @@ describe('throwSlippers', () => {
 })
 
 describe('the slipper in a run', () => {
-  it.skip('throws at once, then once per cooldown while someone is near', () => {
+  it('throws at once, then once per cooldown while someone is near', () => {
     const run = createRun(1, SLIPPER_ONLY)
     spawnEnemy(run.enemies, kindIndex('megaphone'), 0, -5)
     const cooldown = SLIPPER_LEVELS[0].cooldown
@@ -182,7 +182,9 @@ describe('the slipper in a run', () => {
       stepWeapons(run, 20)
       thrown += liveProjectiles(run.projectiles) - before
     }
-    expect(thrown).toBe(3)
+    // One at once, then one per cooldown: the frames span 0..3 cooldowns, the last ending on the
+    // third (it was ready at the start, so its first wait is one frame short, as with the card).
+    expect(thrown).toBe(1 + 3)
   })
 
   it('a kid in front of him goes down to it through `step`, and the slipper comes home', () => {

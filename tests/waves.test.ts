@@ -121,13 +121,16 @@ describe('the table in a run', () => {
     expect(events.map((e) => (e.type === 'wave' ? e.wave : -1))).toEqual([1, 2])
   })
 
-  it.skip('spawns from the row it is in, with that row’s health', () => {
+  it('spawns from the row it is in, with that row’s health', () => {
     const table: Wave[] = [
       { from: 0, rates: [], health: 1 },
       { from: 1000, rates: [20], health: 2 },
     ]
     const run = createRun(5, config(table))
-    playTo(run, 1000)
+    // Every step that ends before 1000 is in the empty first row; the one ending on 1000 is
+    // already in the second (a step spawns from the row its end falls in).
+    playTo(run, 950)
+    expect(run.wave).toBe(0)
     expect(run.enemies.freeCount).toBe(run.enemies.capacity) // nobody in the empty first row
     playTo(run, 2000)
     let live = 0

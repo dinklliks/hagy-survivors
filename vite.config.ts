@@ -6,8 +6,6 @@ export default defineConfig({
   base: process.env.BASE_PATH || '/',
   test: {
     include: ['tests/**/*.test.ts'],
-    // TODO: spawner.test.ts hangs; skipped for the first deploy, to be fixed and re-enabled.
-    exclude: ['tests/spawner.test.ts', 'node_modules/**'],
     passWithNoTests: true,
   },
 })

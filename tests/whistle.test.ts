@@ -151,7 +151,7 @@ describe('blowWhistle', () => {
 })
 
 describe('the whistle in a run', () => {
-  it.skip('blows at once, then once per cooldown while someone is near', () => {
+  it('blows at once, then once per cooldown while someone is near', () => {
     const run = createRun(1, WHISTLE_ONLY)
     spawnEnemy(run.enemies, kindIndex('megaphone'), 2, 0)
     let blows = 0
@@ -163,7 +163,9 @@ describe('the whistle in a run', () => {
       // Rings run their course between blows.
       run.waves.alive.fill(0)
     }
-    expect(blows).toBe(3)
+    // One at once, then one per cooldown: the frames span 0..3 cooldowns, the last ending on the
+    // third (it was ready at the start, so its first wait is one frame short, as with the card).
+    expect(blows).toBe(1 + 3)
   })
 
   it('waits, ready, with nobody near', () => {

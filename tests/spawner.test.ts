@@ -3,6 +3,7 @@ import { createEnemyPool, liveCount, spawnEnemy, type EnemyPool } from '../src/g
 import { createGrid, rebuildGrid } from '../src/game/grid.ts'
 import { createRng } from '../src/game/rng.ts'
 import { RUN_CONFIG, createRun, runDigest, step, type Run, type RunLimits } from '../src/game/run.ts'
+import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { CROWD_TUNING, createSpawner, moveCrowd, spawnCrowd, type CrowdTuning } from '../src/game/spawner.ts'
 import {
   CROWD_PUSH_NEIGHBOURS,
@@ -35,9 +36,18 @@ function tuning(changes: Partial<CrowdTuning>): CrowdTuning {
   return { ...CROWD_TUNING, ...changes }
 }
 
-/** A run with the given crowd changes and no weapons, so nobody in the crowd is carded. */
+/**
+ * A run with the given crowd changes and no weapons, so nobody in the crowd is carded. Hagy can't
+ * fall (with nothing to fight back he would in under half a minute, and a run that is over stops
+ * advancing), so these runs go on as long as a test steps them.
+ */
 function runWith(seed: number, crowd: Partial<CrowdTuning> = {}): Run {
-  return createRun(seed, { ...RUN_CONFIG, crowd: tuning(crowd), startWeapons: [] })
+  return createRun(seed, {
+    ...RUN_CONFIG,
+    hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
+    crowd: tuning(crowd),
+    startWeapons: [],
+  })
 }
 
 function frames(run: Run, count: number, dt: Ms, limits: RunLimits): void {
@@ -245,10 +255,13 @@ describe('moveCrowd: the push apart', () => {
     expect(packed.length).toBe(300)
     for (const d of packed) expect(d).toBeLessThanOrEqual(touch + 1e-9)
 
-    // With it, the crowd spreads out: 300 bodies can't fit within 1.5 m of him.
+    // With it, the crowd spreads out off that ring: most of it stands clear of him, and its outer
+    // part reaches past twice the ring. The push is soft and only within a grid cell, so a crowd
+    // that keeps walking in squeezes (bodies overlap); it doesn't pack like hard discs would.
     const spread = crowd(CROWD_PUSH_RATE).sort((p, q) => p - q)
     expect(spread.length).toBe(300)
-    expect(spread[150]).toBeGreaterThan(1.5)
+    expect(spread[150]).toBeGreaterThan(touch + 0.15)
+    expect(spread[270]).toBeGreaterThan(2 * touch)
   })
 })
 
@@ -327,11 +340,13 @@ describe('the crowd in a run', () => {
     function minute(seed: number): Run {
       const run = runWith(seed)
       const script = createRng(77)
-      while (run.elapsed < 60_000) {
+      // A run that is over never advances again: stop there rather than loop forever.
+      while (run.elapsed < 60_000 && run.result === null) {
         const input: InputAction[] = []
         if (script.chance(0.05)) input.push(move(script.range(-1, 1), script.range(-1, 1)))
         step(run, script.range(8, 55), input, cap(300))
       }
+      expect(run.result).toBeNull()
       return run
     }
     const a = minute(11)

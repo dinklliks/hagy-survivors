@@ -294,10 +294,12 @@ describe('the rings of letters', () => {
     expect(l.alive[i]).toBe(0)
   })
 
-  it.skip('a letter that reaches Hagy bursts and hurts him; a ring whose gap he stands in passes him', () => {
+  it('a letter that reaches Hagy bursts and hurts him; a ring whose gap he stands in passes him', () => {
     // Hagy stands still 10 m below a Choir that doesn't move: the first ring's two lowest letters
-    // pass either side of him, the second ring (turned half a gap) sends one straight at him.
-    const run = createRun(9, still(10))
+    // pass either side of him, the second ring (turned half a gap) sends one straight at him. It
+    // spits nobody here: its first group (kids) would reach him and hurt him by touch in this time.
+    const base = still(10)
+    const run = createRun(9, { ...base, choir: { ...base.choir, spitKinds: [] } })
     const first = ARRIVAL + CHOIR_GATHER
     const events = playTo(run, first + CHOIR_RING_EVERY)
     expect(events.filter((e) => e.type === 'hurt')).toEqual([])
