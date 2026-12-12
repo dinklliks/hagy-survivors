@@ -205,12 +205,14 @@ describe('readyEvolutions', () => {
     expect(readyEvolutions(run)).toEqual([{ kind: 'evolve', id: 'whistle' }])
   })
 
-  it('a weapon with no evolution yet is never ready, whatever he holds', () => {
-    const run = createRun(1, UNARMED)
-    for (const id of WEAPON_IDS) {
-      if (WEAPONS[id].evolved === null) giveWeapon(run.weapons, id).level = WEAPON_LEVELS
+  it('a weapon with no evolution is never ready, whatever he holds', () => {
+    // Every weapon in the registry has one now, so a config takes steam's away.
+    const bare: RunConfig = {
+      ...UNARMED,
+      weapons: { ...WEAPONS, steam: { ...WEAPONS.steam, partner: null, evolved: null } },
     }
-    expect(run.weapons.length).toBeGreaterThan(0)
+    const run = createRun(1, bare)
+    giveWeapon(run.weapons, 'steam').level = WEAPON_LEVELS
     for (const id of PASSIVE_IDS) givePassive(run.passives, id)
     expect(readyEvolutions(run)).toEqual([])
   })

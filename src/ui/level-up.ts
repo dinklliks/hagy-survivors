@@ -172,6 +172,13 @@ const WHISTLE_RINGS = `
     <path d="M35 4a16 16 0 0 1 10 10" stroke-width="2.4" opacity="0.6" />
   </g>`
 
+/** A small slipper (sole and strap), toe up, centred on (24, 24) before `transform`. */
+const smallSlipper = (transform: string) => `
+  <g transform="${transform}">
+    <path d="M24 13c4 0 6 3.4 6 8v7c0 4.6-2.7 8-6 8s-6-3.4-6-8v-7c0-4.6 2-8 6-8z" fill="#ff4fa3" stroke="${INK}" stroke-width="2.2" />
+    <path d="M18.3 19.5h11.4v4.5H18.3z" fill="#f4f2ea" stroke="${INK}" stroke-width="2" stroke-linejoin="round" />
+  </g>`
+
 const ICONS: Record<CardIcon, string> = {
   card: card('#ffd23f', -12),
   'red-card': `${card('#ff4b4b', 10)}${spark(9, 12, 6)}${spark(40, 36, 5)}${spark(39, 9, 3.5)}`,
@@ -194,6 +201,28 @@ const ICONS: Record<CardIcon, string> = {
       <path d="M24 44c-2-2 2-4 0-6" />
       <path d="M32 41c-2-2 2-4 0-6" />
     </g>`,
+  // A wooden sauna bucket in a hot red ring, steam curling up out of it.
+  sauna: `
+    <circle cx="24" cy="26" r="20" fill="rgb(255 70 40 / 0.32)" stroke="#ff5a36" stroke-width="2.6" stroke-dasharray="5 3" />
+    <g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round">
+      <path d="M17 15c-2.5-3 2.5-5 0-9" />
+      <path d="M24 13c-2.5-3 2.5-5 0-9" />
+      <path d="M31 15c-2.5-3 2.5-5 0-9" />
+    </g>
+    <path d="M11 19h26l-3 19a4 4 0 0 1-4 3.4H18a4 4 0 0 1-4-3.4z" fill="#c9844a" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M12.5 26h23M13.6 33h20.8" stroke="${INK}" stroke-width="2" />
+    <path d="M37 22l8-8" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" />
+    <path d="M17 22v14" stroke="rgb(255 255 255 / 0.4)" stroke-width="2.2" stroke-linecap="round" />`,
+  // Three pink slippers whirling round a centre, swirl strokes behind them.
+  'slipper-storm': `
+    <g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.7">
+      <path d="M24 4a20 20 0 0 1 18 12" />
+      <path d="M41 34a20 20 0 0 1-19 10" />
+      <path d="M6 32a20 20 0 0 1 0-16" />
+    </g>
+    ${smallSlipper('translate(0 -11) rotate(70 24 24)')}
+    ${smallSlipper('translate(10 7) rotate(190 24 24)')}
+    ${smallSlipper('translate(-10 7) rotate(310 24 24)')}`,
   slipper: `
     <path d="M3 30c4-6 6-12 7-20M8 36c5-4 8-8 10-14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.6" />
     <g transform="rotate(32 28 24)">
@@ -209,6 +238,17 @@ const ICONS: Record<CardIcon, string> = {
     <rect x="6.5" y="23.5" width="17" height="10" rx="1.5" fill="#b68cff" />
     <text x="15" y="31.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>
     <path d="M11 37l-2 6h12l-2-6" fill="#2b2f45" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />`,
+  // The review monitor with two beams going out opposite ways inside a full circle.
+  'all-angles': `
+    <circle cx="24" cy="24" r="21" fill="rgb(190 150 255 / 0.18)" stroke="#d8c4ff" stroke-width="2" stroke-dasharray="3 3" />
+    <path d="M24 24L45 3M24 24L3 45" stroke="#f6f0ff" stroke-width="3" stroke-linecap="round" />
+    <path d="M24 24L45 3M24 24L3 45" stroke="#b68cff" stroke-width="1.4" stroke-linecap="round" />
+    <circle cx="44" cy="4" r="2.6" fill="#ffd23f" />
+    <circle cx="4" cy="44" r="2.6" fill="#ffd23f" />
+    <rect x="12" y="16" width="24" height="17" rx="3" fill="#2b2f45" stroke="${INK}" stroke-width="2.4" />
+    <rect x="15.5" y="19.5" width="17" height="10" rx="1.5" fill="#b68cff" />
+    <text x="24" y="27.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>
+    ${spark(40, 38, 4.5)}`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />

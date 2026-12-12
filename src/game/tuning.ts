@@ -407,6 +407,45 @@ export const FINAL_WHISTLE_SPEED = 11
 export const FINAL_WHISTLE_BAND = 1.0
 /** The most one ring pushes one shouter back, in metres. */
 export const FINAL_WHISTLE_PUSH = 2.5
+/**
+ * The sauna (steam + hot blood): the aura of the top steam level (lungs included) times
+ * SAUNA_RADIUS_SCALE, ticking harder and more often, and every shouter its tick reaches walks
+ * slowed (SLOWED_SPEED) for SAUNA_SLOW ms after it: a tick comes sooner than that, so a shouter
+ * standing in the heat stays slowed and keeps it for a moment after stepping out. Bosses are
+ * scalded but never slowed (the boss fight stays a fight, as with "שריקת סיום"'s push).
+ */
+export const SAUNA_DAMAGE = 12
+export const SAUNA_COOLDOWN: Ms = 340
+export const SAUNA_RADIUS_SCALE = 1.45
+export const SAUNA_SLOW: Ms = 600
+/**
+ * The slipper storm (slipper + legs): SLIPPER_STORM_COUNT big slippers thrown at once evenly all
+ * round Hagy (the first along his facing), each curling SLIPPER_STORM_TURN radians a second on its
+ * way out, so the ring whirls, then flying straight back to him like any slipper. Its pierce, range
+ * and cooldown are the top slipper level's.
+ */
+export const SLIPPER_STORM_COUNT = 6
+export const SLIPPER_STORM_DAMAGE = 34
+/** m/s, out and back. */
+export const SLIPPER_STORM_SPEED = 12
+/** rad/s its flight turns by on the way out (positive: clockwise on screen, +x toward +y). */
+export const SLIPPER_STORM_TURN = 2.4
+/** A storm slipper's hit radius, in metres (bigger than a slipper's). */
+export const SLIPPER_STORM_RADIUS = 0.45
+/**
+ * "VAR מכל הזוויות" (VAR + sharp eye): ALL_ANGLES_LINES beams evenly round Hagy, each sweeping
+ * ALL_ANGLES_ARC radians, so together they cover the whole circle in one sweep; longer and wider
+ * than the top VAR beam and harder. Each shouter is still hit once a sweep. It fires at the nearest
+ * shouter within its length (else the nearest object that close); its cooldown is the top VAR level's.
+ */
+export const ALL_ANGLES_DAMAGE = 40
+export const ALL_ANGLES_LINES = 2
+export const ALL_ANGLES_ARC = Math.PI
+export const ALL_ANGLES_LENGTH = 8.5
+/** Each beam's width as a hit, in metres. */
+export const ALL_ANGLES_WIDTH = 0.8
+/** One sweep's time, in ms. */
+export const ALL_ANGLES_SWEEP: Ms = 700
 
 // ---------- XP and levels ----------
 

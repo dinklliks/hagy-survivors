@@ -60,11 +60,24 @@ describe('the registry', () => {
     }
   })
 
-  it('the whistle pairs with the lungs and evolves into the final whistle; steam, the slipper and the VAR wait for theirs', () => {
+  it('the whistle pairs with the lungs, steam with hot blood, the slipper with the legs, the VAR with sharp eye', () => {
     expect(WEAPONS.whistle).toMatchObject({ partner: 'lungs', evolved: 'final-whistle', levels: WHISTLE_LEVELS })
-    expect(WEAPONS.steam).toMatchObject({ partner: null, evolved: null, levels: STEAM_LEVELS })
-    expect(WEAPONS.slipper).toMatchObject({ partner: null, evolved: null, levels: SLIPPER_LEVELS })
-    expect(WEAPONS.var).toMatchObject({ partner: null, evolved: null, levels: VAR_LEVELS, width: VAR_BEAM_WIDTH })
+    expect(WEAPONS.steam).toMatchObject({ partner: 'hot-blood', evolved: 'sauna', levels: STEAM_LEVELS })
+    expect(WEAPONS.slipper).toMatchObject({ partner: 'legs', evolved: 'slipper-storm', levels: SLIPPER_LEVELS })
+    expect(WEAPONS.var).toMatchObject({
+      partner: 'sharp-eye',
+      evolved: 'all-angles',
+      levels: VAR_LEVELS,
+      width: VAR_BEAM_WIDTH,
+    })
+  })
+
+  it('every weapon has an evolution, each with its own partner and its own evolved form', () => {
+    const partners = WEAPON_IDS.map((id) => WEAPONS[id].partner)
+    const evolved = WEAPON_IDS.map((id) => WEAPONS[id].evolved)
+    expect(partners.every((p) => p !== null)).toBe(true)
+    expect(new Set(partners).size).toBe(WEAPON_IDS.length)
+    expect(new Set(evolved).size).toBe(WEAPON_IDS.length)
   })
 
   it('no new weapon gets worse with a level', () => {
@@ -145,8 +158,12 @@ describe('the owned list', () => {
     expect(shownId({ id: 'whistle', level: 5, evolved: true, cooldown: 0 })).toBe('final-whistle')
   })
 
-  it('one with no evolved form yet keeps its own id', () => {
-    expect(shownId({ id: 'steam', level: 5, evolved: true, cooldown: 0 })).toBe('steam')
+  it('the new evolved forms show their ids; one with no evolved form keeps its own id', () => {
+    expect(shownId({ id: 'steam', level: 5, evolved: true, cooldown: 0 })).toBe('sauna')
+    expect(shownId({ id: 'slipper', level: 5, evolved: true, cooldown: 0 })).toBe('slipper-storm')
+    expect(shownId({ id: 'var', level: 5, evolved: true, cooldown: 0 })).toBe('all-angles')
+    const bare = { ...WEAPONS, steam: { ...WEAPONS.steam, partner: null, evolved: null } }
+    expect(shownId({ id: 'steam', level: 5, evolved: true, cooldown: 0 }, bare)).toBe('steam')
   })
 })
 

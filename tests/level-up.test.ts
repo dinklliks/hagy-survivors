@@ -126,8 +126,9 @@ describe('cardView', () => {
     expect(view.name).toBe(CONTENT.cards.evolved['final-whistle'].name)
   })
 
-  it('a weapon with no evolved form yet falls back to its own words and art', () => {
-    const view = cardView({ kind: 'evolve', id: 'steam' }, RUN_CONFIG)
+  it('a weapon with no evolved form falls back to its own words and art', () => {
+    const bare = { ...RUN_CONFIG, weapons: { ...RUN_CONFIG.weapons, steam: { ...RUN_CONFIG.weapons.steam, evolved: null } } }
+    const view = cardView({ kind: 'evolve', id: 'steam' }, bare)
     expect(view.tone).toBe('evolve')
     expect(view.icon).toBe('steam')
     expect(view.name).toBe(CONTENT.cards.weapons.steam.name)

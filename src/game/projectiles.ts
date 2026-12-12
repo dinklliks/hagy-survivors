@@ -14,6 +14,10 @@
 // hasn't hit within its `bounceRange` of where it is and homes on it (turning toward it every
 // sub-step, so a walking shouter can't sidestep it). With nobody left in reach it flies on straight.
 //
+// The storm slipper (`PROJECTILE_STORM_SLIPPER`, the slipper evolved) is a boomerang like the
+// slipper, and on its way out its flight curls (`turn` radians a second, set with `setTurn`), so a
+// ring of them whirls out round Hagy; coming back it flies straight at him.
+//
 // Every kind, both ways, marks the street objects it passes over (objects.ts `markInCircle`) after
 // each sub-step's move; they break later in the step. Passing over one uses no hit and leaves the
 // projectile's memory and flight as they were.
@@ -31,6 +35,13 @@ export const PROJECTILE_CARD = 0
 export const PROJECTILE_SLIPPER = 1
 /** The red card: bounces from shouter to shouter (see the top of this file). */
 export const PROJECTILE_RED_CARD = 2
+/** The storm slipper: a slipper whose way out curls (see the top of this file). */
+export const PROJECTILE_STORM_SLIPPER = 3
+
+/** Whether projectiles of `kind` fly back to Hagy (the slippers). */
+export function isBoomerang(kind: number): boolean {
+  return kind === PROJECTILE_SLIPPER || kind === PROJECTILE_STORM_SLIPPER
+}
 
 /**
  * The projectiles, by slot. Slot `i` is in use while `alive[i]` is 1; a free slot's other entries
@@ -72,6 +83,11 @@ export interface ProjectilePool {
   readonly bounceRange: Float64Array
   /** The enemy slot a bouncing card homes on, or -1 while it flies straight. */
   readonly target: Int32Array
+  /**
+   * rad/s its flight turns by while it flies out (positive: +x toward +y); 0 (every kind but the
+   * storm slipper) flies straight. Set after `spawnProjectile` (`setTurn`).
+   */
+  readonly turn: Float64Array
   readonly alive: Uint8Array
   /** Empty slots, as a stack: `free[0..freeCount)`; the top is the next slot handed out. */
   readonly free: Int32Array
@@ -104,6 +120,7 @@ export function createProjectilePool(
     back: new Uint8Array(capacity),
     bounceRange: new Float64Array(capacity),
     target: new Int32Array(capacity),
+    turn: new Float64Array(capacity),
     alive: new Uint8Array(capacity),
     free: new Int32Array(capacity),
     freeCount: 0,
@@ -175,6 +192,7 @@ export function spawnProjectile(
   pool.back[i] = 0
   pool.bounceRange[i] = 0
   pool.target[i] = -1
+  pool.turn[i] = 0
   pool.hitCount[i] = 0
   return i
 }
@@ -186,6 +204,15 @@ export function spawnProjectile(
 export function setBounce(pool: ProjectilePool, i: number, range: number): void {
   if (i < 0 || i >= pool.capacity || pool.alive[i] === 0) return
   pool.bounceRange[i] = Math.max(0, range)
+}
+
+/**
+ * Makes projectile `i` (just spawned) curl `rate` radians a second while it flies out (a returning
+ * one flies straight home). Does nothing for a free slot.
+ */
+export function setTurn(pool: ProjectilePool, i: number, rate: number): void {
+  if (i < 0 || i >= pool.capacity || pool.alive[i] === 0) return
+  pool.turn[i] = rate
 }
 
 /** Frees slot `i` (a spent or flown-out projectile). False for a slot already free. */
@@ -226,10 +253,11 @@ function hitOne(e: number): void {
  * Moves every projectile for `dt` ms in whole sub-steps of `substep` (the rest carries to the next
  * frame). After each sub-step's move, a projectile hits every shouter it now overlaps (closer than
  * the two radii) that it hasn't hit before, while it has hits left; a spent card, or one that has
- * flown its range, is removed. A slipper turns back instead, flies at `home` (Hagy, as he stands
+ * flown its range, is removed. A slipper (either kind) turns back instead, flies at `home` (Hagy, as he stands
  * this frame) and is removed on reaching him or after SLIPPER_MAX_FLIGHT. A red card that hit
  * someone this sub-step and has hits left turns to its next shouter (`bounce`), and homes on it
- * while it lives. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects` given
+ * while it lives. One with a `turn` curls its flight by it before each sub-step's move while it flies
+ * out. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects` given
  * (of kinds `objectKinds`), every projectile also marks each object it overlaps after each
  * sub-step's move (its hits, memory and flight untouched).
  */
@@ -255,7 +283,7 @@ export function stepProjectiles(
   hitEnemies = enemies
   hitKinds = kinds
   hitKills = kills
-  const { x, y, vx, vy, travel, age, alive, kind, back, target, hitsLeft } = pool
+  const { x, y, vx, vy, travel, age, alive, kind, back, target, hitsLeft, turn } = pool
   for (let s = 0; s < steps; s++) {
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
@@ -264,6 +292,14 @@ export function stepProjectiles(
         continue
       }
       if (target[i] >= 0) chase(pool, i, enemies, grid)
+      if (turn[i] !== 0 && back[i] === 0) {
+        const a = turn[i] * seconds
+        const c = Math.cos(a)
+        const sn = Math.sin(a)
+        const nvx = vx[i] * c - vy[i] * sn
+        vy[i] = vx[i] * sn + vy[i] * c
+        vx[i] = nvx
+      }
       x[i] += vx[i] * seconds
       y[i] += vy[i] * seconds
       travel[i] -= Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i]) * seconds
@@ -272,7 +308,7 @@ export function stepProjectiles(
       hitSlot = i
       const before = hitsLeft[i]
       forEachNear(grid, enemies, x[i], y[i], pool.radius[i] + widest, hitOne)
-      if (kind[i] === PROJECTILE_SLIPPER) {
+      if (isBoomerang(kind[i])) {
         if (age[i] >= SLIPPER_MAX_FLIGHT) removeProjectile(pool, i)
         else if (back[i] === 0 && (hitsLeft[i] === 0 || travel[i] <= 0)) turnBack(pool, i, enemies, kinds)
       } else if (hitsLeft[i] === 0 || travel[i] <= 0) {

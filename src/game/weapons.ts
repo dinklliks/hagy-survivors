@@ -6,6 +6,12 @@
 
 import type { Run } from './run.ts'
 import {
+  ALL_ANGLES_ARC,
+  ALL_ANGLES_DAMAGE,
+  ALL_ANGLES_LENGTH,
+  ALL_ANGLES_LINES,
+  ALL_ANGLES_SWEEP,
+  ALL_ANGLES_WIDTH,
   CARD_LEVELS,
   CARD_RADIUS,
   CARD_SPREAD,
@@ -20,8 +26,17 @@ import {
   RED_CARD_BOUNCE_RANGE,
   RED_CARD_DAMAGE,
   RED_CARD_SPEED,
+  SAUNA_COOLDOWN,
+  SAUNA_DAMAGE,
+  SAUNA_RADIUS_SCALE,
+  SAUNA_SLOW,
   SLIPPER_LEVELS,
   SLIPPER_RADIUS,
+  SLIPPER_STORM_COUNT,
+  SLIPPER_STORM_DAMAGE,
+  SLIPPER_STORM_RADIUS,
+  SLIPPER_STORM_SPEED,
+  SLIPPER_STORM_TURN,
   SLIPPER_TARGET_RANGE,
   STEAM_LEVELS,
   VAR_BEAM_WIDTH,
@@ -43,9 +58,9 @@ import type {
   WhistleLevel,
 } from './types.ts'
 import { throwCards, throwRedCards } from './weapons/card.ts'
-import { throwSlippers } from './weapons/slipper.ts'
-import { steamTick } from './weapons/steam.ts'
-import { fireBeam } from './weapons/var.ts'
+import { throwSlippers, throwStorm } from './weapons/slipper.ts'
+import { saunaTick, steamTick } from './weapons/steam.ts'
+import { fireAllAngles, fireBeam } from './weapons/var.ts'
 import { blowFinalWhistle, blowWhistle } from './weapons/whistle.ts'
 
 /** What every weapon has in the registry. */
@@ -54,9 +69,9 @@ export interface WeaponDef<L extends WeaponLevel = WeaponLevel> {
   /** Level 1 first; WEAPON_LEVELS of them. */
   readonly levels: readonly L[]
   /**
-   * The passive that, with this weapon at its top level, lets it evolve; `null` while it has no
-   * evolution yet (steam, the slipper and the VAR until task 30, which pairs them with hot blood,
-   * the legs and sharp eye), so it's never offered one.
+   * The passive that, with this weapon at its top level, lets it evolve; `null` for a weapon with no
+   * evolution (every weapon has one today; a place or a test may pass one without), so it's never
+   * offered one.
    */
   readonly partner: PassiveId | null
   /** What it evolves into, or `null` while it has no evolution yet. */
@@ -113,8 +128,40 @@ export interface WhistleDef extends WeaponDef<WhistleLevel> {
   readonly final: FinalWhistleTuning
 }
 
+/**
+ * The sauna, steam's evolved form: a wider aura (the top steam level's radius, lungs included, times
+ * `radiusScale`) that ticks harder and more often and slows whoever it reaches.
+ */
+export interface SaunaTuning {
+  readonly damage: number
+  /** ms between ticks. */
+  readonly cooldown: Ms
+  readonly radiusScale: number
+  /** How long a shouter a tick reaches walks slowed, in ms (bosses never are). */
+  readonly slow: Ms
+}
+
 /** The steam aura around Hagy, hurting on a tick (weapons/steam.ts). */
-export type SteamDef = WeaponDef<SteamLevel>
+export interface SteamDef extends WeaponDef<SteamLevel> {
+  /** The sauna, once evolved. */
+  readonly sauna: SaunaTuning
+}
+
+/**
+ * The slipper storm, the slipper's evolved form: what differs from the top slipper level (its
+ * pierce, range and cooldown are that level's).
+ */
+export interface SlipperStormTuning {
+  readonly damage: number
+  /** Slippers per throw, evenly all round Hagy. */
+  readonly count: number
+  /** m/s, out and back. */
+  readonly speed: number
+  /** rad/s each one's flight turns by on the way out. */
+  readonly turn: number
+  /** A storm slipper's hit radius, in metres. */
+  readonly radius: number
+}
 
 /** Mom's slipper: flies out along his facing and comes back (weapons/slipper.ts). */
 export interface SlipperDef extends WeaponDef<SlipperLevel> {
@@ -122,12 +169,33 @@ export interface SlipperDef extends WeaponDef<SlipperLevel> {
   readonly radius: number
   /** It's thrown only while a shouter is this close to Hagy, in metres. */
   readonly targetRange: number
+  /** The slipper storm, once evolved. */
+  readonly storm: SlipperStormTuning
+}
+
+/**
+ * "VAR מכל הזוויות", the VAR's evolved form: `lines` beams evenly round Hagy sweeping `arc` each
+ * (its cooldown is the top VAR level's).
+ */
+export interface AllAnglesTuning {
+  readonly damage: number
+  readonly lines: number
+  /** The angle each beam turns through in one sweep, in radians. */
+  readonly arc: number
+  /** Each beam's reach from Hagy's centre, in metres (it fires only at something this close). */
+  readonly length: number
+  /** Each beam's width as a hit, in metres. */
+  readonly width: number
+  /** One sweep's time, in ms. */
+  readonly sweep: Ms
 }
 
 /** The VAR beam: a line from Hagy sweeping an arc across the nearest shouter (weapons/var.ts). */
 export interface VarDef extends WeaponDef<VarLevel> {
   /** The line's width as a hit, in metres. */
   readonly width: number
+  /** "VAR מכל הזוויות", once evolved. */
+  readonly allAngles: AllAnglesTuning
 }
 
 /** Every weapon by id. */
@@ -173,26 +241,44 @@ export const WEAPONS: WeaponRegistry = {
   steam: {
     id: 'steam',
     levels: STEAM_LEVELS,
-    // Hot blood, with the evolved form (task 30).
-    partner: null,
-    evolved: null,
+    partner: 'hot-blood',
+    evolved: 'sauna',
+    sauna: {
+      damage: SAUNA_DAMAGE,
+      cooldown: SAUNA_COOLDOWN,
+      radiusScale: SAUNA_RADIUS_SCALE,
+      slow: SAUNA_SLOW,
+    },
   },
   slipper: {
     id: 'slipper',
     levels: SLIPPER_LEVELS,
-    // The legs, with the evolved form (task 30).
-    partner: null,
-    evolved: null,
+    partner: 'legs',
+    evolved: 'slipper-storm',
     radius: SLIPPER_RADIUS,
     targetRange: SLIPPER_TARGET_RANGE,
+    storm: {
+      damage: SLIPPER_STORM_DAMAGE,
+      count: SLIPPER_STORM_COUNT,
+      speed: SLIPPER_STORM_SPEED,
+      turn: SLIPPER_STORM_TURN,
+      radius: SLIPPER_STORM_RADIUS,
+    },
   },
   var: {
     id: 'var',
     levels: VAR_LEVELS,
-    // Sharp eye, with the evolved form (task 30).
-    partner: null,
-    evolved: null,
+    partner: 'sharp-eye',
+    evolved: 'all-angles',
     width: VAR_BEAM_WIDTH,
+    allAngles: {
+      damage: ALL_ANGLES_DAMAGE,
+      lines: ALL_ANGLES_LINES,
+      arc: ALL_ANGLES_ARC,
+      length: ALL_ANGLES_LENGTH,
+      width: ALL_ANGLES_WIDTH,
+      sweep: ALL_ANGLES_SWEEP,
+    },
   },
 }
 
@@ -204,7 +290,7 @@ export interface OwnedWeapon {
   readonly id: WeaponId
   /** 1..WEAPON_LEVELS. */
   level: number
-  /** Turned into its evolved form (the red card, "שריקת סיום"); it keeps its slot and its level. */
+  /** Turned into its evolved form (the red card, "שריקת סיום", ...); it keeps its slot and its level. */
   evolved: boolean
   /** ms until it can be used again; 0 or less is ready. */
   cooldown: Ms
@@ -266,17 +352,21 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       return blowWhistle(run, level, def.band) ? level.cooldown : null
     }
     case 'steam': {
-      const level = levelOf(run.stats.weapons.steam, weapon.level)
+      const def = run.stats.weapons.steam
+      const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return saunaTick(run, def, level) ? def.sauna.cooldown : null
       return steamTick(run, level) ? level.cooldown : null
     }
     case 'slipper': {
       const def = run.stats.weapons.slipper
       const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return throwStorm(run, def, level) ? level.cooldown : null
       return throwSlippers(run, def, level) ? level.cooldown : null
     }
     case 'var': {
       const def = run.stats.weapons.var
       const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return fireAllAngles(run, def) ? level.cooldown : null
       return fireBeam(run, def, level) ? level.cooldown : null
     }
   }

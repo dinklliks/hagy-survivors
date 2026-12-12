@@ -61,6 +61,11 @@ const STILL: RunConfig = {
   },
 }
 const UNARMED: RunConfig = { ...STILL, startWeapons: [] }
+/** Unarmed, with a steam that has no evolution. */
+const BARE_STEAM: RunConfig = {
+  ...UNARMED,
+  weapons: { ...WEAPONS, steam: { ...WEAPONS.steam, partner: null, evolved: null } },
+}
 const KID = kindIndex('kid')
 
 /** A run holding `weapon` at its top level (and the passives given), its numbers recomputed. */
@@ -145,9 +150,11 @@ describe('picking an evolution', () => {
     const run = armed('card', [['pocket', 1]])
     run.weapons[0].evolved = true
     expect(pick(run, [{ kind: 'evolve', id: 'card' }]).some((e) => e.type === 'evolve')).toBe(false)
-    giveWeapon(run.weapons, 'steam').level = WEAPON_LEVELS
-    expect(pick(run, [{ kind: 'evolve', id: 'steam' }]).some((e) => e.type === 'evolve')).toBe(false)
-    expect(run.weapons.find((w) => w.id === 'steam')?.evolved).toBe(false)
+    // A config whose steam has no evolution (every weapon in the registry has one).
+    const bare = createRun(1, BARE_STEAM)
+    giveWeapon(bare.weapons, 'steam').level = WEAPON_LEVELS
+    expect(pick(bare, [{ kind: 'evolve', id: 'steam' }]).some((e) => e.type === 'evolve')).toBe(false)
+    expect(bare.weapons.find((w) => w.id === 'steam')?.evolved).toBe(false)
   })
 })
 
@@ -184,14 +191,12 @@ describe('pairHint', () => {
     expect(pairHint(run, { kind: 'passive', id: 'pocket', level: 2 })).toBeNull()
   })
 
-  it('no hint for a weapon with no evolution yet (a null partner), nor for its passive', () => {
-    const run = createRun(1, UNARMED)
-    for (const id of ['pocket', 'lungs', 'legs'] as const) givePassive(run.passives, id)
+  it('no hint for a weapon with no evolution (a null partner), nor for its passive', () => {
+    const run = createRun(1, BARE_STEAM)
+    for (const id of ['pocket', 'lungs', 'hot-blood'] as const) givePassive(run.passives, id)
     expect(pairHint(run, { kind: 'weapon', id: 'steam', level: 1 })).toBeNull()
-    expect(pairHint(run, { kind: 'weapon', id: 'slipper', level: 3 })).toBeNull()
     giveWeapon(run.weapons, 'steam')
-    giveWeapon(run.weapons, 'slipper')
-    expect(pairHint(run, { kind: 'passive', id: 'legs', level: 2 })).toBeNull()
+    expect(pairHint(run, { kind: 'passive', id: 'hot-blood', level: 2 })).toBeNull()
   })
 
   it('none on an evolution or a filler', () => {

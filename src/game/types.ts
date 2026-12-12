@@ -126,10 +126,12 @@ export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var'
 export type PassiveId = 'pocket' | 'lungs' | 'legs' | 'second-wind' | 'sharp-eye' | 'hot-blood' | 'quiet-reach'
 
 /**
- * A weapon's evolved form: the red card (bounces between shouters) and "שריקת סיום" (a wider ring
- * that pushes back); task 30 adds steam's and the slipper's.
+ * A weapon's evolved form: the red card (bounces between shouters), "שריקת סיום" (a wider ring
+ * that pushes back), the sauna (steam's: a wider, hotter aura that slows whoever stands in it), the
+ * slipper storm (a ring of big slippers whirling out all round Hagy and back) and "VAR מכל הזוויות"
+ * (the VAR's: two longer beams sweeping the whole circle round him).
  */
-export type EvolvedWeaponId = 'red-card' | 'final-whistle'
+export type EvolvedWeaponId = 'red-card' | 'final-whistle' | 'sauna' | 'slipper-storm' | 'all-angles'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {

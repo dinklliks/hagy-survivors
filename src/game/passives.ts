@@ -4,13 +4,13 @@
 //
 // - Bigger card pocket: more cards per yellow-card throw.
 // - Stronger lungs: a bigger whistle ring and steam aura.
-// - Faster legs: a higher top speed for Hagy.
+// - Faster legs: a higher top speed for Hagy (and the slipper's partner: the slipper storm).
 // - "נשימה שנייה" (second wind): health creeps back while run time advances (run.ts applies it). It
 //   is no weapon's partner, so it never evolves anything.
-// - Sharp eye (the VAR's partner once task 30 gives it an evolution): every weapon hits harder,
-//   the evolved forms included.
-// - Hot blood (steam's partner, likewise): every weapon comes back sooner (a shorter cooldown, a
-//   steam tick's and "שריקת סיום"'s too).
+// - Sharp eye (the VAR's partner: "VAR מכל הזוויות"): every weapon hits harder, the evolved
+//   forms included.
+// - Hot blood (steam's partner: the sauna): every weapon comes back sooner (a shorter cooldown, a
+//   steam tick's, the sauna's and "שריקת סיום"'s too).
 // - The quiet magnet (`quiet-reach`): resting "שקט" tokens start flying to Hagy from further away.
 //   Only the tokens: food, magnets and chests never fly. Its id and its card's name keep it apart
 //   from the `magnet` drop.
@@ -183,9 +183,21 @@ export function statsFor(run: {
         levels: whistle.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })),
         final: { ...whistle.final, damage: whistle.final.damage * ds, cooldown: whistle.final.cooldown * cs },
       },
-      steam: { ...steam, levels: steam.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })) },
-      slipper: { ...slipper, levels: slipper.levels.map((l) => scaled(l, ds, cs)) },
-      var: { ...beam, levels: beam.levels.map((l) => scaled(l, ds, cs)) },
+      steam: {
+        ...steam,
+        levels: steam.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })),
+        sauna: { ...steam.sauna, damage: steam.sauna.damage * ds, cooldown: steam.sauna.cooldown * cs },
+      },
+      slipper: {
+        ...slipper,
+        levels: slipper.levels.map((l) => scaled(l, ds, cs)),
+        storm: { ...slipper.storm, damage: slipper.storm.damage * ds },
+      },
+      var: {
+        ...beam,
+        levels: beam.levels.map((l) => scaled(l, ds, cs)),
+        allAngles: { ...beam.allAngles, damage: beam.allAngles.damage * ds },
+      },
     },
     xp: { ...config.xp, pickupRadius: config.xp.pickupRadius * pickupScale },
   }

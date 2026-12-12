@@ -7,6 +7,12 @@
 // strip (`width` wide) passes over is hit once a sweep. Every street object it passes over is
 // marked to break (objects.ts `markInSweep`).
 //
+// Evolved (with sharp eye), it's "VAR מכל הזוויות": the same sweep from several lines at once,
+// evenly round Hagy (`lines`, 2: one straight behind him), each turning `arc` (half a turn), so one
+// sweep passes over the whole circle; longer, wider and harder. It fires by the same rule (the
+// nearest shouter within its length, else an object that close), and each shouter is still hit
+// once a sweep, whichever line reaches it first.
+//
 // The hit test covers the whole slice of arc the line turned through this step, not only where it
 // stopped, so a fast sweep on a long frame can't skip anyone. The beam lives on the run (one, as
 // only one VAR is held); nothing here allocates per frame.
@@ -17,18 +23,21 @@ import { markInSweep, nearestObject } from '../objects.ts'
 import type { Run } from '../run.ts'
 import { ENEMY_POOL_SIZE } from '../tuning.ts'
 import type { EnemyKindTuning, KillsEvent, Ms, VarLevel } from '../types.ts'
-import type { VarDef } from '../weapons.ts'
+import type { AllAnglesTuning, VarDef } from '../weapons.ts'
 import { nearestShouter } from './card.ts'
 
 /** The beam a run holds: its sweep while one is on, and which way the next one turns. */
 export interface VarBeam {
   /** A sweep is on. */
   active: boolean
-  /** The line's angle when the sweep began, in radians (atan2: +x is 0, +y, down the screen, π/2). */
+  /**
+   * The first line's angle when the sweep began, in radians (atan2: +x is 0, +y, down the screen,
+   * π/2). Line `k` is always `k` × 2π / `lines` ahead of it.
+   */
   from: number
   /** The angle the whole sweep turns through, signed (its sign is the way it turns). */
   span: number
-  /** The line's angle now. */
+  /** The first line's angle now. */
   angle: number
   /** ms since the sweep began, up to `sweep`. */
   age: Ms
@@ -39,6 +48,8 @@ export interface VarBeam {
   /** Half the line's width as a hit, in metres. */
   half: number
   damage: number
+  /** How many lines sweep, evenly round Hagy: 1, or "VAR מכל הזוויות"'s. */
+  lines: number
   /** +1 or -1: the way the next sweep turns. */
   dir: number
   /** Enemy slots the beam keeps a flag for (the enemy pool's capacity). */
@@ -59,6 +70,7 @@ export function createVarBeam(enemySlots: number = ENEMY_POOL_SIZE): VarBeam {
     length: 0,
     half: 0,
     damage: 0,
+    lines: 1,
     dir: 1,
     enemySlots,
     hit: new Uint8Array(enemySlots),
@@ -98,15 +110,38 @@ export function sweepTouches(
  * still on is replaced; the new one forgets whom the old one hit.
  */
 export function startBeam(beam: VarBeam, aim: number, level: VarLevel, width: number): void {
+  startSweep(beam, aim, level.arc, level.sweep, level.length, width, level.damage, 1)
+}
+
+/**
+ * Starts a sweep of "VAR מכל הזוויות" centred on angle `aim` (its first line): `all.lines` lines
+ * evenly round Hagy, each turning `all.arc`, the way `beam.dir` says, with its length, width, damage
+ * and sweep time. A sweep still on is replaced.
+ */
+export function startAllAngles(beam: VarBeam, aim: number, all: AllAnglesTuning): void {
+  startSweep(beam, aim, all.arc, all.sweep, all.length, all.width, all.damage, all.lines)
+}
+
+function startSweep(
+  beam: VarBeam,
+  aim: number,
+  arc: number,
+  sweep: Ms,
+  length: number,
+  width: number,
+  damage: number,
+  lines: number,
+): void {
   const dir = beam.dir < 0 ? -1 : 1
-  beam.from = aim - (dir * level.arc) / 2
-  beam.span = dir * level.arc
+  beam.from = aim - (dir * arc) / 2
+  beam.span = dir * arc
   beam.angle = beam.from
   beam.age = 0
-  beam.sweep = Math.max(0, level.sweep)
-  beam.length = level.length
+  beam.sweep = Math.max(0, sweep)
+  beam.length = length
   beam.half = width / 2
-  beam.damage = level.damage
+  beam.damage = damage
+  beam.lines = Math.max(1, Math.floor(lines))
   beam.dir = -dir
   beam.active = true
   beam.hit.fill(0)
@@ -118,22 +153,43 @@ export function startBeam(beam: VarBeam, aim: number, level: VarLevel, width: nu
  * along his facing. Returns whether it fired.
  */
 export function fireBeam(run: Run, def: VarDef, level: VarLevel): boolean {
+  const aim = beamAim(run, level.length)
+  if (aim === null) return false
+  startBeam(run.beam, aim, level, def.width)
+  return true
+}
+
+/**
+ * Fires "VAR מכל הזוויות" from Hagy, its first line centred on the nearest shouter within
+ * `def.allAngles.length` (with none, the nearest street object that close; else nothing). Returns
+ * whether it fired.
+ */
+export function fireAllAngles(run: Run, def: VarDef): boolean {
+  const aim = beamAim(run, def.allAngles.length)
+  if (aim === null) return false
+  startAllAngles(run.beam, aim, def.allAngles)
+  return true
+}
+
+/**
+ * The angle from Hagy to the nearest shouter within `range`, else to the nearest street object
+ * that close, else null; a target right on his centre gives his facing.
+ */
+function beamAim(run: Run, range: number): number | null {
   const { hagy, enemies, objects } = run
   let dx: number
   let dy: number
-  const target = nearestShouter(enemies, hagy.x, hagy.y, level.length)
+  const target = nearestShouter(enemies, hagy.x, hagy.y, range)
   if (target >= 0) {
     dx = enemies.x[target] - hagy.x
     dy = enemies.y[target] - hagy.y
   } else {
-    const object = nearestObject(objects, hagy.x, hagy.y, level.length)
-    if (object < 0) return false
+    const object = nearestObject(objects, hagy.x, hagy.y, range)
+    if (object < 0) return null
     dx = objects.x[object] - hagy.x
     dy = objects.y[object] - hagy.y
   }
-  const aim = dx === 0 && dy === 0 ? Math.atan2(hagy.faceY, hagy.faceX) : Math.atan2(dy, dx)
-  startBeam(run.beam, aim, level, def.width)
-  return true
+  return dx === 0 && dy === 0 ? Math.atan2(hagy.faceY, hagy.faceX) : Math.atan2(dy, dx)
 }
 
 // The hit test's state, set before each `forEachNear`, so the callback is made once and a frame
@@ -154,15 +210,20 @@ function sweepOne(e: number): void {
   const body = sweepKinds[enemies.kind[e]].radius
   const dx = enemies.x[e] - sweepX
   const dy = enemies.y[e] - sweepY
-  if (!sweepTouches(dx, dy, body, sweepFrom, sweepSpan, beam.length, beam.half)) return
+  let touched = false
+  for (let k = 0; k < beam.lines && !touched; k++) {
+    const from = sweepFrom + (k * Math.PI * 2) / beam.lines
+    touched = sweepTouches(dx, dy, body, from, sweepSpan, beam.length, beam.half)
+  }
+  if (!touched) return
   beam.hit[e] = 1
   damageEnemy(enemies, e, beam.damage, sweepKills!)
 }
 
 /**
  * Turns the sweep on for `dt` ms (to its end) from Hagy where he stands, then hits every shouter not
- * yet hit by this sweep whose body the line passed over this step, and marks every street object it
- * passed over. A sweep that has reached its end is over after that last hit. Kills land in `kills`.
+ * yet hit by this sweep whose body a line passed over this step, and marks every street object a
+ * line passed over. A sweep that has reached its end is over after that last hit. Kills land in `kills`.
  * Reads the grid as rebuilt this frame.
  */
 export function stepBeam(run: Run, dt: Ms, kills: KillsEvent): void {
@@ -186,6 +247,9 @@ export function stepBeam(run: Run, dt: Ms, kills: KillsEvent): void {
   sweepBeam = null
   sweepEnemies = null
   sweepKills = null
-  markInSweep(run.objects, run.config.objects.kinds, sweepX, sweepY, sweepFrom, sweepSpan, beam.length, beam.half)
+  for (let k = 0; k < beam.lines; k++) {
+    const from = sweepFrom + (k * Math.PI * 2) / beam.lines
+    markInSweep(run.objects, run.config.objects.kinds, sweepX, sweepY, from, sweepSpan, beam.length, beam.half)
+  }
   if (beam.age >= beam.sweep) beam.active = false
 }

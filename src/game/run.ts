@@ -475,7 +475,7 @@ export function runDigest(run: Run): string {
   for (let i = 0; i < p.capacity; i++) {
     if (p.alive[i] === 1) {
       parts.push(i, p.kind[i], p.x[i], p.y[i], p.vx[i], p.vy[i], p.travel[i], p.hitsLeft[i], p.hitCount[i], p.back[i])
-      parts.push(p.bounceRange[i], p.target[i])
+      parts.push(p.bounceRange[i], p.target[i], p.turn[i])
     }
   }
   const wv = run.waves
@@ -497,7 +497,7 @@ export function runDigest(run: Run): string {
   if (bm.active) {
     let hit = 0
     for (let e = 0; e < bm.enemySlots; e++) hit += bm.hit[e]
-    parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, hit)
+    parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, bm.lines, hit)
   }
   const t = run.tokens
   parts.push('|', run.level, run.xp, t.drops)

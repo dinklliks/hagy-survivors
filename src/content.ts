@@ -129,6 +129,9 @@ export const CONTENT: Content = {
     evolved: {
       'red-card': { name: 'כרטיס אדום', text: 'קופץ מצועק לצועק' },
       'final-whistle': { name: 'שריקת סיום', text: 'גל רחב שגם הודף אחורה' },
+      sauna: { name: 'סאונה', text: 'אדים לוהטים שמאטים את כולם' },
+      'slipper-storm': { name: 'סופת כפכפים', text: 'כפכפים מסתחררים לכל הכיוונים' },
+      'all-angles': { name: 'VAR מכל הזוויות', text: 'שתי קרניים סורקות מסביב' },
     },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },

@@ -49,7 +49,11 @@
 // turns from shouter to shouter read as a red flash zig-zagging through the crowd. "שריקת סיום" is
 // a hot orange ring instead of the pale cyan: a wide see-through band behind a thick white-hot
 // front, short outward strokes ahead of it (the push), and two echoes inside (calm: no strokes or
-// echoes, a gentler fade).
+// echoes, a gentler fade). The sauna is a wider, hotter, denser red patch than the steam, with a
+// thick red rim and two rims of puffs turning opposite ways (calm: still). A storm slipper is a
+// bigger hot-pink slipper with a longer streak, so the whirling ring reads apart from Mom's orange
+// pair. "VAR מכל הזוויות" is two beams at once, opposite each other, each with its own fan, gold
+// tips, and a faint circle at their reach.
 //
 // Hagy Mode reads at a glance on a phone: his rage face (hagy-face.ts) with a doubled orange halo, a
 // hot orange glow on the ground around him that beats, an orange-white shockwave that runs from him
@@ -82,6 +86,7 @@ import {
   PROJECTILE_CARD,
   PROJECTILE_RED_CARD,
   PROJECTILE_SLIPPER,
+  PROJECTILE_STORM_SLIPPER,
   type ProjectilePool,
 } from '../game/projectiles.ts'
 import { choirAge } from '../game/choir.ts'
@@ -111,6 +116,7 @@ import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
+import { saunaRadius } from '../game/weapons/steam.ts'
 import { circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
@@ -677,24 +683,34 @@ function drawFlights(ctx: CanvasRenderingContext2D, camera: Camera, p: Projectil
   const { x, y, vx, vy, age, alive, kind } = p
   for (let i = 0; i < p.capacity; i++) {
     if (alive[i] === 0 || !cardInView(x[i], y[i], view)) continue
-    const slipper = kind[i] === PROJECTILE_SLIPPER
+    const storm = kind[i] === PROJECTILE_STORM_SLIPPER
+    const slipper = storm || kind[i] === PROJECTILE_SLIPPER
     const red = kind[i] === PROJECTILE_RED_CARD
+    const big = storm ? STORM_SLIPPER_SCALE : 1
     const sx = ox + x[i] * scale
     const sy = oy + y[i] * scale
     ctx.fillStyle = CARD_SHADOW
     ctx.beginPath()
-    ctx.ellipse(sx, sy, (slipper ? 0.26 : red ? 0.23 : 0.2) * scale, (slipper ? 0.09 : 0.08) * scale, 0, 0, Math.PI * 2)
+    ctx.ellipse(
+      sx,
+      sy,
+      (slipper ? 0.26 * big : red ? 0.23 : 0.2) * scale,
+      (slipper ? 0.09 * big : 0.08) * scale,
+      0,
+      0,
+      Math.PI * 2,
+    )
     ctx.fill()
     // A tapering streak from it back along its flight, no longer than it has flown.
     const speed = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i])
     if (speed <= 0) continue
-    const time = red ? RED_CARD_STREAK_TIME : CARD_STREAK_TIME
+    const time = red || storm ? RED_CARD_STREAK_TIME : CARD_STREAK_TIME
     const back = Math.min(time * speed, (speed * age[i]) / 1000) * scale
     const ux = vx[i] / speed
     const uy = vy[i] / speed
-    const half = (slipper ? 0.2 : red ? 0.22 : 0.17) * scale
+    const half = (slipper ? 0.2 * big : red ? 0.22 : 0.17) * scale
     const cy = sy - lift
-    ctx.fillStyle = slipper ? SLIPPER_STREAK : red ? RED_CARD_STREAK : CARD_STREAK
+    ctx.fillStyle = storm ? STORM_SLIPPER_STREAK : slipper ? SLIPPER_STREAK : red ? RED_CARD_STREAK : CARD_STREAK
     ctx.beginPath()
     ctx.moveTo(sx - uy * half, cy + ux * half)
     ctx.lineTo(sx + uy * half, cy - ux * half)
@@ -784,10 +800,15 @@ const SLIPPER_STREAK = 'rgba(255, 190, 140, 0.45)'
 /** Half the sole's width and length as drawn, in metres (about 14 x 27 CSS px on a phone). */
 const SLIPPER_HALF_WIDTH = 0.21
 const SLIPPER_HALF_LENGTH = 0.41
+/** The storm slipper: hot pink (Mom's best pair), drawn this much bigger, with a hotter streak. */
+const STORM_SLIPPER_SOLE = '#ff4fa3'
+const STORM_SLIPPER_STREAK = 'rgba(255, 120, 200, 0.55)'
+const STORM_SLIPPER_SCALE = 1.3
 
 /**
  * Every slipper in flight, like the cards: at chest height, one `setTransform` each for its spin
- * (`cardAngle` with SLIPPER_SPIN_PERIOD; calm: toe first along its flight). The toe is local -y.
+ * (`cardAngle` with SLIPPER_SPIN_PERIOD; calm: toe first along its flight). The toe is local -y. A
+ * storm slipper is the same drawing in pink, scaled up by STORM_SLIPPER_SCALE.
  */
 function drawSlippers(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void {
   const p = run.projectiles
@@ -812,13 +833,17 @@ function drawSlippers(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, d
   ctx.lineCap = 'round'
   ctx.strokeStyle = CARD_INK
   for (let i = 0; i < p.capacity; i++) {
-    if (alive[i] === 0 || kind[i] !== PROJECTILE_SLIPPER) continue
+    if (alive[i] === 0) continue
+    const storm = kind[i] === PROJECTILE_STORM_SLIPPER
+    if (!storm && kind[i] !== PROJECTILE_SLIPPER) continue
     if (!cardInView(x[i], y[i], view)) continue
     const a = cardAngle(age[i], vx[i], vy[i], calm, SLIPPER_SPIN_PERIOD)
-    const c = Math.cos(a) * dpr
-    const s = Math.sin(a) * dpr
+    const k = storm ? STORM_SLIPPER_SCALE : 1
+    const c = Math.cos(a) * dpr * k
+    const s = Math.sin(a) * dpr * k
     ctx.setTransform(c, s, -s, c, (ox + x[i] * scale) * dpr, (oy + y[i] * scale - lift) * dpr)
-    ctx.fillStyle = SLIPPER_SOLE
+    ctx.lineWidth = ink / k
+    ctx.fillStyle = storm ? STORM_SLIPPER_SOLE : SLIPPER_SOLE
     ctx.beginPath()
     ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2)
     ctx.fill()
@@ -989,10 +1014,15 @@ const BEAM_GLOW = '#b68cff'
 const BEAM_CORE = '#f6f0ff'
 const BEAM_EDGE = '#1a1030'
 const BEAM_FAN = 'rgba(182, 140, 255, 0.16)'
+/** "VAR מכל הזוויות": gold tips and a faint violet circle at the beams' reach. */
+const BEAM_TIP_GOLD = '#ffd23f'
+const BEAM_REACH = 'rgba(214, 190, 255, 0.45)'
 
 /**
- * The VAR beam while a sweep is on: from Hagy's ground point at its angle now, its length, the
- * strip as wide as it hits; behind it the fan of arc swept so far (not calm).
+ * The VAR beam while a sweep is on: each of its lines (one; two opposite for "VAR מכל הזוויות")
+ * from Hagy's ground point at its angle now, its length, the strip as wide as it hits; behind each
+ * the fan of arc swept so far (not calm). With more than one line, a faint circle at their reach
+ * and gold tips.
  */
 function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
   const beam = run.beam
@@ -1002,41 +1032,53 @@ function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm:
   const scale = camera.scale
   const p = worldToScreen(camera, run.hagy)
   const length = beam.length * scale
-  const c = Math.cos(beam.angle)
-  const s = Math.sin(beam.angle)
-  const tx = p.x + c * length
-  const ty = p.y + s * length
   const width = Math.max(4, beam.half * 2 * scale)
+  const lines = Math.max(1, beam.lines)
   ctx.save()
-  if (!calm && beam.angle !== beam.from) {
+  if (lines > 1) {
     ctx.globalAlpha = alpha
-    ctx.fillStyle = BEAM_FAN
+    ctx.strokeStyle = BEAM_REACH
+    ctx.lineWidth = Math.max(1.5, 0.05 * scale)
     ctx.beginPath()
-    ctx.moveTo(p.x, p.y)
-    ctx.arc(p.x, p.y, length, beam.from, beam.angle, beam.angle < beam.from)
-    ctx.closePath()
-    ctx.fill()
+    ctx.arc(p.x, p.y, length, 0, Math.PI * 2)
+    ctx.stroke()
   }
   ctx.lineCap = 'round'
-  ctx.beginPath()
-  ctx.moveTo(p.x, p.y)
-  ctx.lineTo(tx, ty)
-  ctx.globalAlpha = alpha * 0.55
-  ctx.strokeStyle = BEAM_EDGE
-  ctx.lineWidth = width + 3
-  ctx.stroke()
-  ctx.globalAlpha = alpha * 0.8
-  ctx.strokeStyle = BEAM_GLOW
-  ctx.lineWidth = width
-  ctx.stroke()
-  ctx.globalAlpha = alpha
-  ctx.strokeStyle = BEAM_CORE
-  ctx.lineWidth = Math.max(2, width * 0.3)
-  ctx.stroke()
-  ctx.fillStyle = BEAM_CORE
-  ctx.beginPath()
-  ctx.arc(tx, ty, width * 0.6, 0, Math.PI * 2)
-  ctx.fill()
+  for (let k = 0; k < lines; k++) {
+    const turn = (k * Math.PI * 2) / lines
+    const from = beam.from + turn
+    const angle = beam.angle + turn
+    const tx = p.x + Math.cos(angle) * length
+    const ty = p.y + Math.sin(angle) * length
+    if (!calm && angle !== from) {
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = BEAM_FAN
+      ctx.beginPath()
+      ctx.moveTo(p.x, p.y)
+      ctx.arc(p.x, p.y, length, from, angle, angle < from)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.beginPath()
+    ctx.moveTo(p.x, p.y)
+    ctx.lineTo(tx, ty)
+    ctx.globalAlpha = alpha * 0.55
+    ctx.strokeStyle = BEAM_EDGE
+    ctx.lineWidth = width + 3
+    ctx.stroke()
+    ctx.globalAlpha = alpha * 0.8
+    ctx.strokeStyle = BEAM_GLOW
+    ctx.lineWidth = width
+    ctx.stroke()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = BEAM_CORE
+    ctx.lineWidth = Math.max(2, width * 0.3)
+    ctx.stroke()
+    ctx.fillStyle = lines > 1 ? BEAM_TIP_GOLD : BEAM_CORE
+    ctx.beginPath()
+    ctx.arc(tx, ty, width * 0.6, 0, Math.PI * 2)
+    ctx.fill()
+  }
   ctx.restore()
 }
 
@@ -1051,6 +1093,10 @@ const STEAM_PUFFS = 14
 const STEAM_PUFF_RADIUS = 0.2
 /** How much bigger the rim swells right after a tick (share of the radius). */
 const STEAM_SWELL = 0.08
+/** The sauna: a denser, redder patch with a thick red rim and more puffs, in two rims. */
+const SAUNA_FILL = 'rgba(255, 64, 40, 0.24)'
+const SAUNA_EDGE = 'rgba(255, 82, 54, 0.85)'
+const SAUNA_PUFFS = 22
 
 /**
  * The steam aura around Hagy, when he holds it: a warm disc of the level's radius, and a rim of
@@ -1060,37 +1106,54 @@ const STEAM_SWELL = 0.08
 function drawSteam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
   const weapon = heldWeapon(run.weapons, 'steam')
   if (weapon === null) return
-  const level = levelOf(run.stats.weapons.steam, weapon.level)
+  const def = run.stats.weapons.steam
+  const level = levelOf(def, weapon.level)
+  const sauna = weapon.evolved
   const scale = camera.scale
   const p = worldToScreen(camera, run.hagy)
-  const swell = steamSwell(weapon.cooldown, level.cooldown, calm)
-  const r = level.radius * scale
+  const swell = steamSwell(weapon.cooldown, sauna ? def.sauna.cooldown : level.cooldown, calm)
+  const r = (sauna ? saunaRadius(def, level) : level.radius) * scale
   const rim = r * (1 + STEAM_SWELL * swell)
   const turn = calm ? 0 : ((run.elapsed % STEAM_SPIN_PERIOD) / STEAM_SPIN_PERIOD) * Math.PI * 2
-  const puff = STEAM_PUFF_RADIUS * scale
+  const puff = STEAM_PUFF_RADIUS * scale * (sauna ? 1.25 : 1)
 
   ctx.save()
-  ctx.fillStyle = STEAM_FILL
+  ctx.fillStyle = sauna ? SAUNA_FILL : STEAM_FILL
   ctx.beginPath()
   ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
   ctx.fill()
-  ctx.strokeStyle = STEAM_EDGE
-  ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+  ctx.strokeStyle = sauna ? SAUNA_EDGE : STEAM_EDGE
+  ctx.lineWidth = Math.max(1.5, (sauna ? 0.12 : 0.05) * scale)
   ctx.stroke()
   ctx.globalAlpha = 0.75 + 0.25 * swell
   ctx.fillStyle = STEAM_PUFF
   ctx.beginPath()
-  for (let k = 0; k < STEAM_PUFFS; k++) {
-    const a = turn + (k / STEAM_PUFFS) * Math.PI * 2
+  steamPuffs(ctx, p.x, p.y, rim, turn, puff, sauna ? SAUNA_PUFFS : STEAM_PUFFS)
+  // The sauna's second rim, inside the first and turning the other way.
+  if (sauna) steamPuffs(ctx, p.x, p.y, rim * 0.72, -turn, puff * 0.8, Math.round(SAUNA_PUFFS * 0.7))
+  ctx.fill()
+  ctx.restore()
+}
+
+/** Adds `count` puffs round a rim of radius `rim` CSS px, turned by `turn`, to the current path. */
+function steamPuffs(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rim: number,
+  turn: number,
+  puff: number,
+  count: number,
+): void {
+  for (let k = 0; k < count; k++) {
+    const a = turn + (k / count) * Math.PI * 2
     // Every other puff a little smaller, so the rim looks like steam and not beads.
     const size = puff * (k % 2 === 0 ? 1 : 0.7)
-    const px = p.x + Math.cos(a) * rim
-    const py = p.y + Math.sin(a) * rim
+    const px = x + Math.cos(a) * rim
+    const py = y + Math.sin(a) * rim
     ctx.moveTo(px + size, py)
     ctx.arc(px, py, size, 0, Math.PI * 2)
   }
-  ctx.fill()
-  ctx.restore()
 }
 
 function cardInView(x: number, y: number, view: WorldRect): boolean {
