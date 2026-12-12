@@ -915,15 +915,17 @@ body {
   }
 }
 
-/* The banner (hud.ts): the crowd's next wave, or a boss's warning. Centred in the column 136 px
+/* The banner (hud.ts): the crowd's next wave, a boss's warning, or what a chest gave. Centred in the column 136 px
    below the safe top, just past STICK_EDGE_TOP and the HUD with its boss bar, and well above Hagy
    in the middle of the screen: on a 390 x 844 phone (notch 47 px) it spans about y 183–250 while
    his head starts near y 360; on a 320 x 568 one about y 156–216, his head near 237. A small line
    over a big one (22–32 px heavy white with a hard dark drop, like the screens' titles, sized by
    the column), on a dark glass pill for a wave, a red one with a warning sign and a pulsing glow
-   for a boss. It pops in and fades over its last BANNER_FADE (`.leaving`); a wave's lasts
-   WAVE_BANNER, a boss's until it arrives (3 s). Hidden but kept in time under a pause, the
-   countdown and the cards (`.quiet`). Takes no taps. Reduced motion: it fades in, no pop or pulse. */
+   for a boss, a gold one for a chest (`.grand`, an evolution from a chest: larger, with a bigger
+   pop). It pops in and fades over its last BANNER_FADE (`.leaving`); a wave's lasts WAVE_BANNER,
+   a boss's until it arrives (3 s), a chest's CHEST_BANNER or CHEST_EVOLVE_BANNER. Hidden but kept
+   in time under a pause, the countdown and the cards (`.quiet`). Takes no taps. Reduced motion: it
+   fades in, no pop or pulse. */
 .hud-banner {
   position: absolute;
   top: 128px;
@@ -987,7 +989,8 @@ body {
   stroke-linecap: round;
 }
 
-.hud-banner[data-tone='wave'] .hud-banner-icon {
+.hud-banner[data-tone='wave'] .hud-banner-icon,
+.hud-banner[data-tone='chest'] .hud-banner-icon {
   display: none;
 }
 
@@ -1019,6 +1022,41 @@ body {
   color: #ffe08a;
 }
 
+.hud-banner[data-tone='chest'] {
+  background: linear-gradient(rgb(255 205 64 / 0.95), rgb(196 128 14 / 0.95));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 244 200 / 0.7),
+    0 0 18px rgb(255 196 40 / 0.65),
+    0 6px 18px rgb(0 0 0 / 0.4);
+}
+
+.hud-banner[data-tone='chest'] .hud-banner-small {
+  color: #fff8dc;
+  text-shadow: 0 1px 2px rgb(80 45 0 / 0.8);
+}
+
+.hud-banner.grand {
+  gap: 4px;
+  padding: 9px 22px 12px;
+  animation: banner-in-grand 460ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.hud-banner.grand .hud-banner-small {
+  font-size: 17px;
+}
+
+.hud-banner.grand .hud-banner-big {
+  font-size: 30px;
+  font-size: clamp(26px, calc(var(--col-w) * 0.09), 38px);
+}
+
+@keyframes banner-in-grand {
+  from {
+    scale: 1.7;
+    opacity: 0;
+  }
+}
+
 @keyframes banner-in {
   from {
     scale: 1.35;
@@ -1043,7 +1081,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .hud-banner,
-  .hud-banner[data-tone='boss'] {
+  .hud-banner[data-tone='boss'],
+  .hud-banner.grand {
     animation: banner-fade-in 200ms ease-out;
   }
 }

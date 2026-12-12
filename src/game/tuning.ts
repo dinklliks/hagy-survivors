@@ -582,6 +582,8 @@ export const FOOD_HEAL = 25
  * (so a crumb of regen never uses one up).
  */
 export const FOOD_MIN_MISSING = 1
+/** As drawn: a chest's slow shine sweeps over it once per this-long, in ms (reduced motion: no shine). */
+export const CHEST_SHINE_PERIOD: Ms = 2400
 
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts
@@ -693,6 +695,7 @@ export const SOUND_LIMITS = {
   lose: 1,
   break: 2,
   eat: 1,
+  chest: 1,
 } as const satisfies Readonly<Record<string, number>>
 /**
  * A sound asked for while its clip is still loading plays late, but only this late; after that
@@ -719,6 +722,10 @@ export const HEALTH_LOW = 0.3
 export const RAGE_HOT = 0.8
 /** How long a `wave` banner stays up, in run time (a boss warning stays until the boss arrives). */
 export const WAVE_BANNER: Ms = 2200
+/** How long a chest's banner for a level ("+1 <item>") stays up, in run time. */
+export const CHEST_BANNER: Ms = 2200
+/** ...and for an evolution ("אבולוציה!" over the evolved form's name): longer, and drawn larger. */
+export const CHEST_EVOLVE_BANNER: Ms = 3400
 /** A banner fades out over its last this-long (reduced motion too: a fade isn't motion). */
 export const BANNER_FADE: Ms = 350
 /** The boss's health bar shows its health in steps of this share, so a frame rewrites it only when that changes. */

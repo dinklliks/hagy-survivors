@@ -1,5 +1,5 @@
 // Everything the camera sees, in one fixed order, bottom to top: the floor, the "שקט" tokens, the
-// "חגי" bubbles' ground glow, the loot's ground glow and shadow (food and magnets), the steam aura
+// "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
 // (on the ground, so it never covers a shouter), the shouters, the street objects (the bin, the
 // kiosk, the chairs: stamped from their sheets in sprites.ts, each shadow then each body, culled
 // by its own kind's box), the crowd flying into The Choir as it forms, the bosses and The Choir
@@ -65,7 +65,9 @@
 //
 // Food and magnets lying on the street are stamped from their sheets (sprites.ts): the warm glow
 // and the shadow under the crowd, marking the spot without covering anyone, and the body over the
-// crowd, bobbing gently like a resting token (still under reduced motion).
+// crowd, bobbing gently like a resting token (still under reduced motion). A mini-boss's chest is
+// stamped the same way, bigger and golden, but it sits still on the ground and a slow shine sweeps
+// across it now and then (none under reduced motion).
 //
 // `shouterVisible` (also the tokens', the objects', the loot's and the bosses' culling), `spriteReach`, `hagyFaint`,
 // `cardAngle`, `heldWeapon`, `waveAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
@@ -101,7 +103,7 @@ import {
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
 import type { BossKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
-import { FOOD_LOOKS, LOOT_FOOD } from '../game/loot.ts'
+import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
@@ -111,10 +113,12 @@ import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } 
 import { createFloor } from './floor.ts'
 import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from './hagy-face.ts'
 import {
+  CHEST_BOX,
   FLASH_FRAME,
   LOOT_BODY_FRAME,
   LOOT_BOX,
   LOOT_SHADOW_FRAME,
+  LOOT_SHINE_FRAME,
   OBJECT_BODY_FRAME,
   OBJECT_BOXES,
   OBJECT_SHADOW_FRAME,
@@ -123,6 +127,7 @@ import {
   TOKEN_BODY_FRAME,
   TOKEN_BOXES,
   TOKEN_SHADOW_FRAME,
+  chestShine,
   createLootSprites,
   createObjectSprites,
   createSprites,
@@ -538,13 +543,22 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const { x, y, kind, look, alive } = l
     for (let i = 0; i < l.capacity; i++) {
-      if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, LOOT_REACH)) continue
-      const sheet = kind[i] === LOOT_FOOD ? foodSheetOf[look[i]] ?? foodSheetOf[0] : sheets.magnet
+      const chest = kind[i] === LOOT_CHEST
+      if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, chest ? CHEST_BOX : LOOT_REACH)) continue
+      const sheet = chest ? sheets.chest : kind[i] === LOOT_FOOD ? foodSheetOf[look[i]] ?? foodSheetOf[0] : sheets.magnet
       const m = sheet.metrics
-      const lift = frame === LOOT_BODY_FRAME ? tokenBob(run.elapsed, i, false, still) * scale : 0
+      // A chest sits on the ground; food and magnets bob.
+      const lift = frame === LOOT_BODY_FRAME && !chest ? tokenBob(run.elapsed, i, false, still) * scale : 0
       const sx = Math.round((ox + x[i] * scale) * dpr) / dpr - m.anchorX * px
       const sy = Math.round((oy + y[i] * scale - lift) * dpr) / dpr - m.anchorY * px
       ctx.drawImage(sheet.canvas, frame * m.width, 0, m.width, m.height, sx, sy, m.width * px, m.height * px)
+      if (chest && frame === LOOT_BODY_FRAME) {
+        const shine = chestShine(run.elapsed, i, still)
+        if (shine >= 0) {
+          const col = LOOT_SHINE_FRAME + shine
+          ctx.drawImage(sheet.canvas, col * m.width, 0, m.width, m.height, sx, sy, m.width * px, m.height * px)
+        }
+      }
     }
   }
 

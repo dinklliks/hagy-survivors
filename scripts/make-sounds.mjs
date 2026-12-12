@@ -347,6 +347,50 @@ function eat() {
   writeWav('eat.wav', normalize(fade(forPhones(out), 0.001, 0.05), 0.55))
 }
 
+// ---------- chest: Hagy opens the chest a mini-boss left ----------
+
+/**
+ * A short bright fanfare: a brassy "ta-da-DAAA" (G5, C6, then E6 held over a C major chord),
+ * softened saws through a brass band-pass, with a little bell sparkle on the last note. Brighter
+ * and shorter than the boss horn, and brassier than the level-up's bells, so it reads apart.
+ */
+function chest() {
+  const random = rng(251)
+  const length = sec(0.85)
+  const out = new Float64Array(length)
+  /** A brassy note: a softened saw with vibrato, swelling in quickly and let go at its end. */
+  const horn = (at, dur, freq, gain) => {
+    const soften = lowpass(3200)
+    const brass = bandpass(1800, 0.9)
+    let phase = random()
+    const from = sec(at)
+    const release = 0.06
+    for (let i = from; i < from + sec(dur + release) && i < length; i++) {
+      const t = (i - from) / RATE
+      const vibrato = 1 + 0.006 * Math.sin(2 * Math.PI * 6 * t) * Math.min(1, t / 0.15)
+      phase += (freq * vibrato) / RATE
+      phase -= Math.floor(phase)
+      const saw = 2 * phase - 1
+      const env = Math.min(1, t / 0.012) * (t < dur ? 1 - 0.25 * (t / dur) : Math.max(0, 0.75 * (1 - (t - dur) / release)))
+      out[i] += (soften(saw) * 0.6 + brass(saw) * 0.8) * env * gain
+    }
+  }
+  horn(0, 0.08, 783.99, 0.7)
+  horn(0.1, 0.08, 1046.5, 0.75)
+  // The held last note over its chord.
+  for (const [f, g] of [
+    [1318.5, 0.85],
+    [1046.5, 0.4],
+    [783.99, 0.35],
+    [523.25, 0.3],
+  ]) {
+    horn(0.2, 0.5, f * (0.998 + random() * 0.004), g)
+  }
+  // The sparkle: a few high pings as the lid opens.
+  for (let k = 0; k < 6; k++) bell(out, 0.22 + k * 0.05 + random() * 0.03, 2600 + random() * 1800, 0.05, 0.25, random())
+  writeWav('chest.wav', normalize(fade(forPhones(out), 0.002, 0.12), 0.75))
+}
+
 // ---------- chant-loop: the crowd chanting "חאגאי" ----------
 
 /** Vowel formants (F1, F2, F3 in Hz, with their weights). */
@@ -472,3 +516,4 @@ evolve()
 bossWarning()
 breakSound()
 eat()
+chest()

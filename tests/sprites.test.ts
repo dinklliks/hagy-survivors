@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_SPRITE_PPM } from '../src/game/tuning.ts'
+import { CHEST_SHINE_PERIOD, MAX_SPRITE_PPM } from '../src/game/tuning.ts'
 import {
+  CHEST_BOX,
+  CHEST_SHINE_STEPS,
   FLASH_FRAME,
   FRAMES_PER_FACING,
+  LOOT_BOX,
   OBJECT_BOXES,
   SPRITE_BOXES,
   TOKEN_BOB,
   TOKEN_BOXES,
+  chestShine,
   faceRight,
   frameColumn,
   spriteMetrics,
@@ -178,6 +182,38 @@ describe('tokenBob', () => {
     expect(tokenBob(700, 0, true, false)).toBe(0)
     expect(tokenBob(700, 0, false, true)).toBe(0)
     expect(tokenBob(700, 0, false, false, 0)).toBe(0)
+  })
+})
+
+describe('the chest', () => {
+  it('is bigger than any food or the magnet, every way', () => {
+    expect(CHEST_BOX.halfWidth).toBeGreaterThan(LOOT_BOX.halfWidth)
+    expect(CHEST_BOX.top).toBeGreaterThan(LOOT_BOX.top)
+    expect(CHEST_BOX.bottom).toBeGreaterThan(LOOT_BOX.bottom)
+  })
+
+  it('its shine sweeps across in order, then rests until the next period', () => {
+    const shown: number[] = []
+    for (let t = 0; t < CHEST_SHINE_PERIOD; t += 10) {
+      const k = chestShine(t, 0, false)
+      expect(k).toBeGreaterThanOrEqual(-1)
+      expect(k).toBeLessThan(CHEST_SHINE_STEPS)
+      if (k >= 0 && shown[shown.length - 1] !== k) shown.push(k)
+    }
+    // Every frame once, left to right, in one sweep a period.
+    expect(shown).toEqual(Array.from({ length: CHEST_SHINE_STEPS }, (_, k) => k))
+    expect(chestShine(0, 0, false)).toBe(0)
+    expect(chestShine(CHEST_SHINE_PERIOD * 0.9, 0, false)).toBe(-1)
+    expect(chestShine(CHEST_SHINE_PERIOD, 0, false)).toBe(0)
+  })
+
+  it('neighbours shine out of step', () => {
+    expect(chestShine(0, 0, false)).not.toBe(chestShine(0, 1, false))
+  })
+
+  it('no shine under reduced motion or with a broken period', () => {
+    for (let t = 0; t < CHEST_SHINE_PERIOD; t += 50) expect(chestShine(t, 0, true)).toBe(-1)
+    expect(chestShine(0, 0, false, 0)).toBe(-1)
   })
 })
 

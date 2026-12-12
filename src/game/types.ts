@@ -314,11 +314,11 @@ export type GameEvent =
   /** Hagy walked over a magnet: every resting "שקט" token on the street flies to him. */
   | { type: 'magnet' }
   /**
-   * Hagy opened a chest a mini-boss left: `reward` is what it gave. Sent after what the reward
-   * itself sends (`evolve` for an evolution, `heal` from `chest` for health). The run doesn't
-   * pause and no choice opens. One made per chest.
+   * Hagy opened a chest a mini-boss left at (`x`, `y`): `reward` is what it gave. Sent after what
+   * the reward itself sends (`evolve` for an evolution, `heal` from `chest` for health). The run
+   * doesn't pause and no choice opens. One made per chest.
    */
-  | { type: 'chest'; reward: ChestReward }
+  | { type: 'chest'; reward: ChestReward; x: number; y: number }
   /**
    * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
    * `result.won` is true when The Choir went down, false when Hagy's health ran out.

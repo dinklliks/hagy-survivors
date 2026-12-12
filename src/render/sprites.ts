@@ -33,12 +33,16 @@
 // soft glow and its shadow as one frame (stamped under the crowd) and its body as another (stamped
 // over it, bobbing). Food is warm (sand, brown, red, orange) and every body wears a white rim
 // outside its dark outline, so none reads as a "שקט" token (a rounded sign in mint, sky blue or
-// white) or a shouter. All share `LOOT_BOX`, a little smaller than the "חגי" bubble.
+// white) or a shouter. All share `LOOT_BOX`, a little smaller than the "חגי" bubble. The chest a
+// mini-boss leaves is bigger than any food (`CHEST_BOX`): a plain golden box with a domed lid,
+// darker gold bands and a pale lock plate, a wide golden glow under it, and a slow shine (a soft
+// white band sweeping across it, `chestShine`, painted once as CHEST_SHINE_STEPS frames clipped to
+// its shape; none under reduced motion). It sits on the ground: no bob.
 //
-// `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier` and `tokenBob`
-// are pure and tested; painting touches the DOM and is checked in the dev server.
+// `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier`, `tokenBob`
+// and `chestShine` are pure and tested; painting touches the DOM and is checked in the dev server.
 
-import { MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
+import { CHEST_SHINE_PERIOD, MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
 import type { FoodLook, Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
 
 // ---------- Pure helpers ----------
@@ -474,6 +478,30 @@ export function tokenBob(
   return (TOKEN_BOB * (1 - Math.cos(phase * Math.PI * 2))) / 2
 }
 
+/** A chest's shine is painted as this many frames, the band a little further across in each. */
+export const CHEST_SHINE_STEPS = 8
+/** The share of each CHEST_SHINE_PERIOD the band takes to cross the chest; it rests the rest. */
+const CHEST_SHINE_SWEEP = 0.4
+
+/**
+ * Which of a chest's shine frames (0 to `steps - 1`, the band crossing it from left to right) loot
+ * `slot` shows at run time `elapsed`, or -1 for none (between sweeps). Neighbours shine out of
+ * step. None at all under reduced motion (`calm`).
+ */
+export function chestShine(
+  elapsed: Ms,
+  slot: number,
+  calm: boolean,
+  period: Ms = CHEST_SHINE_PERIOD,
+  steps: number = CHEST_SHINE_STEPS,
+): number {
+  if (calm || !(period > 0) || !(steps >= 1)) return -1
+  const t = Math.max(0, elapsed) / period + slot * STEP_SPREAD
+  const phase = t - Math.floor(t)
+  if (phase >= CHEST_SHINE_SWEEP) return -1
+  return Math.min(steps - 1, Math.floor((phase / CHEST_SHINE_SWEEP) * steps))
+}
+
 /** The shadow's frame and the body's, side by side in a token sheet. */
 export const TOKEN_SHADOW_FRAME = 0
 export const TOKEN_BODY_FRAME = 1
@@ -772,6 +800,8 @@ function paintObject(art: ObjectArt, ppm: number): SpriteSheet {
 /** The glow-and-shadow frame and the body's, side by side in a loot sheet (as in a token's). */
 export const LOOT_SHADOW_FRAME = 0
 export const LOOT_BODY_FRAME = 1
+/** A chest's sheet goes on with its shine frames (`chestShine`), from this column. */
+export const LOOT_SHINE_FRAME = 2
 
 /** The body's centre sits this far above its ground point, in metres (it hovers a little). */
 const LOOT_LIFT = 0.45
@@ -788,6 +818,10 @@ export const LOOT_BOX: SpriteBox = { halfWidth: LOOT_GLOW_RADIUS, top: 0.92 + LO
 interface LootArt {
   /** The glow's colour, as `r, g, b`. */
   readonly glow: string
+  /** The glow's radius across, in metres (LOOT_GLOW_RADIUS if not given). */
+  readonly glowRadius?: number
+  /** The shadow's radius across, in metres (0.36 if not given). */
+  readonly shadow?: number
   /** Paints the body around the ground point (its centre LOOT_LIFT above it), in metres. */
   readonly body: (ctx: Ctx) => void
 }
@@ -932,10 +966,104 @@ const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
 
 const MAGNET_ART: LootArt = { glow: '255, 120, 120', body: paintMagnet }
 
-/** One sheet per food look and the magnet's. */
+// The chest: a plain golden box with a domed lid, two darker gold bands, a dark seam under the
+// lid and a pale lock plate with a keyhole. It sits on the ground, wider and taller than any food.
+const GOLD = '#f5bd2a'
+const GOLD_LIGHT = '#ffd95a'
+const GOLD_DARK = '#b97d0c'
+const LOCK = '#fff1bd'
+const GOLD_SHINE = 'rgba(255, 255, 255, 0.55)'
+/** Half its width, the base's top and bottom, and the lid's top, in metres above the ground point. */
+const CHEST_HALF = 0.52
+const CHEST_FOOT = 0.06
+const CHEST_SEAM = 0.56
+const CHEST_TOP = 0.92
+const CHEST_GLOW_RADIUS = 1.05
+
+/** The chest's outline: the base and the domed lid as one shape (the shine is clipped to it). */
+function chestShape(ctx: Ctx): void {
+  const h = CHEST_HALF
+  const side = CHEST_SEAM + 0.12
+  // The controls' height that puts the dome's peak at CHEST_TOP.
+  const pull = (4 * CHEST_TOP - side) / 3
+  ctx.beginPath()
+  ctx.moveTo(-h, -CHEST_FOOT)
+  ctx.lineTo(-h, -side)
+  ctx.bezierCurveTo(-h, -pull, h, -pull, h, -side)
+  ctx.lineTo(h, -CHEST_FOOT)
+  ctx.closePath()
+}
+
+function paintChest(ctx: Ctx): void {
+  const h = CHEST_HALF
+  // The lid's dome, light gold, then the base over its lower part.
+  chestShape(ctx)
+  finish(ctx, GOLD_LIGHT)
+  box(ctx, -h, -CHEST_SEAM, h * 2, CHEST_SEAM - CHEST_FOOT, 0.04, GOLD)
+  // The bands, over base and lid.
+  for (const bx of [-0.32, 0.32]) {
+    ctx.save()
+    chestShape(ctx)
+    ctx.clip()
+    box(ctx, bx - 0.05, -CHEST_TOP - 0.1, 0.1, CHEST_TOP + 0.1 - CHEST_FOOT, 0.02, GOLD_DARK, false)
+    ctx.restore()
+  }
+  // The seam under the lid.
+  box(ctx, -h, -CHEST_SEAM - 0.03, h * 2, 0.06, 0.02, GOLD_DARK)
+  // A light streak on the lid.
+  ctx.beginPath()
+  ctx.moveTo(-0.2, -CHEST_TOP + 0.07)
+  ctx.quadraticCurveTo(0, -CHEST_TOP + 0.03, 0.18, -CHEST_TOP + 0.07)
+  ctx.strokeStyle = GOLD_SHINE
+  ctx.lineWidth = 0.05
+  ctx.lineCap = 'round'
+  ctx.stroke()
+  // The lock plate and its keyhole.
+  box(ctx, -0.1, -CHEST_SEAM - 0.08, 0.2, 0.22, 0.04, LOCK)
+  disc(ctx, 0, -CHEST_SEAM + 0.01, 0.028, INK, false)
+  box(ctx, -0.012, -CHEST_SEAM + 0.01, 0.024, 0.06, 0.01, INK, false)
+  // The whole outline again, so the bands' ends are tidy.
+  chestShape(ctx)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+}
+
+/** The shine band at `step` of `steps`: a soft slanted white band, left of the chest at 0, right at the end. */
+function paintChestShine(ctx: Ctx, step: number, steps: number): void {
+  const reach = CHEST_HALF + 0.35
+  const x = -reach + (2 * reach * (step + 0.5)) / steps
+  const w = 0.16
+  const slant = 0.3
+  const g = ctx.createLinearGradient(x - w, 0, x + w, 0)
+  g.addColorStop(0, 'rgba(255, 255, 255, 0)')
+  g.addColorStop(0.5, 'rgba(255, 255, 255, 0.75)')
+  g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.moveTo(x - w + slant, -CHEST_TOP - 0.1)
+  ctx.lineTo(x + w + slant, -CHEST_TOP - 0.1)
+  ctx.lineTo(x + w - slant, 0)
+  ctx.lineTo(x - w - slant, 0)
+  ctx.closePath()
+  ctx.fill()
+}
+
+const CHEST_ART: LootArt = { glow: '255, 206, 64', glowRadius: CHEST_GLOW_RADIUS, shadow: 0.55, body: paintChest }
+
+/** The chest's extent around its ground point, in metres: bigger than LOOT_BOX (any food) every way. */
+export const CHEST_BOX: SpriteBox = {
+  halfWidth: CHEST_GLOW_RADIUS,
+  top: CHEST_TOP + OUT / 2 + LOOT_RIM + 0.02,
+  bottom: CHEST_GLOW_RADIUS * LOOT_GLOW_FLAT,
+}
+
+/** One sheet per food look, the magnet's and the chest's (with its shine frames). */
 export interface LootSheets {
   readonly foods: Readonly<Record<FoodLook, SpriteSheet>>
   readonly magnet: SpriteSheet
+  readonly chest: SpriteSheet
 }
 
 export interface LootSprites {
@@ -956,6 +1084,7 @@ export function createLootSprites(): LootSprites {
             'ice-pop': paintLoot(FOOD_ART['ice-pop'], ppm),
           },
           magnet: paintLoot(MAGNET_ART, ppm),
+          chest: paintLoot(CHEST_ART, ppm, CHEST_BOX, CHEST_SHINE_STEPS),
         }
         painted = ppm
       }
@@ -967,25 +1096,32 @@ export function createLootSprites(): LootSprites {
 /** The rim is the body's shape stamped this many times around a circle, then whitened. */
 const RIM_STEPS = 12
 
-function paintLoot(art: LootArt, ppm: number): SpriteSheet {
-  const m = spriteMetrics(LOOT_BOX, ppm)
+/**
+ * A loot sheet in `lootBox`: the glow and shadow (LOOT_SHADOW_FRAME), the rimmed body
+ * (LOOT_BODY_FRAME) and, for `shineSteps` above 0, that many shine frames from LOOT_SHINE_FRAME
+ * (the chest's band, clipped to the body's shape).
+ */
+function paintLoot(art: LootArt, ppm: number, lootBox: SpriteBox = LOOT_BOX, shineSteps = 0): SpriteSheet {
+  const m = spriteMetrics(lootBox, ppm)
   const canvas = document.createElement('canvas')
-  canvas.width = m.width * 2
+  canvas.width = m.width * (2 + shineSteps)
   canvas.height = m.height
   const ctx = canvas.getContext('2d')!
+  const glowRadius = art.glowRadius ?? LOOT_GLOW_RADIUS
 
   // The glow, a soft flattened disc on the ground, and the shadow in it.
   ctx.setTransform(ppm, 0, 0, ppm * LOOT_GLOW_FLAT, LOOT_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, LOOT_GLOW_RADIUS)
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, glowRadius)
   g.addColorStop(0, `rgba(${art.glow}, 0.55)`)
   g.addColorStop(0.55, `rgba(${art.glow}, 0.25)`)
   g.addColorStop(1, `rgba(${art.glow}, 0)`)
   ctx.fillStyle = g
   ctx.beginPath()
-  ctx.arc(0, 0, LOOT_GLOW_RADIUS, 0, Math.PI * 2)
+  ctx.arc(0, 0, glowRadius, 0, Math.PI * 2)
   ctx.fill()
   ctx.setTransform(ppm, 0, 0, ppm, LOOT_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
-  oval(ctx, 0, 0, 0.36, 0.1, SHADOW, false)
+  const shadow = art.shadow ?? 0.36
+  oval(ctx, 0, 0, shadow, (shadow / 0.36) * 0.1, SHADOW, false)
 
   // The body on its own canvas, then a white rim from its shape stamped round a circle.
   const body = document.createElement('canvas')
@@ -1010,5 +1146,18 @@ function paintLoot(art: LootArt, ppm: number): SpriteSheet {
   rctx.drawImage(body, 0, 0)
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.drawImage(rimmed, LOOT_BODY_FRAME * m.width, 0)
+
+  // The shine frames: the band painted over a copy of the body, kept only where the body is.
+  for (let k = 0; k < shineSteps; k++) {
+    const shine = document.createElement('canvas')
+    shine.width = m.width
+    shine.height = m.height
+    const sctx = shine.getContext('2d')!
+    sctx.drawImage(body, 0, 0)
+    sctx.globalCompositeOperation = 'source-in'
+    sctx.setTransform(ppm, 0, 0, ppm, m.anchorX, m.anchorY)
+    paintChestShine(sctx, k, shineSteps)
+    ctx.drawImage(shine, (LOOT_SHINE_FRAME + k) * m.width, 0)
+  }
   return { canvas, metrics: m, ppm }
 }

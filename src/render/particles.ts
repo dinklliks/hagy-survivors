@@ -3,7 +3,8 @@
 // a bigger red-and-gold one with a warm tint for an evolution, orange embers flying out as Hagy Mode
 // clears the street, and a storm of confetti with a white flash where a boss goes down (two for The
 // Choir), flecks in a street object's own colours where it broke, a few green sparks rising off
-// Hagy when he eats, and a ring of sparks off him when he picks up a magnet. The hits, Hagy Mode,
+// Hagy when he eats, a ring of sparks off him when he picks up a magnet, and a fountain of gold
+// confetti where a mini-boss's chest lay when he opens it. The hits, Hagy Mode,
 // an evolution and a boss going down also shake the screen a little.
 // Looks only: nothing here touches the run, and the spread comes from `Math.random`, never the
 // run's seeded rng.
@@ -40,7 +41,17 @@ import { OBJECT_COLORS } from './sprites.ts'
 
 // ---------- Bursts ----------
 
-export type BurstKind = 'kill' | 'hurt' | 'levelUp' | 'evolve' | 'rage' | 'bossDown' | 'break' | 'eat' | 'magnet'
+export type BurstKind =
+  | 'kill'
+  | 'hurt'
+  | 'levelUp'
+  | 'evolve'
+  | 'rage'
+  | 'bossDown'
+  | 'break'
+  | 'eat'
+  | 'magnet'
+  | 'chest'
 
 /** What a particle looks like: a fluttering paper bit or a shrinking spark. */
 const BIT = 0
@@ -236,6 +247,25 @@ const BURSTS: Readonly<Record<BurstKind, BurstSpec>> = {
     shake: 0,
     reserve: false,
   },
+  // A chest opened: a fountain of gold confetti and sparkle out of where it lay (an evolution from
+  // it also brings the `evolve` burst, tint and shake round Hagy; this one adds neither).
+  chest: {
+    count: 34,
+    shape: BIT,
+    colors: ['#ffd23f', '#ffb81c', '#fff1c1', '#ffffff'],
+    life: [800, 1200],
+    speed: [1, 3],
+    rise: [4.5, 7.5],
+    gravity: 10,
+    drag: 1.4,
+    size: 0.2,
+    grow: 1,
+    spin: 12,
+    from: 0.3,
+    flash: null,
+    shake: 0,
+    reserve: false,
+  },
 }
 
 /** Every burst colour and every street object's, once; a particle stores its colour's place here. */
@@ -256,6 +286,8 @@ const HAGY_HEIGHT = 1
 const KILL_HEIGHT = 0.6
 /** A street object breaks from about its middle. */
 const BREAK_HEIGHT = 0.6
+/** A chest bursts open from its lid. */
+const CHEST_HEIGHT = 0.6
 const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = { 'mini-boss': 2.6, choir: CHOIR_HEAD_LIFT }
 /** The Choir's two bursts start on its head's rim. */
 const CHOIR_FROM = CHOIR_HEAD_RADIUS * 0.8
@@ -451,8 +483,9 @@ export interface BurstPlaces {
  * kill places, sparks off Hagy when he's hurt, confetti round him on a level-up and (bigger) on an
  * evolution, embers as Hagy Mode starts, confetti where a boss went down (two bursts off The
  * Choir's head), flecks in its colours where a street object broke, green sparks off Hagy when he
- * eats (not for the level-up's health filler: its cards already burst) and a ring of sparks off
- * him for a magnet. The rest add nothing. Allocates nothing.
+ * eats (not for the level-up's health filler: its cards already burst), a ring of sparks off
+ * him for a magnet, and gold confetti where an opened chest lay. The rest add nothing. Allocates
+ * nothing.
  */
 export function emitEvents(
   system: Particles,
@@ -500,6 +533,9 @@ export function emitEvents(
         break
       case 'magnet':
         emit(system, 'magnet', hx, hy, HAGY_HEIGHT * 0.4, effects, random)
+        break
+      case 'chest':
+        emit(system, 'chest', e.x, e.y, CHEST_HEIGHT, effects, random)
         break
       default:
         break

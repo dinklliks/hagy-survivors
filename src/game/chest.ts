@@ -13,7 +13,7 @@
 //    one up) the chest isn't opened and stays on the ground until he is hurt.
 //
 // After 1 or 2 the run's numbers are recomputed (`run.stats = statsFor(run)`), as after a pick.
-// Opening sends `{ type: 'chest', reward }` after what the reward itself sent.
+// Opening sends `{ type: 'chest', reward, x, y }` (where the chest lay) after what the reward itself sent.
 
 import { applyOffer, readyEvolutions } from './offers.ts'
 import { statsFor } from './passives.ts'
@@ -65,10 +65,11 @@ export function chestReward(run: Run): ChestReward | null {
 }
 
 /**
- * Opens a chest: decides its reward (`chestReward`), gives it and sends `chest`. Returns the
- * reward, or `null` when there was nothing to give (the chest stays where it lies).
+ * Opens a chest lying at (`x`, `y`; Hagy's feet if not given): decides its reward (`chestReward`),
+ * gives it and sends `chest` with that place. Returns the reward, or `null` when there was nothing
+ * to give (the chest stays where it lies).
  */
-export function openChest(run: Run): ChestReward | null {
+export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy.y): ChestReward | null {
   const reward = chestReward(run)
   if (reward === null) return null
   switch (reward.kind) {
@@ -88,6 +89,6 @@ export function openChest(run: Run): ChestReward | null {
       break
     }
   }
-  run.events.push({ type: 'chest', reward })
+  run.events.push({ type: 'chest', reward, x, y })
   return reward
 }

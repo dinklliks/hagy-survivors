@@ -62,6 +62,7 @@ const ONE_SHOTS: readonly OneShotSlot[] = [
   'lose',
   'break',
   'eat',
+  'chest',
 ]
 
 describe('mute setting', () => {
@@ -171,6 +172,7 @@ describe('slotsForStep', () => {
       [{ type: 'runOver', result: result(false) }, 'lose'],
       [{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }, 'break'],
       [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }, 'eat'],
+      [{ type: 'chest', reward: { kind: 'weapon', id: 'card', level: 3 }, x: 1, y: 2 }, 'chest'],
     ]
     for (const [event, slot] of cases) expect(slotsForStep([event])).toEqual([slot])
     // Every one-shot slot has an event that sounds it.
@@ -196,13 +198,22 @@ describe('slotsForStep', () => {
     expect(slotsForStep(silent)).toEqual([])
   })
 
-  it('a chest and its heal are silent until the chest has its own sound', () => {
-    const events: GameEvent[] = [
+  it('a chest sounds `chest` whatever it gives; the heal it gives is silent under it', () => {
+    const health: GameEvent[] = [
       { type: 'heal', amount: 30, health: 80, from: 'chest', look: null },
-      { type: 'chest', reward: { kind: 'health', amount: 30 } },
-      { type: 'chest', reward: { kind: 'passive', id: 'legs', level: 2 } },
+      { type: 'chest', reward: { kind: 'health', amount: 30 }, x: 1, y: 2 },
     ]
-    expect(slotsForStep(events)).toEqual([])
+    expect(slotsForStep(health)).toEqual(['chest'])
+    expect(slotsForStep([{ type: 'heal', amount: 30, health: 80, from: 'chest', look: null }])).toEqual([])
+    expect(slotsForStep([{ type: 'chest', reward: { kind: 'passive', id: 'legs', level: 2 }, x: 1, y: 2 }])).toEqual([
+      'chest',
+    ])
+    // An evolution from a chest: the evolve's own sound, then the chest's.
+    const evolution: GameEvent[] = [
+      { type: 'evolve', weapon: 'card', evolved: 'red-card' },
+      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' }, x: 1, y: 2 },
+    ]
+    expect(slotsForStep(evolution)).toEqual(['evolve', 'chest'])
   })
 
   it('two objects broken in one step are one `break`', () => {
@@ -268,12 +279,13 @@ describe('slots', () => {
       lose: 'whistle-long',
       break: 'break',
       eat: 'eat',
+      chest: 'chest',
       chant: 'chant-loop',
     })
     for (const name of Object.values(SLOT_GENERIC)) expect(name).not.toBeNull()
   })
 
-  it('bundles the 5 copied and 8 synthesized sounds, each once and each used by a slot', () => {
+  it('bundles the 5 copied and 9 synthesized sounds, each once and each used by a slot', () => {
     expect([...GENERIC_SOUNDS].sort()).toEqual(
       [
         // Copied from chagai3.
@@ -286,6 +298,7 @@ describe('slots', () => {
         'boss-warning',
         'break',
         'chant-loop',
+        'chest',
         'eat',
         'evolve',
         'hit',
@@ -293,7 +306,7 @@ describe('slots', () => {
         'xp',
       ].sort(),
     )
-    expect(GENERIC_SOUNDS).toHaveLength(13)
+    expect(GENERIC_SOUNDS).toHaveLength(14)
     expect(new Set(GENERIC_SOUNDS).size).toBe(GENERIC_SOUNDS.length)
     const used = new Set(Object.values(SLOT_GENERIC))
     for (const name of GENERIC_SOUNDS) expect(used).toContain(name)
@@ -305,9 +318,10 @@ describe('slots', () => {
     for (const name of GENERIC_SOUNDS) expect(uses.get(name)).toBe(name === 'cheer' ? 2 : 1)
   })
 
-  it('a broken object may overlap one other; eating plays one at a time', () => {
+  it('a broken object may overlap one other; eating and a chest play one at a time', () => {
     expect(SLOT_LIMIT.break).toBe(2)
     expect(SLOT_LIMIT.eat).toBe(1)
+    expect(SLOT_LIMIT.chest).toBe(1)
   })
 
   it('the chant loop is only the chant: no one-shot slot plays it', () => {

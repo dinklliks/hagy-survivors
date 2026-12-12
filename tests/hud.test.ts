@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { NO_INSETS, fitCamera } from '../src/render/camera.ts'
 import { CONTENT } from '../src/content.ts'
-import { BANNER_FADE, BOSS_BAR_STEP, HEALTH_LOW, HEALTH_MID, RAGE_HOT, WAVE_BANNER } from '../src/game/tuning.ts'
+import {
+  BANNER_FADE,
+  BOSS_BAR_STEP,
+  CHEST_BANNER,
+  CHEST_EVOLVE_BANNER,
+  HEALTH_LOW,
+  HEALTH_MID,
+  RAGE_HOT,
+  WAVE_BANNER,
+} from '../src/game/tuning.ts'
+import type { ChestReward } from '../src/game/types.ts'
 import {
   bannerPhase,
   bossBanner,
   bossBarShare,
   bossName,
+  chestBanner,
   columnVars,
   formatClock,
   healSign,
@@ -198,6 +209,81 @@ describe('banners', () => {
     expect(replacesBanner('wave', 'shown', 'boss')).toBe(true)
     expect(replacesBanner('wave', 'shown', 'wave')).toBe(true)
     expect(replacesBanner('boss', 'shown', 'boss')).toBe(true)
+  })
+
+  it('nothing but a boss’s warning replaces a boss’s warning that is up: a chest’s banner doesn’t', () => {
+    expect(replacesBanner('boss', 'shown', 'chest')).toBe(false)
+    expect(replacesBanner('boss', 'leaving', 'chest')).toBe(false)
+    expect(replacesBanner('boss', 'gone', 'chest')).toBe(true)
+  })
+
+  it('a boss’s warning cuts a chest’s banner short; chests and waves replace each other', () => {
+    expect(replacesBanner('chest', 'shown', 'boss')).toBe(true)
+    expect(replacesBanner('chest', 'shown', 'chest')).toBe(true)
+    expect(replacesBanner('chest', 'shown', 'wave')).toBe(true)
+    expect(replacesBanner('wave', 'shown', 'chest')).toBe(true)
+  })
+})
+
+describe('the chest’s banner', () => {
+  const cards = CONTENT.cards
+  const words = CONTENT.chest
+  /** The text as read, without the marks that keep "+1" in its order. */
+  const plain = (text: string) => text.replace(/[\u2066-\u2069]/g, '')
+
+  it('a weapon’s level: "+1 <its name>" under its new level, in gold', () => {
+    const view = chestBanner({ kind: 'weapon', id: 'steam', level: 3 }, cards, words)
+    expect(view).not.toBeNull()
+    expect(view!.tone).toBe('chest')
+    expect(plain(view!.big)).toBe(`+1 ${cards.weapons.steam.name}`)
+    expect(view!.small).toBe(`${words.level} 3`)
+    expect(view!.grand).toBeFalsy()
+  })
+
+  it('a passive’s level the same way', () => {
+    const view = chestBanner({ kind: 'passive', id: 'second-wind', level: 2 }, cards, words)!
+    expect(plain(view.big)).toBe(`+1 ${cards.passives['second-wind'].name}`)
+    expect(view.small).toBe(`${words.level} 2`)
+  })
+
+  it('keeps "+1" reading left to right inside the Hebrew line', () => {
+    const view = chestBanner({ kind: 'weapon', id: 'card', level: 2 }, cards, words)!
+    expect(view.big.startsWith('\u2066+1\u2069 ')).toBe(true)
+  })
+
+  it('an evolution: "אבולוציה!" over the evolved form’s name, grand', () => {
+    const view = chestBanner({ kind: 'evolve', weapon: 'card', evolved: 'red-card' }, cards, words)!
+    expect(view).toEqual({ tone: 'chest', small: 'אבולוציה!', big: cards.evolved['red-card'].name, grand: true })
+    expect(words.evolve).toBe('אבולוציה!')
+  })
+
+  it('health puts up nothing (the heal sign shows it)', () => {
+    expect(chestBanner({ kind: 'health', amount: 30 }, cards, words)).toBeNull()
+  })
+
+  it('a name content.ts lacks shows its id', () => {
+    const bare = { ...cards, weapons: { ...cards.weapons, slipper: { name: ' ', text: '' } } }
+    expect(plain(chestBanner({ kind: 'weapon', id: 'slipper', level: 2 }, bare, words)!.big)).toBe('+1 slipper')
+  })
+
+  it('fits one line on a 320 px phone for every item and evolution', () => {
+    const rewards: ChestReward[] = [
+      ...Object.keys(cards.weapons).map((id) => ({ kind: 'weapon', id, level: 5 }) as ChestReward),
+      ...Object.keys(cards.passives).map((id) => ({ kind: 'passive', id, level: 5 }) as ChestReward),
+      ...Object.keys(cards.evolved).map((id) => ({ kind: 'evolve', weapon: 'card', evolved: id }) as ChestReward),
+    ]
+    for (const reward of rewards) {
+      const view = chestBanner(reward, cards, words)!
+      // The big line: about 20 letters at 24 px (the evolution's, drawn larger, about 16).
+      expect([...plain(view.big)].length).toBeLessThanOrEqual(view.grand ? 16 : 20)
+      expect([...view.small].length).toBeLessThanOrEqual(12)
+    }
+  })
+
+  it('an evolution’s banner stays up longer than a level’s, and both longer than the fade', () => {
+    expect(CHEST_EVOLVE_BANNER).toBeGreaterThan(CHEST_BANNER)
+    expect(CHEST_BANNER).toBeGreaterThan(BANNER_FADE * 2)
+    expect(CHEST_EVOLVE_BANNER).toBeLessThanOrEqual(4000)
   })
 })
 

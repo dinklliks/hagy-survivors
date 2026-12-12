@@ -36,6 +36,19 @@ export interface CardText {
   readonly text: string
 }
 
+/**
+ * The words of the banner a mini-boss's chest puts up when Hagy opens it. A level reads
+ * "+1 <item's card name>" over "<level> <n>"; an evolution `evolve` over the evolved form's card
+ * name. Health puts up no banner (the heal sign under the health bar shows it). Short: one line on
+ * a 320 px phone.
+ */
+export interface ChestWords {
+  /** Over the evolved form's name, such as "אבולוציה!". */
+  readonly evolve: string
+  /** Before the new level's number, such as "רמה" ("רמה 3"). */
+  readonly level: string
+}
+
 /** The words on every level-up card, by what the card gives. */
 export interface CardContent {
   readonly weapons: Record<WeaponId, CardText>
@@ -59,7 +72,7 @@ export interface Content {
    * `hurt: 'hagy-ouch.m4a'`. Empty until a person agrees to a clip. One-shot slots: `hit` (shouters
    * silenced), `hurt` (Hagy hit), `xp` (tokens picked up), `level-up`, `evolve`, `whistle` (a new
    * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`,
-   * `break` (a street object broken), `eat` (Hagy eats food). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
+   * `break` (a street object broken), `eat` (Hagy eats food), `chest` (a mini-boss's chest opened). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
    * Keep the one-shots short (hits and XP come many times a second). A slot left out, or a clip
    * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
    */
@@ -79,6 +92,8 @@ export interface Content {
    * the bar on a 320 px phone.
    */
   foods: Record<FoodLook, string>
+  /** The chest's banner words (`ChestWords`). */
+  chest: ChestWords
 }
 
 export const CONTENT: Content = {
@@ -120,5 +135,9 @@ export const CONTENT: Content = {
     falafel: 'פלאפל',
     watermelon: 'אבטיח',
     'ice-pop': 'ארטיק',
+  },
+  chest: {
+    evolve: 'אבולוציה!',
+    level: 'רמה',
   },
 }

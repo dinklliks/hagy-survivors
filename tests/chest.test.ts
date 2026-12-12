@@ -101,7 +101,7 @@ describe('what a chest gives', () => {
     expect(run.hagy.health).toBe(MAX - 50)
     expect(run.events).toEqual([
       { type: 'evolve', weapon: 'card', evolved: 'red-card' },
-      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' } },
+      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' }, x: run.hagy.x, y: run.hagy.y },
     ])
     // An evolution draws nothing: the objects' stream is where it was.
     expect(run.objects.rng.next()).toBe(firstObjectDraw(2))
@@ -123,7 +123,7 @@ describe('what a chest gives', () => {
     expect(openChest(run)).toEqual({ kind: 'weapon', id: 'steam', level: 3 })
     expect(run.weapons[0].level).toBe(3)
     expect(run.hagy.health).toBe(10)
-    expect(run.events).toEqual([{ type: 'chest', reward: { kind: 'weapon', id: 'steam', level: 3 } }])
+    expect(run.events).toEqual([{ type: 'chest', reward: { kind: 'weapon', id: 'steam', level: 3 }, x: run.hagy.x, y: run.hagy.y }])
   })
 
   it('a passive level too, with the numbers recomputed', () => {
@@ -141,7 +141,7 @@ describe('what a chest gives', () => {
     expect(run.hagy.health).toBe(40 + FILLER_HEALTH)
     expect(run.events).toEqual([
       { type: 'heal', amount: FILLER_HEALTH, health: 40 + FILLER_HEALTH, from: 'chest', look: null },
-      { type: 'chest', reward: { kind: 'health', amount: FILLER_HEALTH } },
+      { type: 'chest', reward: { kind: 'health', amount: FILLER_HEALTH }, x: run.hagy.x, y: run.hagy.y },
     ])
 
     const near = createRun(6, BARE)
@@ -230,6 +230,16 @@ describe('opening a chest in a run', () => {
     expect(chests(events)).toEqual([{ kind: 'weapon', id: 'steam', level: 2 }])
     expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
     expect(run.choice).toBeNull()
+  })
+
+  it('`chest` says where the chest lay (its golden burst goes there), not where Hagy stands', () => {
+    const run = holding(9, [{ id: 'steam', level: 1 }])
+    const x = run.hagy.x + 0.4
+    const y = run.hagy.y - 0.3
+    placeLoot(run.loot, x, y, LOOT_CHEST, 0, run.config.loot)
+    const events = collect(run, 1)
+    const opened = events.find((e) => e.type === 'chest')
+    expect(opened).toMatchObject({ type: 'chest', x, y })
   })
 
   it('a level on the legs makes Hagy faster from the next step', () => {

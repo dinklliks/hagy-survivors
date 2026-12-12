@@ -1,29 +1,30 @@
 // The HUD over the street: the pause and mute buttons, the run clock and Hagy's health bar in one
-// row, under it
-// his level and the XP bar, and under that the rage meter (a flame badge and an orange bar that
-// fills from kills, glows when nearly full, and in Hagy Mode reads "חאגאי!" and drains as it runs
-// out). While a boss is on, a fourth row: a red badge with its name and its health bar. Under the
-// HUD, between it and Hagy (never over him), a short banner: the crowd's next wave ("גל 3" and
-// who's coming), or a boss's warning (its name, in red, until it arrives). A heal (food, the
-// level-up's health filler) flashes the health bar green and floats a small green sign up under it,
-// "+25 <food's name>" (or just "+30"); a second heal restarts both. Regen sends no heal, so its bar
-// just creeps up. Banners run on the
-// run's clock, so a pause or the level-up cards hold them, and they show only while the run is
-// going (`setBannerShown`). It sits above the touch pad (style.css), so a tap on a button never
-// reaches the stick; the rest of it lets taps through.
+// row, under it his level and the XP bar, and under that the rage meter (a flame badge and an
+// orange bar that fills from kills, glows when nearly full, and in Hagy Mode reads "חאגאי!" and
+// drains as it runs out). While a boss is on, a fourth row: a red badge with its name and its
+// health bar. Under the HUD, between it and Hagy (never over him), a short banner: the crowd's next
+// wave ("גל 3" and who's coming), a boss's warning (its name, in red, until it arrives), or what a
+// mini-boss's chest gave (gold: "+1 <item>" under its new level, or, longer and larger,
+// "אבולוציה!" over the evolved form's name; nothing for health, which the heal sign shows). A heal
+// (food, the level-up's health filler, a chest) flashes the health bar green and floats a small
+// green sign up under it, "+25 <food's name>" (or just "+30"); a second heal restarts both. Regen
+// sends no heal, so its bar just creeps up. Banners run on the run's clock, so a pause or the
+// level-up cards hold them, and they show only while the run is going (`setBannerShown`). It sits
+// above the touch pad (style.css), so a tap on a button never reaches the stick; the rest of it
+// lets taps through.
 //
 // The HUD and the screens are laid out in the play column, clear of the notch and the home
 // indicator: main writes the camera's column and safe rect as CSS variables (`columnVars`), so on
 // a laptop they sit in the centred 9:16 column, not across the whole window.
 //
 // `formatClock`, `healthRatio`, `healthLevel`, `xpRatio`, `rageLevel`, `columnVars`, `bossName`,
-// `bossBarShare`, `waveBanner`, `bossBanner`, `bannerPhase` and `healSign` are pure for tests, and
-// `restartClass` runs on anything with a class list; `createHud` touches the DOM and is checked in
-// the dev server.
+// `bossBarShare`, `waveBanner`, `bossBanner`, `chestBanner`, `bannerPhase`, `replacesBanner` and
+// `healSign` are pure for tests, and `restartClass` runs on anything with a class list;
+// `createHud` touches the DOM and is checked in the dev server.
 
-import type { BossContent } from '../content.ts'
+import type { BossContent, CardContent, ChestWords } from '../content.ts'
 import { BANNER_FADE, BOSS_BAR_STEP, HEALTH_LOW, HEALTH_MID, RAGE_HOT } from '../game/tuning.ts'
-import type { Ms, ShouterKindId } from '../game/types.ts'
+import type { ChestReward, Ms, ShouterKindId } from '../game/types.ts'
 import type { Camera } from '../render/camera.ts'
 import { createMuteButton } from './mute-button.ts'
 
@@ -79,11 +80,15 @@ export function bossBarShare(share: number, step: number = BOSS_BAR_STEP): numbe
   return clamped > 0 && rounded === 0 ? step : Math.min(1, rounded)
 }
 
-/** A banner's words and look: a small line over a big one; `boss` is the red warning. */
+/**
+ * A banner's words and look: a small line over a big one; `boss` is the red warning, `chest` the
+ * gold one for what a chest gave. A `grand` one (a chest's evolution) is drawn larger.
+ */
 export interface BannerView {
-  readonly tone: 'wave' | 'boss'
+  readonly tone: 'wave' | 'boss' | 'chest'
   readonly small: string
   readonly big: string
+  readonly grand?: boolean
 }
 
 /**
@@ -103,6 +108,30 @@ export function bossBanner(name: string, final: boolean = false): BannerView {
   return { tone: 'boss', small: final ? 'הבוס האחרון!' : 'זהירות, בוס!', big: name }
 }
 
+/** Keeps a run of left-to-right text (such as "+1") in that order inside a right-to-left line. */
+const LTR = (text: string): string => `\u2066${text}\u2069`
+
+/**
+ * The banner for what an opened chest gave (`reward`), with the items' names from `cards` and the
+ * banner's own `words` (content.ts): a level is "+1 <item's name>" (big) under "<level> <n>", its
+ * new level; an evolution is `words.evolve` ("אבולוציה!") over the evolved form's name, `grand`.
+ * Health gives `null`: no banner, the heal sign shows it. A name content.ts lacks shows its id.
+ */
+export function chestBanner(reward: ChestReward, cards: CardContent, words: ChestWords): BannerView | null {
+  const named = (text: { readonly name: string } | undefined, id: string): string => text?.name.trim() || id
+  switch (reward.kind) {
+    case 'evolve':
+      return { tone: 'chest', small: words.evolve, big: named(cards.evolved[reward.evolved], reward.evolved), grand: true }
+    case 'weapon':
+    case 'passive': {
+      const text = reward.kind === 'weapon' ? cards.weapons[reward.id] : cards.passives[reward.id]
+      return { tone: 'chest', small: `${words.level} ${reward.level}`, big: `${LTR('+1')} ${named(text, reward.id)}` }
+    }
+    case 'health':
+      return null
+  }
+}
+
 /**
  * Where a banner put up at run time `start` and up until `until` is at run time `elapsed`:
  * `shown`, `leaving` over its last `fade` ms (it fades out), or `gone` (over, or before it
@@ -117,10 +146,11 @@ export function bannerPhase(elapsed: Ms, start: Ms, until: Ms, fade: Ms = BANNER
 
 /**
  * Whether a new banner of tone `next` replaces the one up (of tone `up`, at `phase`): always,
- * except that a wave's banner never cuts a boss's warning short.
+ * except that nothing but a boss's warning replaces a boss's warning still up (a wave's or a
+ * chest's banner never cuts it short).
  */
 export function replacesBanner(up: BannerView['tone'], phase: BannerPhase, next: BannerView['tone']): boolean {
-  return !(phase !== 'gone' && up === 'boss' && next === 'wave')
+  return !(phase !== 'gone' && up === 'boss' && next !== 'boss')
 }
 
 /** The heal sign's two parts: the amount ("+25", shown left to right) and the food's name, or ''. */
@@ -202,11 +232,11 @@ export interface Hud {
   ): void
   /**
    * Puts up `view` at run time `elapsed` for `duration` ms of run time, replacing the banner up
-   * (but not a boss's warning with a wave's banner: `replacesBanner`).
+   * (but not a boss's warning with anything but another: `replacesBanner`).
    */
   banner(view: BannerView, elapsed: Ms, duration: Ms): void
   /**
-   * Hagy got `amount` health back from `label` (a food's name, or '' for the health filler): the
+   * Hagy got `amount` health back from `label` (a food's name, or '' for the health filler or a chest): the
    * health bar flashes green and the sign (`healSign`) rises under it, both started over by a
    * second heal.
    */
@@ -375,6 +405,7 @@ export function createHud(handlers: HudHandlers): Hud {
     bossTrack.setAttribute('aria-valuenow', String(Math.round(ratio * 100)))
   }
 
+  let bannerTone: BannerView['tone'] = 'wave'
   let bannerStart = 0
   let bannerUntil = 0
   let bannerShown: BannerPhase = 'gone'
@@ -399,9 +430,10 @@ export function createHud(handlers: HudHandlers): Hud {
       renderBanner(elapsed)
     },
     banner(view, elapsed, duration) {
-      const upTone = bannerEl.dataset.tone === 'boss' ? 'boss' : 'wave'
-      if (!replacesBanner(upTone, bannerPhase(elapsed, bannerStart, bannerUntil), view.tone)) return
+      if (!replacesBanner(bannerTone, bannerPhase(elapsed, bannerStart, bannerUntil), view.tone)) return
+      bannerTone = view.tone
       bannerEl.dataset.tone = view.tone
+      bannerEl.classList.toggle('grand', view.grand === true)
       bannerSmall.textContent = view.small
       bannerBig.textContent = view.big
       bannerStart = elapsed

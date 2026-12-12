@@ -27,7 +27,18 @@ import { PARTICLE_LEVELS, effectsFor } from '../src/render/quality.ts'
 
 const FULL = effectsFor('high', false)
 const CALM = effectsFor('high', true)
-const KINDS: readonly BurstKind[] = ['kill', 'hurt', 'levelUp', 'evolve', 'rage', 'bossDown', 'break', 'eat', 'magnet']
+const KINDS: readonly BurstKind[] = [
+  'kill',
+  'hurt',
+  'levelUp',
+  'evolve',
+  'rage',
+  'bossDown',
+  'break',
+  'eat',
+  'magnet',
+  'chest',
+]
 const AT = { hagy: { x: 4, y: -1 } }
 
 /** A fixed spread, so tests don't depend on Math.random. */
@@ -338,6 +349,45 @@ describe('emitEvents', () => {
     const filler = createParticles()
     emitEvents(filler, [{ type: 'heal', amount: 30, health: 90, from: 'filler', look: null }], AT, FULL, half)
     expect(busy(filler)).toBe(false)
+  })
+
+  it('gold confetti where an opened chest lay (not round Hagy), with no tint or shake of its own', () => {
+    const system = createParticles()
+    const opened: GameEvent = { type: 'chest', reward: { kind: 'weapon', id: 'card', level: 2 }, x: 9, y: 5 }
+    emitEvents(system, [opened], AT, FULL, Math.random)
+    expect(liveCount(system)).toBe(burstSize('chest', FULL))
+    for (const p of live(system)) {
+      expect(Math.hypot(system.x[p] - 9, system.y[p] - 5)).toBeLessThan(0.5)
+      // It fountains up.
+      expect(system.vz[p]).toBeGreaterThan(0)
+    }
+    expect(system.flashLeft).toBe(0)
+    expect(system.shakeLeft).toBe(0)
+  })
+
+  it('a chest’s evolution: the evolve’s burst, tint and shake round Hagy, and the chest’s gold where it lay', () => {
+    const system = createParticles()
+    const events: GameEvent[] = [
+      { type: 'evolve', weapon: 'card', evolved: 'red-card' },
+      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' }, x: 9, y: 5 },
+    ]
+    emitEvents(system, events, AT, FULL, Math.random)
+    expect(liveCount(system)).toBe(burstSize('evolve', FULL) + burstSize('chest', FULL))
+    expect(system.flashPeak).toBe(burstFlash('evolve', FULL))
+    expect(system.shakeLeft).toBeGreaterThan(0)
+    // Under reduced motion: no shake, fewer of each.
+    const calm = createParticles()
+    emitEvents(calm, events, AT, CALM, Math.random)
+    expect(calm.shakeLeft).toBe(0)
+    expect(liveCount(calm)).toBe(burstSize('evolve', CALM) + burstSize('chest', CALM))
+  })
+
+  it('the chest’s burst: bigger than food’s, smaller than an evolution’s, calmer under reduced motion', () => {
+    expect(burstSize('chest', FULL)).toBeGreaterThan(burstSize('eat', FULL))
+    expect(burstSize('chest', FULL)).toBeLessThan(burstSize('evolve', FULL))
+    expect(burstSize('chest', CALM)).toBeGreaterThan(0)
+    expect(burstSize('chest', CALM)).toBeLessThan(burstSize('chest', FULL))
+    expect(burstSize('chest', effectsFor('off', false))).toBe(0)
   })
 
   it('the new bursts are small next to a level-up, and calmer under reduced motion', () => {

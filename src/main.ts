@@ -5,8 +5,10 @@
 // stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
 // still (`loop.offer()`) under the cards until one is picked (`loop.choose`). The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
-// follows the run (The Choir's too, in the same row). A heal (`heal`: food, the health filler)
-// flashes the health bar and floats its "+25 <food>" sign. Beating The Choir ends the run with
+// follows the run (The Choir's too, in the same row). A chest opened (`chest`) puts up its gold
+// banner for a level or an evolution (a longer, larger one); its health shows only as the heal
+// sign. A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
+// "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
@@ -25,8 +27,8 @@ import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { createRun, step, type Run } from './game/run.ts'
-import { MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, GameEvent } from './game/types.ts'
+import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
+import type { BossKindId, ChestReward, GameEvent } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -45,7 +47,7 @@ import {
 import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
 import { createScene } from './render/scene.ts'
 import { createTouchControls } from './ui/controls.ts'
-import { bossBanner, bossName, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
+import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
 import { createLevelUp, levelUpView } from './ui/level-up.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
@@ -97,6 +99,7 @@ const loop = createLoop(
       if (event.type === 'runOver') loop.stop()
       else if (event.type === 'levelUp') offerCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
+      else if (event.type === 'chest') showChestBanner(event.reward)
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
   },
@@ -162,6 +165,12 @@ function draw(): void {
 function showBanner(event: Extract<GameEvent, { type: 'wave' | 'bossWarning' }>): void {
   if (event.type === 'wave') hud.banner(waveBanner(event.wave, event.arrives, CONTENT.crowdNames), run.elapsed, WAVE_BANNER)
   else hud.banner(bossBanner(bossName(CONTENT.bosses, event.boss), event.boss === 'choir'), run.elapsed, event.lead)
+}
+
+/** What a chest gave: a level's banner, or an evolution's longer, larger one; none for health. */
+function showChestBanner(reward: ChestReward): void {
+  const view = chestBanner(reward, CONTENT.cards, CONTENT.chest)
+  if (view !== null) hud.banner(view, run.elapsed, view.grand === true ? CHEST_EVOLVE_BANNER : CHEST_BANNER)
 }
 
 // ---------- Status ----------

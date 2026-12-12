@@ -180,7 +180,7 @@ export function stepLoot(run: Run): void {
       vacuumXp(run.tokens, run.config.xp)
       run.events.push(MAGNET)
     } else if (l.kind[i] === LOOT_CHEST) {
-      if (openChest(run) !== null) l.alive[i] = 0
+      if (openChest(run, l.x[i], l.y[i]) !== null) l.alive[i] = 0
     }
   }
 }
