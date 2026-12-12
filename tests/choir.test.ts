@@ -553,12 +553,13 @@ describe('a seeded full run', () => {
     return out
   }
 
-  it('reaches 7:00: the warning, The Choir forms, the street flies into it, the rings and the groups start', () => {
+  it('reaches 7:00: the warnings, The Choir forms, the street flies into it, the rings and the groups start', () => {
     const run = createRun(2024, TOUGH)
     const before = play(run, CHOIR_AT - 50)
     expect(run.elapsed).toBe(CHOIR_AT - 50)
     expect(before.filter((e) => e.type === 'bossWarning')).toEqual([
       { type: 'bossWarning', boss: 'mini-boss', lead: BOSS_WARNING },
+      { type: 'bossWarning', boss: 'mini-boss-2', lead: BOSS_WARNING },
       { type: 'bossWarning', boss: 'choir', lead: BOSS_WARNING },
     ])
     expect(choirCame(run)).toBe(false)

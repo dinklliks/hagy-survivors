@@ -41,7 +41,7 @@ import type { EnemyKindTuning, GameEvent, InputAction, Ms } from '../src/game/ty
 import { dropXp, xpToNext } from '../src/game/xp.ts'
 
 /** A test boss with its own numbers (the real mini-boss is in ENEMY_KINDS), so the tests don't follow its tuning. */
-const BOSS_KIND: EnemyKindTuning = { ...ENEMY_KINDS[2], radius: 0.5, speed: 1, health: 500, damage: 20, xp: 30, boss: true }
+const BOSS_KIND: EnemyKindTuning = { id: 'mini-boss', radius: 0.5, speed: 1, health: 500, damage: 20, xp: 30, boss: true }
 const KINDS: readonly EnemyKindTuning[] = [...ENEMY_KINDS, BOSS_KIND]
 const KID = 0
 const BOSS = KINDS.length - 1

@@ -288,7 +288,7 @@ const KILL_HEIGHT = 0.6
 const BREAK_HEIGHT = 0.6
 /** A chest bursts open from its lid. */
 const CHEST_HEIGHT = 0.6
-const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = { 'mini-boss': 2.6, choir: CHOIR_HEAD_LIFT }
+const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = { 'mini-boss': 2.6, 'mini-boss-2': 2.6, choir: CHOIR_HEAD_LIFT }
 /** The Choir's two bursts start on its head's rim. */
 const CHOIR_FROM = CHOIR_HEAD_RADIUS * 0.8
 /** The smallest a particle is drawn, in CSS px, so it reads on a small phone. */

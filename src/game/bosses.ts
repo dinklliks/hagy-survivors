@@ -1,5 +1,5 @@
-// The bosses that come at set times (a place's schedule; the street's mini-boss at 2:30 and The
-// Choir at 7:00). Each is announced BOSS_WARNING ahead by a `bossWarning` event (a banner), then
+// The bosses that come at set times (a place's schedule; the street's mini-bosses at 2:30 and
+// 5:00 and The Choir at 7:00). Each is announced BOSS_WARNING ahead by a `bossWarning` event (a banner), then
 // appears straight up the street from Hagy, on the spawn rectangle's top edge (or its spec's
 // `ahead`, The Choir forming in sight), and walks in: a boss kind in the same pool
 // as the crowd (its `boss` flag keeps Hagy Mode, the "חגי" calm and "שריקת סיום" from skipping

@@ -3,6 +3,7 @@ import { CONTENT } from '../src/content.ts'
 import { BOSS_TUNING, NO_BOSSES, bossHealthShare, shownBoss, type BossTuning } from '../src/game/bosses.ts'
 import { createKillsEvent, damageEnemy, kindIndex, liveCount, spawnEnemy } from '../src/game/enemies.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
+import { LOOT_CHEST, liveLoot } from '../src/game/loot.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
@@ -11,6 +12,7 @@ import {
   CHOIR_AT,
   ENEMY_KINDS,
   MINI_BOSS_AT,
+  MINI_BOSS_2_AT,
   SPAWN_HEIGHT,
   STREET_BOSSES,
   XP_TOKEN_BIG,
@@ -54,12 +56,14 @@ function bossSlots(run: Run): number[] {
 }
 
 describe('the schedule', () => {
-  it('the street’s mini-boss comes at 2:30 and The Choir at 7:00, each announced 3 s ahead', () => {
+  it('the street’s mini-bosses come at 2:30 and 5:00 and The Choir at 7:00, each announced 3 s ahead', () => {
     expect(MINI_BOSS_AT).toBe(150_000)
+    expect(MINI_BOSS_2_AT).toBe(300_000)
     expect(CHOIR_AT).toBe(420_000)
     expect(BOSS_WARNING).toBe(3000)
     expect(STREET_BOSSES).toEqual([
       { kind: 'mini-boss', at: MINI_BOSS_AT },
+      { kind: 'mini-boss-2', at: MINI_BOSS_2_AT },
       { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
     ])
     expect(BOSS_TUNING).toEqual({ schedule: STREET_BOSSES, warning: BOSS_WARNING })
@@ -355,5 +359,53 @@ describe('replay', () => {
     }
     expect(runDigest(runs[0].run)).toBe(runDigest(runs[1].run))
     expect(runs[0].run.boss.tracked).toBe(0)
+  })
+})
+
+describe('the second mini-boss', () => {
+  const second = ENEMY_KINDS[kindIndex('mini-boss-2')]
+
+  it('is a boss bigger and tougher than the first, worth more, with its own name in content.ts', () => {
+    expect(second.boss).toBe(true)
+    expect(second.radius).toBeGreaterThanOrEqual(boss.radius)
+    expect(second.health).toBeGreaterThan(boss.health * 2)
+    expect(second.damage).toBeGreaterThan(boss.damage)
+    expect(second.xp).toBeGreaterThan(boss.xp)
+    const name = CONTENT.bosses.find((b) => b.id === 'mini-boss-2')?.name
+    expect(name?.trim()).toBeTruthy()
+    expect(name).not.toBe(CONTENT.bosses.find((b) => b.id === 'mini-boss')?.name)
+  })
+
+  it('comes at 5:00 on the real street after its warning, with the first one still up shown second', () => {
+    const run = createRun(31, config(BOSS_TUNING))
+    playTo(run, MINI_BOSS_AT)
+    const first = run.boss.slot
+    expect(shownBoss(run)).toBe('mini-boss')
+    const before = playTo(run, MINI_BOSS_2_AT - BOSS_WARNING - 50)
+    expect(before.filter((e) => e.type === 'bossWarning')).toEqual([])
+    const after = playTo(run, MINI_BOSS_2_AT)
+    expect(after.filter((e) => e.type === 'bossWarning')).toEqual([
+      { type: 'bossWarning', boss: 'mini-boss-2', lead: BOSS_WARNING },
+    ])
+    expect(shownBoss(run)).toBe('mini-boss-2')
+    expect(run.boss.tracked).toBe(2)
+    expect(run.boss.slot).not.toBe(first)
+    expect(run.enemies.health[run.boss.slot]).toBe(second.health)
+  })
+
+  it('leaves a chest where it falls, like the first (H8, H9)', () => {
+    const run = createRun(32, config({ schedule: [{ kind: 'mini-boss-2', at: 5000 }], warning: 3000 }))
+    playTo(run, 5000)
+    const i = run.boss.slot
+    run.enemies.x[i] = 14
+    run.enemies.y[i] = -12
+    damageEnemy(run.enemies, i, second.health, createKillsEvent())
+    const events = step(run, 50, [], FULL_LIMITS)
+    expect(events.filter((e) => e.type === 'bossDown')).toEqual([{ type: 'bossDown', boss: 'mini-boss-2', x: 14, y: -12 }])
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(1)
+    const l = run.loot
+    let at: [number, number] | null = null
+    for (let k = 0; k < l.capacity; k++) if (l.alive[k] === 1 && l.kind[k] === LOOT_CHEST) at = [l.x[k], l.y[k]]
+    expect(at).toEqual([14, -12])
   })
 })

@@ -7,7 +7,10 @@
 // - kid: small, a big round head in a blue cap, a pink shirt, both arms up shouting;
 // - scooter rider: low and wide on a cyan kick scooter, a lime helmet, a violet hoodie, speed lines;
 // - megaphone person: big and tall, a green shirt, a raised fist, a white-and-red megaphone with
-//   shout rings.
+//   shout rings;
+// - fan: a tangerine jersey with a white stripe, face paint, a striped scarf held up over the head;
+// - the fans' bus: a tangerine minibus in the same colours, fans' heads in its windows, a scarf
+//   flying from its roof (so its fans read as having come out of it).
 // Every shape has a dark outline, so they stand off the grey street. Nobody is yellow: that's
 // Hagy's colour.
 // Bosses have no sheet: they are big bobbleheads with a face (render/scene.ts).
@@ -363,10 +366,118 @@ function paintMegaphone(ctx: Ctx, step: Step): void {
   })
 }
 
+// The fan: a tangerine jersey with a white stripe, face paint, a striped scarf held up over the
+// head with both hands, swinging side to side each step.
+const FAN_SKIN = '#e0a47c'
+const FAN_JERSEY = '#f77f00'
+const FAN_STRIPE = '#fff8ef'
+const FAN_SHORTS = '#14213d'
+const FAN_HAIR = '#2b1d14'
+const FAN_PAINT = '#f77f00'
+
+function paintFan(ctx: Ctx, step: Step): void {
+  const b = step === 1 ? -0.035 : 0
+  const backLift = step === 0 ? 0 : -0.07
+  const frontLift = step === 0 ? -0.07 : 0
+  // Legs and shoes.
+  capsule(ctx, -0.1, -0.42 + b, -0.1, -0.08 + backLift, 0.12, FAN_SKIN)
+  capsule(ctx, 0.1, -0.42 + b, 0.1, -0.08 + frontLift, 0.12, FAN_SKIN)
+  oval(ctx, -0.07, -0.045 + backLift, 0.095, 0.055, SHOE)
+  oval(ctx, 0.13, -0.045 + frontLift, 0.095, 0.055, SHOE)
+  // The scarf held up over the head, tilting one way then the other.
+  const tilt = step === 0 ? 0.08 : -0.08
+  const sl = [-0.36, -1.47 + b - tilt]
+  const sr = [0.38, -1.47 + b + tilt]
+  capsule(ctx, -0.17, -0.92 + b, sl[0], sl[1], 0.1, FAN_JERSEY)
+  capsule(ctx, 0.17, -0.92 + b, sr[0], sr[1], 0.1, FAN_JERSEY)
+  capsule(ctx, sl[0], sl[1] - 0.02, sr[0], sr[1] - 0.02, 0.12, FAN_STRIPE)
+  stroke(ctx, 0.05, FAN_JERSEY, () => {
+    for (const t of [0.2, 0.5, 0.8]) {
+      const cx = sl[0] + (sr[0] - sl[0]) * t
+      const cy = sl[1] + (sr[1] - sl[1]) * t - 0.02
+      ctx.moveTo(cx, cy - 0.035)
+      ctx.lineTo(cx, cy + 0.035)
+    }
+  })
+  disc(ctx, sl[0], sl[1], 0.065, FAN_SKIN)
+  disc(ctx, sr[0], sr[1], 0.065, FAN_SKIN)
+  // Shorts, then the jersey with its stripe.
+  box(ctx, -0.21, -0.52 + b, 0.42, 0.16, 0.05, FAN_SHORTS)
+  box(ctx, -0.24, -0.96 + b, 0.48, 0.5, 0.12, FAN_JERSEY)
+  ctx.fillStyle = FAN_STRIPE
+  ctx.fillRect(-0.04, -0.94 + b, 0.08, 0.46)
+  // Head, hair, painted cheeks, a wide-open chant.
+  const hy = -1.13 + b
+  disc(ctx, 0.03, hy, 0.21, FAN_SKIN)
+  dome(ctx, 0.01, hy - 0.04, 0.21, FAN_HAIR)
+  disc(ctx, 0.06, hy + 0.03, 0.03, INK, false)
+  disc(ctx, 0.16, hy + 0.03, 0.03, INK, false)
+  ctx.fillStyle = FAN_PAINT
+  ctx.fillRect(-0.04, hy + 0.06, 0.06, 0.04)
+  ctx.fillRect(0.17, hy + 0.06, 0.06, 0.04)
+  oval(ctx, 0.13, hy + 0.13, 0.055, 0.05, MOUTH)
+}
+
+// The fans' bus: a tangerine minibus in the fans' colours, its front toward Hagy, fans' heads in
+// the windows, a scarf flying from the roof; it rocks on its wheels each step.
+const BUS_BODY = '#f77f00'
+const BUS_ROOF = '#fff8ef'
+const BUS_SKIRT = '#b85c00'
+const BUS_GLASS = '#9fd3f0'
+const BUS_LIGHT = '#fff3b0'
+
+function paintBus(ctx: Ctx, step: Step): void {
+  const b = step === 1 ? -0.04 : 0
+  // Wheels (still), then the body rocking over them.
+  for (const wx of [-0.82, 0.78]) {
+    disc(ctx, wx, -0.2, 0.2, WHEEL)
+    disc(ctx, wx, -0.2, 0.075, HUB, false)
+  }
+  box(ctx, -1.25, -1.72 + b, 2.48, 1.42, 0.22, BUS_BODY)
+  box(ctx, -1.25, -0.56 + b, 2.48, 0.22, 0.08, BUS_SKIRT)
+  box(ctx, -1.18, -1.86 + b, 2.2, 0.2, 0.08, BUS_ROOF)
+  // The side windows, a fan in each, then the windshield at the front.
+  for (let w = 0; w < 4; w++) {
+    const wx = -1.12 + w * 0.5
+    box(ctx, wx, -1.5 + b, 0.42, 0.44, 0.06, BUS_GLASS)
+    const fx = wx + 0.21
+    const fy = -1.2 + b + (w % 2 === step ? -0.04 : 0)
+    disc(ctx, fx, fy, 0.13, FAN_SKIN, false)
+    dome(ctx, fx, fy - 0.025, 0.13, FAN_HAIR)
+    oval(ctx, fx + 0.04, fy + 0.06, 0.035, 0.03, MOUTH, false)
+  }
+  ctx.beginPath()
+  ctx.moveTo(0.9, -1.5 + b)
+  ctx.lineTo(1.14, -1.5 + b)
+  ctx.lineTo(1.2, -1.0 + b)
+  ctx.lineTo(0.9, -1.0 + b)
+  ctx.closePath()
+  finish(ctx, BUS_GLASS)
+  // A white stripe along the side, a headlight, a door.
+  ctx.fillStyle = BUS_ROOF
+  ctx.fillRect(-1.2, -0.9 + b, 2.38, 0.1)
+  box(ctx, 0.55, -0.98 + b, 0.28, 0.5, 0.04, BUS_SKIRT)
+  disc(ctx, 1.14, -0.72 + b, 0.07, BUS_LIGHT)
+  // The scarf flying back from the roof.
+  const flap = step === 0 ? 0 : 0.08
+  stroke(ctx, 0.11, FAN_STRIPE, () => {
+    ctx.moveTo(0.6, -1.88 + b)
+    ctx.quadraticCurveTo(0.1, -2.0 + b - flap, -0.4, -1.92 + b + flap)
+  })
+  stroke(ctx, 0.05, FAN_JERSEY, () => {
+    ctx.moveTo(0.3, -1.97 + b - flap / 2)
+    ctx.lineTo(0.3, -1.89 + b - flap / 2)
+    ctx.moveTo(-0.1, -1.98 + b)
+    ctx.lineTo(-0.1, -1.9 + b)
+  })
+}
+
 const ART: Readonly<Record<ShouterKindId, KindArt>> = {
   kid: { box: { halfWidth: 0.44, top: 1.26, bottom: 0.14 }, shadowX: 0.34, shadowY: 0.12, body: paintKid },
   scooter: { box: { halfWidth: 0.62, top: 1.34, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.12, body: paintScooter },
   megaphone: { box: { halfWidth: 0.93, top: 1.72, bottom: 0.18 }, shadowX: 0.44, shadowY: 0.15, body: paintMegaphone },
+  fan: { box: { halfWidth: 0.5, top: 1.6, bottom: 0.14 }, shadowX: 0.36, shadowY: 0.12, body: paintFan },
+  bus: { box: { halfWidth: 1.32, top: 2.2, bottom: 0.26 }, shadowX: 1.25, shadowY: 0.24, body: paintBus },
 }
 
 /** Each kind's extent around its ground point, in metres (for culling). */
@@ -374,6 +485,8 @@ export const SPRITE_BOXES: Readonly<Record<ShouterKindId, SpriteBox>> = {
   kid: ART.kid.box,
   scooter: ART.scooter.box,
   megaphone: ART.megaphone.box,
+  fan: ART.fan.box,
+  bus: ART.bus.box,
 }
 
 // ---------- The sheets ----------
@@ -401,6 +514,8 @@ export function createSprites(): Sprites {
           kid: paintSheet(ART.kid, ppm),
           scooter: paintSheet(ART.scooter, ppm),
           megaphone: paintSheet(ART.megaphone, ppm),
+          fan: paintSheet(ART.fan, ppm),
+          bus: paintSheet(ART.bus, ppm),
         }
         painted = ppm
       }

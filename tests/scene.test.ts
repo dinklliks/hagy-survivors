@@ -14,6 +14,7 @@ import {
   RAGE_FADE_IN,
   RAGE_FADE_OUT,
   RAGE_PULSE_PERIOD,
+  SHOUT_BLAST,
   STEAM_PULSE,
 } from '../src/game/tuning.ts'
 import type { OwnedWeapon } from '../src/game/weapons.ts'
@@ -24,6 +25,8 @@ import {
   BUBBLE_BOB,
   beamAlpha,
   bossStomp,
+  shoutBlast,
+  shoutWindup,
   bubbleAlpha,
   bubbleBob,
   cardAngle,
@@ -394,5 +397,35 @@ describe('culling the street objects', () => {
       expect(shouterVisible(view.maxX + box.halfWidth - 0.05, 0, view, box)).toBe(true)
       expect(shouterVisible(view.maxX + box.halfWidth + 0.05, 0, view, box)).toBe(false)
     }
+  })
+})
+
+describe('shoutWindup', () => {
+  it('fills from 0 as the wind-up starts to 1 as it goes off', () => {
+    expect(shoutWindup(800, 800)).toBe(0)
+    expect(shoutWindup(400, 800)).toBeCloseTo(0.5, 9)
+    expect(shoutWindup(1, 800)).toBeCloseTo(1, 2)
+  })
+
+  it('is 0 with no wind-up going, or none to go', () => {
+    expect(shoutWindup(0, 800)).toBe(0)
+    expect(shoutWindup(-5, 800)).toBe(0)
+    expect(shoutWindup(100, 0)).toBe(0)
+    expect(shoutWindup(900, 800)).toBe(0)
+  })
+})
+
+describe('shoutBlast', () => {
+  it('flashes full as the shout goes off and fades over SHOUT_BLAST', () => {
+    expect(shoutBlast(0)).toBe(1)
+    expect(shoutBlast(SHOUT_BLAST / 2)).toBeCloseTo(0.5, 9)
+    expect(shoutBlast(SHOUT_BLAST)).toBe(0)
+    expect(shoutBlast(SHOUT_BLAST * 3)).toBe(0)
+  })
+
+  it('shows nothing before a shout or with none yet', () => {
+    expect(shoutBlast(-1)).toBe(0)
+    expect(shoutBlast(Number.NaN)).toBe(0)
+    expect(shoutBlast(10, 0)).toBe(0)
   })
 })

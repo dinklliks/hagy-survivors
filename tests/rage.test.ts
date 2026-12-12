@@ -95,8 +95,8 @@ describe('the rage tuning', () => {
     expect(SLOWED_SPEED).toBeLessThan(1)
   })
 
-  it('the bosses in the kinds table are the mini-boss and The Choir', () => {
-    expect(ENEMY_KINDS.filter((k) => k.boss).map((k) => k.id)).toEqual(['mini-boss', 'choir'])
+  it('the bosses in the kinds table are the two mini-bosses and The Choir', () => {
+    expect(ENEMY_KINDS.filter((k) => k.boss).map((k) => k.id)).toEqual(['mini-boss', 'mini-boss-2', 'choir'])
   })
 })
 

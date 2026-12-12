@@ -28,9 +28,9 @@ const KINDS: readonly EnemyKindTuning[] = [
 ]
 
 describe('the kinds table', () => {
-  it('has the core crowd, the mini-boss and The Choir, each with sane numbers', () => {
-    expect(ENEMY_KINDS.map((k) => k.id)).toEqual(['kid', 'scooter', 'megaphone', 'mini-boss', 'choir'])
-    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, true, true])
+  it('has the crowd (the fans and their bus too), the two mini-bosses and The Choir, each with sane numbers', () => {
+    expect(ENEMY_KINDS.map((k) => k.id)).toEqual(['kid', 'scooter', 'megaphone', 'fan', 'bus', 'mini-boss', 'mini-boss-2', 'choir'])
+    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true])
     for (const k of ENEMY_KINDS) {
       expect(k.radius).toBeGreaterThan(0)
       expect(k.speed).toBeGreaterThan(0)
@@ -174,6 +174,34 @@ describe('clearEnemies', () => {
     clearEnemies(pool)
     expect(liveCount(pool)).toBe(0)
     expect(spawnEnemy(pool, 0, 0, 0, KINDS)).toBe(0)
+  })
+})
+
+describe('shouts and splits at spawn', () => {
+  it('a reused slot starts its kind\u2019s shout timer over and takes its kind\u2019s split', () => {
+    const pool = createEnemyPool(2)
+    const megaphone = kindIndex('megaphone')
+    const bus = kindIndex('bus')
+    const i = spawnEnemy(pool, megaphone, 0, 0)
+    expect(pool.shoutIn[i]).toBe(ENEMY_KINDS[megaphone].shout!.every)
+    expect(pool.splits[i]).toBe(0)
+    pool.shoutIn[i] = 0
+    pool.shoutLeft[i] = 300
+    pool.shoutDir[i] = 1
+    killEnemy(pool, i)
+    expect(spawnEnemy(pool, bus, 0, 0)).toBe(i)
+    expect(pool.shoutIn[i]).toBe(0)
+    expect(pool.shoutLeft[i]).toBe(0)
+    expect(Number.isNaN(pool.shoutDir[i])).toBe(true)
+    expect(pool.splits[i]).toBe(ENEMY_KINDS[bus].split!.count)
+  })
+
+  it('clearing the pool empties the split queue', () => {
+    const pool = createEnemyPool(2)
+    damageEnemy(pool, spawnEnemy(pool, kindIndex('bus'), 0, 0), 1e9, createKillsEvent())
+    expect(pool.fallCount).toBe(1)
+    clearEnemies(pool)
+    expect(pool.fallCount).toBe(0)
   })
 })
 

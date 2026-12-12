@@ -78,7 +78,10 @@ export interface Content {
    * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
    */
   voices: VoicePack
-  /** The bosses: `mini-boss` comes at 2:30, `choir` (the crowd merged into one head) at 7:00. */
+  /**
+   * The bosses: `mini-boss` comes at 2:30, `mini-boss-2` at 5:00, `choir` (the crowd merged into
+   * one head) at 7:00.
+   */
   bosses: BossContent[]
   /**
    * The crowd's kinds as shown in the game (the wave banner says "<name> בדרך!", the result
@@ -102,12 +105,15 @@ export const CONTENT: Content = {
   voices: {},
   bosses: [
     { id: 'mini-boss', name: 'ראש הצועקים', photo: null },
+    { id: 'mini-boss-2', name: 'יו"ר האוהדים', photo: null },
     { id: 'choir', name: 'המקהלה', photo: null },
   ],
   crowdNames: {
     kid: 'ילדים',
     scooter: 'רוכבי קורקינט',
     megaphone: 'אנשי מגפון',
+    fan: 'אוהדים',
+    bus: 'אוטובוס אוהדים',
   },
   cards: {
     weapons: {

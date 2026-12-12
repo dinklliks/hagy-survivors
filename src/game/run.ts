@@ -5,13 +5,16 @@
 // calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave and the bosses' chests (loot.ts, chest.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
 // (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended.
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
-// during the "חגי" calm, unless it's a boss); so does a letter of The Choir's rings. At health 0
+// during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
+// (shouts.ts) and a letter of The Choir's rings. A fans' bus that goes down splits into its fans
+// (bus.ts). At health 0
 // the run is lost; The Choir going down wins it. Either way nothing moves again. Reaching a level
 // opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step advances nothing. With
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
 
 import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
+import { splitFallen } from './bus.ts'
 import {
   CHOIR_TUNING,
   burstLetters,
@@ -52,6 +55,7 @@ import {
 import { PASSIVE_TUNING, statsFor, type OwnedPassive, type PassiveTuning, type RunStats } from './passives.ts'
 import { RAGE_TUNING, stepRage, type RageTuning } from './rage.ts'
 import { createRng, type Rng } from './rng.ts'
+import { stepShouts } from './shouts.ts'
 import {
   CROWD_TUNING,
   createSpawner,
@@ -312,6 +316,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     }
     // After the hits, so a boss that just went down is noticed before its slot is reused.
     const arrived = stepBosses(run)
+    // Then the buses that went down bring out their fans (into slots the bosses no longer need).
+    splitFallen(run)
     stepChoir(run, ms, arrived)
     stepObjects(run, ms)
     // After the objects broke (their drops are down), before the tokens move (a magnet's fly now).
@@ -373,18 +379,20 @@ function pickUpXp(run: Run, ms: Ms): void {
 }
 
 /**
- * Counts down Hagy's protection. The Choir's letters touching him burst whatever happens. In Hagy
- * Mode nothing hurts him. Otherwise, once the protection is gone, the hardest hit touching him
- * (a shouter's, or a letter's) costs its damage (one hit per protection window, however many
+ * Counts down Hagy's protection. The megaphone people's shouts go on (shouts.ts) and The Choir's
+ * letters touching him burst, whatever happens. In Hagy Mode nothing hurts him. Otherwise, once the
+ * protection is gone, the hardest hit on him (a shouter's touch, a shout that caught him this
+ * step, or a letter's) costs its damage (one hit per protection window, however many
  * press on him), starts the protection again and sends `hurt`. At health 0 the run is over:
  * `run.result` is set and `runOver` sent.
  */
 function hurtHagy(run: Run, ms: Ms): void {
   const { hagy, config } = run
   hagy.protection = Math.max(0, hagy.protection - ms)
+  const shout = stepShouts(run, ms)
   const letters = burstLetters(run)
   if (hagy.protection > 0 || run.rageLeft > 0) return
-  const damage = Math.max(touchDamage(run, config.crowd.kinds), letters)
+  const damage = Math.max(touchDamage(run, config.crowd.kinds), shout, letters)
   if (damage <= 0) return
   hagy.health = Math.max(0, hagy.health - damage)
   hagy.protection = run.stats.hagy.protection
@@ -466,8 +474,12 @@ export function runDigest(run: Run): string {
   parts.push('|')
   const e = run.enemies
   for (let i = 0; i < e.capacity; i++) {
-    if (e.alive[i] === 1) parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i])
+    if (e.alive[i] === 1) {
+      parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i])
+      parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i])
+    }
   }
+  parts.push(e.fallCount)
   parts.push('|', run.kills)
   for (const w of run.weapons) parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
   const p = run.projectiles

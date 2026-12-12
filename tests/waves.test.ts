@@ -39,11 +39,17 @@ describe('the street’s table', () => {
     expect(STREET_WAVES[STREET_WAVES.length - 1].from).toBeLessThan(420_000)
   })
 
-  it('kids first, then scooter riders, then megaphone people', () => {
+  it('kids first, then scooter riders, then megaphone people, then the fans\u2019 bus', () => {
     expect(arrivingKind(STREET_WAVES, 0, ENEMY_KINDS)).toBe('kid')
     expect(arrivingKind(STREET_WAVES, 1, ENEMY_KINDS)).toBe('scooter')
     expect(arrivingKind(STREET_WAVES, 2, ENEMY_KINDS)).toBe('megaphone')
-    for (let w = 3; w < STREET_WAVES.length; w++) expect(arrivingKind(STREET_WAVES, w, ENEMY_KINDS)).toBeNull()
+    expect(arrivingKind(STREET_WAVES, 3, ENEMY_KINDS)).toBe('bus')
+    for (let w = 4; w < STREET_WAVES.length; w++) expect(arrivingKind(STREET_WAVES, w, ENEMY_KINDS)).toBeNull()
+  })
+
+  it('never spawns a fan: fans only come out of a bus', () => {
+    const fan = ENEMY_KINDS.findIndex((k) => k.id === 'fan')
+    for (const w of STREET_WAVES) expect(w.rates[fan] ?? 0).toBe(0)
   })
 
   it('spawns more and tougher shouters as it goes, and never a boss', () => {

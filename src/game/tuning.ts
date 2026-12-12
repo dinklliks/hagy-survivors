@@ -7,8 +7,10 @@ import type {
   EnemyKindTuning,
   Ms,
   ObjectKindTuning,
+  ShoutTuning,
   ShouterKindId,
   SlipperLevel,
+  SplitTuning,
   SteamLevel,
   VarLevel,
   Wave,
@@ -90,6 +92,21 @@ export const ENEMY_CAP = 300
 export const ENEMY_POOL_SIZE = 320
 
 /**
+ * The megaphone people's shout (shouts.ts): with Hagy within 4.5 m (and not pressing on him) and
+ * its shout ready, it stops, aims at him and shows a cone on the ground for 0.8 s, then shouts:
+ * Hagy inside the cone loses 15. One every 5 s at most (the first 5 s after it spawns). The cone
+ * is about 50° wide, so a step sideways while it winds up gets him out of it.
+ */
+export const MEGAPHONE_SHOUT: ShoutTuning = { range: 4.5, arc: 0.9, windup: 800, every: 5000, damage: 15 }
+/** The fans' bus going down: 6 fans, evenly round where it fell, 0.7 m out. */
+export const BUS_SPLIT: SplitTuning = { kind: 'fan', count: 6, spread: 0.7 }
+/**
+ * Most splits (buses gone down) waiting for the step to bring out their fans; one step's kills fill
+ * it (a Hagy Mode clear of many buses at once), so a bus beyond it leaves no fans.
+ */
+export const SPLIT_QUEUE_SIZE = 32
+
+/**
  * The crowd's kinds; a kind's place in this list is the number the pool stores. Hagy walks at
  * HAGY_MAX_SPEED (4.5 m/s) with HAGY_MAX_HEALTH (100) health. The wave table (STREET_WAVES)
  * raises the ordinary kinds' health by the minute; a boss always comes with its own.
@@ -99,8 +116,19 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
   { id: 'kid', radius: 0.35, speed: 1.6, health: 10, damage: 8, xp: 1, boss: false },
   /** Fast and weak: nearly Hagy's speed, so they catch a careless walk. */
   { id: 'scooter', radius: 0.4, speed: 3.4, health: 6, damage: 6, xp: 1, boss: false },
-  /** Slow and tough, worth more. */
-  { id: 'megaphone', radius: 0.5, speed: 1.1, health: 35, damage: 14, xp: 4, boss: false },
+  /** Slow and tough, worth more; from a few metres off it shouts (MEGAPHONE_SHOUT). */
+  { id: 'megaphone', radius: 0.5, speed: 1.1, health: 35, damage: 14, xp: 4, boss: false, shout: MEGAPHONE_SHOUT },
+  /**
+   * A football fan: never spawned by the table, only out of a fans' bus going down (BUS_SPLIT).
+   * Quick and weak, a little wider than a kid (so no card can skip it either).
+   */
+  { id: 'fan', radius: 0.38, speed: 2.3, health: 8, damage: 7, xp: 1, boss: false },
+  /**
+   * The fans' bus (from 3:00): huge, slow and tough, a wall to walk around; going down, it splits
+   * into a group of fans round where it fell (BUS_SPLIT). Its token is a megaphone person's and a
+   * bit; the fans bring the rest.
+   */
+  { id: 'bus', radius: 0.95, speed: 0.9, health: 110, damage: 18, xp: 5, boss: false, split: BUS_SPLIT },
   /**
    * The mini-boss (2:30, MINI_BOSS_AT): a huge, tough shouter, a little faster than the megaphone
    * people so walking away only buys time. At 2:30 Hagy's weapons deal very roughly 40–60 a
@@ -108,6 +136,12 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * "חגי" bubble takes 10% (RAGE_BOSS_SHARE). Its token is worth about a whole level then.
    */
   { id: 'mini-boss', radius: 0.9, speed: 1.35, health: 800, damage: 25, xp: 60, boss: true },
+  /**
+   * The second mini-boss (5:00, MINI_BOSS_2_AT): bigger, faster and three times as tough, for a
+   * Hagy who by then deals very roughly 100–150 a second, so its fight lasts about as long as the
+   * first one's. Its token is again about a whole level, and it leaves a chest too.
+   */
+  { id: 'mini-boss-2', radius: 1.0, speed: 1.5, health: 2400, damage: 30, xp: 110, boss: true },
   /**
    * The Choir (7:00, CHOIR_AT): the crowd merged into one giant chanting head. It only drifts at
    * Hagy (a fifth of his speed), so the danger is its letter rings and the groups it spits, not
@@ -134,22 +168,23 @@ export const SPAWN_HEIGHT = 31
  */
 export const STRAGGLER_MARGIN = 6
 /**
- * The street's crowd by the minute, rates in ENEMY_KINDS order (kid, scooter, megaphone; the
- * mini-boss comes by STREET_BOSSES, never from here). Kids alone at first, scooter riders from
- * 1:00, megaphone people from 2:00, then every minute more of everyone and tougher. Against the XP
+ * The street's crowd by the minute, rates in ENEMY_KINDS order (kid, scooter, megaphone, fan,
+ * bus; fans only come out of a bus, the bosses by STREET_BOSSES, never from here). Kids alone at
+ * first, scooter riders from 1:00, megaphone people from 2:00, the fans' bus from 3:00 (one every
+ * 25 s, then a little more often), then every minute more of everyone and tougher. Against the XP
  * curve: about 1.8 XP a second in the first minute and 2.1 in the second if Hagy silences what
  * arrives, so the first five levels come 20–25 s apart (tests/xp.test.ts). About 1.8 a second
  * at first fills ENEMY_CAP in under 3 minutes if nothing dies; 4.5 a second by 6:00. The Choir
  * (CHOIR_AT, choir.ts) takes over at 7:00: regular spawns stop.
  */
 export const STREET_WAVES: readonly Wave[] = [
-  { from: 0, rates: [1.8, 0, 0], health: 1 },
-  { from: 60_000, rates: [1.5, 0.6, 0], health: 1 },
-  { from: 120_000, rates: [1.5, 0.6, 0.2], health: 1.1 },
-  { from: 180_000, rates: [1.8, 0.8, 0.3], health: 1.25 },
-  { from: 240_000, rates: [2.0, 1.0, 0.4], health: 1.4 },
-  { from: 300_000, rates: [2.2, 1.2, 0.5], health: 1.6 },
-  { from: 360_000, rates: [2.5, 1.4, 0.6], health: 1.8 },
+  { from: 0, rates: [1.8, 0, 0, 0, 0], health: 1 },
+  { from: 60_000, rates: [1.5, 0.6, 0, 0, 0], health: 1 },
+  { from: 120_000, rates: [1.5, 0.6, 0.2, 0, 0], health: 1.1 },
+  { from: 180_000, rates: [1.8, 0.8, 0.3, 0, 0.04], health: 1.25 },
+  { from: 240_000, rates: [2.0, 1.0, 0.4, 0, 0.06], health: 1.4 },
+  { from: 300_000, rates: [2.2, 1.2, 0.5, 0, 0.07], health: 1.6 },
+  { from: 360_000, rates: [2.5, 1.4, 0.6, 0, 0.09], health: 1.8 },
 ]
 /** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
 export const CROWD_PUSH_RATE = 8
@@ -168,6 +203,8 @@ export const ENEMY_TOUCH_OVERLAP = 0.05
 
 /** When the street's mini-boss arrives: 2:30. */
 export const MINI_BOSS_AT: Ms = 150_000
+/** When the street's second mini-boss arrives: 5:00. */
+export const MINI_BOSS_2_AT: Ms = 300_000
 /** When The Choir arrives: 7:00, the run's fixed length. */
 export const CHOIR_AT: Ms = 420_000
 /**
@@ -177,12 +214,10 @@ export const CHOIR_AT: Ms = 420_000
  * gaps he can slip through by the time they reach him.
  */
 export const CHOIR_AHEAD = 4.5
-/**
- * The street's bosses in order of arrival: the mini-boss, then The Choir (task 31 adds a second
- * mini-boss at 5:00).
- */
+/** The street's bosses in order of arrival: the two mini-bosses, then The Choir. */
 export const STREET_BOSSES: readonly BossSpec[] = [
   { kind: 'mini-boss', at: MINI_BOSS_AT },
+  { kind: 'mini-boss-2', at: MINI_BOSS_2_AT },
   { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
 /** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
@@ -690,9 +725,17 @@ export const QUIET_REACH_PICKUP: readonly number[] = [1.25, 1.5, 1.75, 2, 2.4]
 export const MAX_SPRITE_PPM = 160
 /**
  * ms each of a shouter's two walk frames shows, by kind: kids trot, scooter riders kick fast,
- * megaphone people stomp slowly.
+ * megaphone people stomp slowly, fans jog with their scarves up, the bus rocks along.
  */
-export const WALK_FRAME_MS: Readonly<Record<ShouterKindId, Ms>> = { kid: 170, scooter: 120, megaphone: 240 }
+export const WALK_FRAME_MS: Readonly<Record<ShouterKindId, Ms>> = {
+  kid: 170,
+  scooter: 120,
+  megaphone: 240,
+  fan: 150,
+  bus: 300,
+}
+/** As drawn: a shout's cone flashes this long after it goes off (the megaphone people, shouts.ts). */
+export const SHOUT_BLAST: Ms = 220
 /**
  * A shouter turns to face Hagy only once he is this far to its other side, in metres, so one
  * walking straight up or down at him doesn't flip back and forth every frame.

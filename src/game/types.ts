@@ -12,14 +12,18 @@ export interface Vec {
 
 // ---------- Crowd ----------
 
-/** The core crowd's ordinary kinds, drawn from sprite sheets. Their display names live in content.ts. */
-export type ShouterKindId = 'kid' | 'scooter' | 'megaphone'
+/**
+ * The crowd's ordinary kinds, drawn from sprite sheets. Their display names live in content.ts.
+ * `bus` is the fans' bus, which splits into a group of `fan`s when it goes down.
+ */
+export type ShouterKindId = 'kid' | 'scooter' | 'megaphone' | 'fan' | 'bus'
 
 /**
  * The bosses' kinds (`boss` set in their tuning). A boss kind's id is also its key in content.ts
- * `bosses` (its name and face). `choir` is The Choir, the final boss at 7:00 (choir.ts).
+ * `bosses` (its name and face). `mini-boss` comes at 2:30, `mini-boss-2` at 5:00, `choir` is The
+ * Choir, the final boss at 7:00 (choir.ts).
  */
-export type BossKindId = 'mini-boss' | 'choir'
+export type BossKindId = 'mini-boss' | 'mini-boss-2' | 'choir'
 
 /** Every kind the enemy pool holds. */
 export type EnemyKindId = ShouterKindId | BossKindId
@@ -43,6 +47,38 @@ export interface EnemyKindTuning {
    * fight; "שריקת סיום" doesn't push it.
    */
   readonly boss: boolean
+  /** It shouts (the megaphone people): a cone drawn on the ground, then it hurts (shouts.ts). */
+  readonly shout?: ShoutTuning
+  /** Going down (through damage, not The Choir's pull) it splits into a group (the fans' bus; bus.ts). */
+  readonly split?: SplitTuning
+}
+
+/**
+ * A shouter's shout: once it is ready and Hagy is within `range` (not touching it), it stops,
+ * aims at him and winds up for `windup` ms with its cone drawn on the ground; then it shouts, and
+ * Hagy inside the cone takes `damage` (his usual protection, none in Hagy Mode).
+ */
+export interface ShoutTuning {
+  /** The cone's length from its centre, in metres. */
+  readonly range: number
+  /** The cone's full angle, in radians. */
+  readonly arc: number
+  /** ms from aiming to the shout: the warning on the ground, while it stands still. */
+  readonly windup: Ms
+  /** ms from one shout (or its spawn) until it may aim the next. */
+  readonly every: Ms
+  /** Health Hagy loses to a shout that catches him. */
+  readonly damage: number
+}
+
+/** What a kind splits into when it goes down (the bus into its fans). */
+export interface SplitTuning {
+  /** The kind that comes out. */
+  readonly kind: ShouterKindId
+  /** How many, evenly round where it fell. */
+  readonly count: number
+  /** How far from where it fell they stand, in metres. */
+  readonly spread: number
 }
 
 /**
@@ -58,7 +94,7 @@ export interface Wave {
   readonly health: number
 }
 
-/** A boss coming at a set run time (the street's mini-boss at 2:30, The Choir at 7:00). */
+/** A boss coming at a set run time (the street's mini-bosses at 2:30 and 5:00, The Choir at 7:00). */
 export interface BossSpec {
   /** Its kind in the kinds table (and its name and face in content.ts). */
   readonly kind: BossKindId

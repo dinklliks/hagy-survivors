@@ -2,7 +2,8 @@
 // "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
 // (on the ground, so it never covers a shouter), the shouters, the street objects (the bin, the
 // kiosk, the chairs: stamped from their sheets in sprites.ts, each shadow then each body, culled
-// by its own kind's box), the crowd flying into The Choir as it forms, the bosses and The Choir
+// by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
+// it), the crowd flying into The Choir as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
 // effects (the whistle's rings, the VAR beam, the flying cards and slippers), Hagy Mode's glow and shockwave,
@@ -12,7 +13,8 @@
 // Later tasks fill their layer in `draw`.
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
-// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in a dark crimson shirt, its
+// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in a dark crimson shirt (the
+// second mini-boss's deep purple), its
 // face from content.ts (the photo in a circle, or the drawn silhouette), with a thick dark outline
 // and a red glowing halo that swells on each heavy step, over a red danger ring on the ground the
 // size of its body. A hit turns the halo white for a moment. Calm (reduced motion): no stomp and
@@ -79,7 +81,11 @@
 //
 // `shouterVisible` (also the tokens', the objects', the loot's and the bosses' culling), `spriteReach`, `hagyFaint`,
 // `cardAngle`, `heldWeapon`, `waveAlpha`, `beamAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
-// `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob` and `bossStomp` are pure and tested; drawing touches the canvas and is checked in
+// A megaphone person winding up a shout shows its cone on the ground (its true reach, no squash):
+// a faint warning-red cone with a stronger rim, filling in from its point as the shout comes, then
+// a white-hot flash over it as it goes off.
+//
+// `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob`, `bossStomp`, `shoutWindup` and `shoutBlast` are pure and tested; drawing touches the canvas and is checked in
 // the dev server.
 
 import {
@@ -106,6 +112,7 @@ import {
   RAGE_FADE_IN,
   RAGE_FADE_OUT,
   RAGE_PULSE_PERIOD,
+  SHOUT_BLAST,
   SLIPPER_SPIN_PERIOD,
   STEAM_PULSE,
   STEAM_SPIN_PERIOD,
@@ -356,6 +363,24 @@ export function bossStomp(elapsed: Ms, slot: number, calm: boolean, period: Ms =
   if (calm || !(period > 0)) return 0
   const phase = Math.max(0, elapsed) / period + slot * 0.5
   return Math.abs(Math.sin(phase * Math.PI))
+}
+
+/**
+ * How far a shout's wind-up has come, 0..1, with `left` ms of a `windup` ms wind-up to go: the
+ * share of the cone filled in from its point (full as it goes off). 0 while it isn't winding up.
+ */
+export function shoutWindup(left: Ms, windup: Ms): number {
+  if (!(left > 0) || !(windup > 0)) return 0
+  return Math.min(1, Math.max(0, 1 - left / windup))
+}
+
+/**
+ * The flash of a shout that went off `since` ms ago, 1..0 over `blast` ms; 0 after (or before:
+ * a negative `since`, or none yet, `NaN`).
+ */
+export function shoutBlast(since: Ms, blast: Ms = SHOUT_BLAST): number {
+  if (!(since >= 0) || !(blast > 0) || since >= blast) return 0
+  return 1 - since / blast
 }
 
 // ---------- The scene ----------
@@ -620,6 +645,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawSteam(ctx, camera, run, still)
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
+      drawShouts(ctx, camera, run)
       drawGathering(ctx, camera, run, dpr, still)
       drawBosses(ctx, camera, run, still)
       drawChoir(ctx, camera, run, still)
@@ -1228,10 +1254,81 @@ function createHagyDrawer(photo: () => HTMLImageElement | null, calm: () => bool
 
 // ---------- Bosses ----------
 
+// ---------- The megaphone people's shouts ----------
+
+/** A shout's cone: a see-through warning red, a stronger rim, a white-hot flash as it goes off. */
+const SHOUT_FILL = '255, 48, 64'
+const SHOUT_RIM = 'rgba(255, 70, 80, 0.75)'
+const SHOUT_BLAST_FILL = '255, 244, 236'
+
+/**
+ * Every shout in view (shouts.ts): while one winds up, its whole cone faintly with its rim, filling
+ * in from its point toward the end as the shout comes (full as it goes off), so a player sees
+ * where and when; as it goes off, a white-hot flash over the cone. Drawn over the crowd, so a
+ * cone never hides in it, and true to the shout's reach (no squash).
+ */
+function drawShouts(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void {
+  const pool = run.enemies
+  const kinds = run.config.crowd.kinds
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const { x, y, alive, kind, shoutIn, shoutLeft, shoutDir } = pool
+  for (let i = 0; i < pool.capacity; i++) {
+    if (alive[i] === 0) continue
+    const shout = kinds[kind[i]].shout
+    if (shout === undefined) continue
+    const dir = shoutDir[i]
+    if (dir !== dir) continue // NaN: it has never aimed
+    const fill = shoutWindup(shoutLeft[i], shout.windup)
+    const blast = shoutLeft[i] > 0 ? 0 : shoutBlast(shout.every - shoutIn[i])
+    if (fill === 0 && blast === 0) continue
+    const reach = shout.range
+    if (x[i] + reach < view.minX || x[i] - reach > view.maxX) continue
+    if (y[i] + reach < view.minY || y[i] - reach > view.maxY) continue
+    const sx = ox + x[i] * scale
+    const sy = oy + y[i] * scale
+    const r = reach * scale
+    const half = shout.arc / 2
+    ctx.save()
+    if (blast > 0) {
+      cone(ctx, sx, sy, r, dir, half)
+      ctx.fillStyle = `rgba(${SHOUT_BLAST_FILL}, ${0.6 * blast})`
+      ctx.fill()
+    } else {
+      cone(ctx, sx, sy, r, dir, half)
+      ctx.fillStyle = `rgba(${SHOUT_FILL}, 0.14)`
+      ctx.fill()
+      ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+      ctx.strokeStyle = SHOUT_RIM
+      ctx.stroke()
+      cone(ctx, sx, sy, r * fill, dir, half)
+      ctx.fillStyle = `rgba(${SHOUT_FILL}, ${0.2 + 0.25 * fill})`
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+}
+
+/** A cone's path from (`sx`, `sy`), `r` px long, along `dir`, `half` radians to either side. */
+function cone(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number, dir: number, half: number): void {
+  ctx.beginPath()
+  ctx.moveTo(sx, sy)
+  ctx.arc(sx, sy, Math.max(0, r), dir - half, dir + half)
+  ctx.closePath()
+}
+
 /** A boss's bobblehead is this many times Hagy's (bobblehead.ts sizes): about 4 m tall. */
 const BOSS_FIGURE_SCALE = 2.1
-/** A dark crimson shirt: no shouter wears it, and it reads as trouble against the grey street. */
-const BOSS_KIT = '#7a1526'
+/**
+ * Each bobblehead boss's shirt: the first mini-boss a dark crimson, the second a deep purple, both
+ * worn by no shouter and reading as trouble against the grey street.
+ */
+const BOSS_KITS: Readonly<Record<Exclude<BossKindId, 'choir'>, string>> = {
+  'mini-boss': '#7a1526',
+  'mini-boss-2': '#4b1d6e',
+}
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'
 const BOSS_HIT_HALO = '#ffffff'
@@ -1312,7 +1409,7 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
       edge.haloColour = hit ? BOSS_HIT_HALO : BOSS_HALO
       feet.x = sx
       feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
-      drawBobblehead(ctx, feet, scale * BOSS_FIGURE_SCALE, BOSS_KIT, head, edge)
+      drawBobblehead(ctx, feet, scale * BOSS_FIGURE_SCALE, BOSS_KITS[stats.id as Exclude<BossKindId, 'choir'>], head, edge)
     }
   }
 }

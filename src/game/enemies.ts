@@ -2,9 +2,10 @@
 // list of empty slots. Nothing is allocated during a run: a spawn takes a slot off the free list,
 // a kill puts it back, and the arrays never grow. A full pool refuses the spawn.
 // Every weapon hurts a shouter through `damageEnemy`, the one path for damage and kills; a
-// shouter that goes down there drops its XP as a "שקט" token into the pool's `drops` (the run's).
+// shouter that goes down there drops its XP as a "שקט" token into the pool's `drops` (the run's),
+// and one of a kind that splits (the fans' bus) is queued for the run to bring out its group (bus.ts).
 
-import { ENEMY_HIT_FLASH, ENEMY_KINDS, ENEMY_POOL_SIZE, KILL_PLACES_MAX } from './tuning.ts'
+import { ENEMY_HIT_FLASH, ENEMY_KINDS, ENEMY_POOL_SIZE, KILL_PLACES_MAX, SPLIT_QUEUE_SIZE } from './tuning.ts'
 import type { EnemyKindId, EnemyKindTuning, KillsEvent, Ms } from './types.ts'
 import { dropXp, type XpTokens } from './xp.ts'
 
@@ -29,6 +30,22 @@ export interface EnemyPool {
   readonly xp: Float64Array
   /** ms it still walks slowed (a boss after Hagy Mode); counted down as the crowd moves. */
   readonly slow: Float64Array
+  /** A shouting kind's (shouts.ts): ms until it may aim its next shout; counts down while it isn't winding up. */
+  readonly shoutIn: Float64Array
+  /** ms of its shout's wind-up left (its cone on the ground, standing still); 0 while it isn't winding up. */
+  readonly shoutLeft: Float64Array
+  /** Where its shout's cone points (radians), set when it aims; NaN until its first shout. */
+  readonly shoutDir: Float64Array
+  /** How many it splits into when it goes down (its kind's `split`; 0 for most). */
+  readonly splits: Uint8Array
+  /**
+   * Splitters gone down through `damageEnemy` and not yet split, as a queue: where each fell and
+   * its kind (`fallKind`), `fallCount` of them (bus.ts empties it every step). Full: the rest are lost.
+   */
+  readonly fallX: Float64Array
+  readonly fallY: Float64Array
+  readonly fallKind: Uint8Array
+  fallCount: number
   /** Where a shouter that goes down drops its XP token; `null` drops nothing (a bare pool in tests). */
   readonly drops: XpTokens | null
   /** Empty slots, as a stack: `free[0..freeCount)`; the top is the next slot handed out. */
@@ -51,6 +68,14 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     flash: new Float64Array(capacity),
     xp: new Float64Array(capacity),
     slow: new Float64Array(capacity),
+    shoutIn: new Float64Array(capacity),
+    shoutLeft: new Float64Array(capacity),
+    shoutDir: new Float64Array(capacity),
+    splits: new Uint8Array(capacity),
+    fallX: new Float64Array(SPLIT_QUEUE_SIZE),
+    fallY: new Float64Array(SPLIT_QUEUE_SIZE),
+    fallKind: new Uint8Array(SPLIT_QUEUE_SIZE),
+    fallCount: 0,
     drops,
     free: new Int32Array(capacity),
     freeCount: 0,
@@ -59,17 +84,18 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
   return pool
 }
 
-/** Empties every slot, keeping the arrays. */
+/** Empties every slot (and the split queue), keeping the arrays. */
 export function clearEnemies(pool: EnemyPool): void {
   pool.alive.fill(0)
+  pool.fallCount = 0
   // Highest slot at the bottom of the stack, so slots are handed out 0, 1, 2, ...
   for (let k = 0; k < pool.capacity; k++) pool.free[k] = pool.capacity - 1 - k
   pool.freeCount = pool.capacity
 }
 
 /**
- * Puts a shouter of kind `kind` (its place in `kinds`) at (`x`, `y`) with the kind's full health.
- * Returns its slot, or -1 when the pool is full (the spawn is dropped; the pool never grows).
+ * Puts a shouter of kind `kind` (its place in `kinds`) at (`x`, `y`) with the kind's full health
+ * (a shouting kind's first shout a whole `every` away). Returns its slot, or -1 when the pool is full (the spawn is dropped; the pool never grows).
  */
 export function spawnEnemy(
   pool: EnemyPool,
@@ -90,6 +116,10 @@ export function spawnEnemy(
   pool.flash[i] = 0
   pool.xp[i] = stats.xp
   pool.slow[i] = 0
+  pool.shoutIn[i] = stats.shout?.every ?? 0
+  pool.shoutLeft[i] = 0
+  pool.shoutDir[i] = NaN
+  pool.splits[i] = stats.split?.count ?? 0
   return i
 }
 
@@ -132,9 +162,10 @@ export function clearKills(kills: KillsEvent): void {
 /**
  * The one way anything hurts a shouter: slot `i` loses `amount` health and shows its white flash
  * for `flash` ms. At 0 health it goes down: its slot is freed, it drops its XP token where it fell
- * (into the pool's `drops`), `kills` counts it and, while there is room, keeps where it fell.
- * Returns true only for the hit that killed it; a free slot (killed
- * earlier this step) or a hit of 0 or less changes nothing and returns false.
+ * (into the pool's `drops`), `kills` counts it and, while there is room, keeps where it fell; a
+ * kind that splits joins the split queue (`fallCount`), while it has room. Returns true only for
+ * the hit that killed it; a free slot (killed earlier this step) or a hit of 0 or less changes
+ * nothing and returns false.
  */
 export function damageEnemy(
   pool: EnemyPool,
@@ -150,6 +181,12 @@ export function damageEnemy(
   pool.health[i] = 0
   killEnemy(pool, i)
   if (pool.drops !== null) dropXp(pool.drops, pool.x[i], pool.y[i], pool.xp[i])
+  if (pool.splits[i] > 0 && pool.fallCount < pool.fallX.length) {
+    pool.fallX[pool.fallCount] = pool.x[i]
+    pool.fallY[pool.fallCount] = pool.y[i]
+    pool.fallKind[pool.fallCount] = pool.kind[i]
+    pool.fallCount++
+  }
   if (kills.shown < kills.x.length) {
     kills.x[kills.shown] = pool.x[i]
     kills.y[kills.shown] = pool.y[i]
