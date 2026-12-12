@@ -105,9 +105,12 @@ export function spawnCrowd(
   }
 }
 
-// A point on the rectangle's rim, by `t` in [0, 1) going once around it at an even pace: the top
-// edge left to right, the right edge down, the bottom edge right to left, the left edge up.
-function rimX(t: number, tuning: CrowdTuning): number {
+/**
+ * A point on the rectangle's rim, relative to its centre, by `t` in [0, 1) going once around it at
+ * an even pace: the top edge left to right, the right edge down, the bottom edge right to left, the
+ * left edge up. (The street objects appear on it too, objects.ts.)
+ */
+export function rimX(t: number, tuning: CrowdTuning): number {
   const w = tuning.spawnWidth
   const h = tuning.spawnHeight
   const d = t * 2 * (w + h)
@@ -117,7 +120,7 @@ function rimX(t: number, tuning: CrowdTuning): number {
   return -w / 2
 }
 
-function rimY(t: number, tuning: CrowdTuning): number {
+export function rimY(t: number, tuning: CrowdTuning): number {
   const w = tuning.spawnWidth
   const h = tuning.spawnHeight
   const d = t * 2 * (w + h)

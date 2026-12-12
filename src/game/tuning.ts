@@ -6,6 +6,7 @@ import type {
   CardLevel,
   EnemyKindTuning,
   Ms,
+  ObjectKindTuning,
   ShouterKindId,
   SlipperLevel,
   SteamLevel,
@@ -501,6 +502,37 @@ export const HAGI_FADE_IN: Ms = 250
 export const HAGI_FADE_OUT: Ms = 700
 /** As drawn: the calm's soft ripple spreads from Hagy past the screen's corners in this long (reduced motion: none). */
 export const HAGI_RIPPLE: Ms = 1100
+
+// ---------- Street objects ----------
+
+/**
+ * The breakable things on the street (objects.ts); a kind's place in this list is the number the
+ * pool stores. One touch from a weapon breaks any of them (no health).
+ */
+export const OBJECT_KINDS: readonly ObjectKindTuning[] = [
+  /** A green wheelie bin. */
+  { id: 'bin', radius: 0.45 },
+  /** A small kiosk with an awning. */
+  { id: 'kiosk', radius: 0.8 },
+  /** A stack of white plastic chairs. */
+  { id: 'chairs', radius: 0.55 },
+]
+/**
+ * How many objects stand around Hagy. They appear on the crowd's spawn rectangle (off every
+ * phone's screen) and, like a straggler, one left behind moves to the far side at a new spot, so a
+ * Hagy who walks has about one on screen (tests/objects.test.ts).
+ */
+export const OBJECT_COUNT = 2
+/** After one breaks, ms before the next appears. */
+export const OBJECT_RESPAWN: Ms = 8000
+/**
+ * Mixed into the run's seed for the objects' own stream (where they appear, their kinds; later
+ * their drops and the chest), so they never shift the crowd's spawns or the cards. Not the "חגי"
+ * bubble's (pickups.ts).
+ */
+export const OBJECT_SEED_MIX = 0x85ebca6b
+/** Slots in the objects' pool, allocated once per run; `count` above this stands at this. */
+export const OBJECT_POOL_SIZE = 4
 
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts

@@ -71,6 +71,18 @@ export interface BossSpec {
   readonly ahead?: number
 }
 
+// ---------- Street objects ----------
+
+/** The breakable things standing on the street (objects.ts). Drawn, not named. */
+export type ObjectKindId = 'bin' | 'kiosk' | 'chairs'
+
+/** One kind of street object's numbers (the table is `OBJECT_KINDS` in tuning.ts). */
+export interface ObjectKindTuning {
+  readonly id: ObjectKindId
+  /** Its footprint's radius on the ground, in metres (what a weapon must touch to break it). */
+  readonly radius: number
+}
+
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. Task 29 adds VAR. */
