@@ -1,0 +1,88 @@
+# חאגאי נגד כולם
+
+A small arcade "survivors" game for the phone, held upright. This time you are Hagy, the referee. Crowds come at him from every side shouting "חאגאי!", and he cards them on his own while you steer him through the street. Touching a shouter costs health; when it runs out, the run is lost. Silenced shouters drop "שקט" tokens, and every level-up pauses the run for a choice of 3 cards: a new weapon or passive, or the next level of one you have. A weapon at full level with its partner passive evolves (yellow card + big pocket → red card; whistle + strong lungs → "שריקת סיום"). Hagy's face gets angrier as he levels, kills fill a rage meter that sets off Hagy Mode on its own, and a rare "חגי" pickup calms the whole street for 3 seconds. The crowd changes every minute, a mini-boss comes at 2:30, and at 7:00 the crowd merges into The Choir, a giant chanting head: beat it to win the run.
+
+Everything runs in the browser: no server, no account. A static site (Vite and TypeScript, no framework), one canvas for the street and plain DOM for the HUD, the cards and the screens.
+
+## Controls
+
+Steering is all you do: the weapons fire on their own.
+
+| | Phone (upright, one thumb) | Laptop |
+|---|---|---|
+| Move | Put your thumb down anywhere on the street: a joystick appears under it and follows it until you lift. Not in the strips along the edges (the HUD at the top, the gesture bar at the bottom, a thin strip at each side) | WASD or the arrow keys |
+| Pick a card | Tap one of the 3 cards | 1 / 2 / 3 (top row or numpad), or click |
+| Pause | The pause button, or leave the page | Esc |
+| Mute | The mute button | The mute button |
+| Drawing | n/a | n/a |
+
+Held sideways, a phone (or a tablet) shows a "turn it upright" screen and pauses. On a laptop the game plays in an upright 9:16 column in the middle of the window.
+
+## Develop
+
+Node 24 (the version the deploy uses).
+
+```sh
+npm install
+npm run dev       # dev server with hot reload
+npm test          # Vitest, plain Node (no browser)
+npm run build     # tsc (it's also the lint: unused locals and parameters fail it), then vite build into dist/
+npm run preview   # serve dist/
+```
+
+`BASE_PATH` sets the path the built site is served from (default `/`), e.g. `BASE_PATH=/hagy-survivors/ npm run build`.
+
+Switches in the address, for checking the game (they change nothing else):
+
+- `?debug`: a small panel with frames per second, the live shouters against the cap, and the quality level.
+- `?stress`: every new run starts with the crowd already at the cap, to see the worst case at once (try it with CPU throttling in the dev tools). Both together: `?debug&stress`.
+
+To try it on a phone, run `npm run dev -- --host` and open the address it prints for the network from a phone on the same Wi-Fi.
+
+## Layout
+
+- `src/game/`: the simulation, seeded and free of the DOM. `run.ts` holds one mutable run that `step` changes in place; the crowd lives in fixed typed arrays (`enemies.ts`) with a uniform grid for hits (`grid.ts`); `spawner.ts` and `waves.ts` bring the crowd minute by minute; `bosses.ts` and `choir.ts` are the mini-boss and The Choir; `weapons/` holds each weapon, with `passives.ts`, `offers.ts` (the 3 cards and the evolutions), `xp.ts`, `rage.ts` (Hagy Mode) and `pickups.ts`. Every number to tune is in `src/game/tuning.ts`.
+- `src/render/`: the canvas (`canvas.ts`), the follow camera and play column (`camera.ts`), the repeating floor, the stamped crowd sprites, Hagy's face (`hagy-face.ts`, angrier by level), The Choir's head, `particles.ts` (bursts from a fixed pool, the screen shake) and `quality.ts` (drops particles, then the crowd cap, when frames run slow; calmer under the system's reduced-motion setting).
+- `src/input/`, `src/ui/`: the keyboard, the touch stick, the HUD, the level-up cards, the screens and the rotate overlay. `src/loop.ts` is the frame loop, pause and countdown; `src/main.ts` only wires it all together.
+- `src/audio.ts`: the sound slots (see Sounds). `src/debug.ts`: the `?debug` and `?stress` switches.
+- `src/content.ts`: the one file to edit for faces, voices, names and card texts.
+- `tests/`: one test file per module, plain Node with injected fakes.
+- `scripts/make-sounds.mjs`: rebuilds the synthesized sounds.
+
+## Preview deploy
+
+Every push to `main` runs `.github/workflows/deploy.yml`: `npm ci`, `npm test`, a build with `BASE_PATH: /hagy-survivors/`, then `dist/` force-pushed as a single commit to the `gh-pages` branch. The preview is at <https://dinklliks.github.io/hagy-survivors/>.
+
+One-time setup on GitHub: create the repo `dinklliks/hagy-survivors`, push `main`, wait for the first run of the workflow, then set Settings > Pages > Source to "Deploy from a branch", `gh-pages`, `/ (root)`. When the game moves to its own domain, `BASE_PATH` becomes `/`.
+
+## Saved data
+
+Everything saved lives in `localStorage` under keys starting with `survivors:`, and the game never reads or writes any other key. Today that is only `survivors:muted`; the progress save `survivors:v1` comes later. The preview shares its origin (`dinklliks.github.io`) with the other Hagy games there, which use their own prefixes (chagai3's is `chase:`), so clearing one game's keys never touches another's. A save on the preview address and one on the final address are separate.
+
+## Faces and consent
+
+`hagyPhoto` and each boss's `photo` in `src/content.ts` name a picture under `public/` (such as `img/hagy.png`). Without one (as now), the game draws Hagy's face and a silhouette for each boss, and is complete that way. A photo of a real person is committed only once that person has agreed: everything in `public/` ships with the site, and stays in the public repo and its history even after it's deleted. The same goes for voice clips (see below).
+
+## Sounds
+
+Every sound is a named slot (`hit`, `hurt`, `xp`, `level-up`, `evolve`, `whistle`, `rage`, `hagi`, `boss-warning`, `win`, `lose`, and the `chant` loop; see `SLOT_GENERIC` in `src/audio.ts`). A slot plays the group's voice clip from `voices` in `src/content.ts` (files in `public/sounds/voices/`), or a generic sound from `public/sounds/generic/` when it has no clip or the clip won't load or decode. Generic sounds and voice clips download on page load, and everything is decoded with Web Audio on the first tap or key. A one-shot sound plays at most a few copies at once (`SOUND_LIMITS` in `src/game/tuning.ts`). The chant loops while the run is going or the level-up cards are up, louder as the crowd grows. Mute is saved in `localStorage` under `survivors:muted`.
+
+Generic sounds (24 kHz mono WAV, about 650 KB together). The first five are copied from chagai3 ([`dinklliks/hagy-chase`](https://github.com/dinklliks/hagy-chase)); the rest are synthesized here:
+
+| File | Used for | Source | Author | License |
+|---|---|---|---|---|
+| `whistle-short.wav` | `whistle` (a new wave) | Cut from [218318 referee whistle blow, gymnasium](https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav) (originally [Freesound #218318](https://freesound.org/people/SpliceSound/sounds/218318/)), via chagai2 and chagai3 | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `whistle-long.wav` | `lose` | Same recording, the steady part of the blow stretched to ~1.2 s | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `crowd-ooh.wav` | `hurt` | Synthesized for the original game (`dinklliks/chagai-yellow-card`) by its `scripts/make-sounds.mjs` | the original game | self-generated, no third-party rights |
+| `cheer.wav` | `hagi` (the "חגי" calm), `win` | Synthesized by chagai3's `scripts/make-sounds.mjs`: a few dozen "aah" voices through vowel formants, roar noise and claps | chagai3 | self-generated, no third-party rights |
+| `hagy-burst.wav` | `rage` (Hagy Mode) | Synthesized by chagai3's `scripts/make-sounds.mjs`: a rising whoosh and buzz into a ringing chord | chagai3 | self-generated, no third-party rights |
+| `chant-loop.wav` | `chant` (the crowd, all run long) | Synthesized by `scripts/make-sounds.mjs`: a 2.56 s loop of synthetic voices chanting "חא-גא-י" and three claps over a murmuring crowd bed, its end folded onto its start so it loops without a seam. No recorded voices | this game | self-generated, no third-party rights |
+| `hit.wav` | `hit` (shouters silenced) | Synthesized by `scripts/make-sounds.mjs`: a short soft tap with a contact click | this game | self-generated, no third-party rights |
+| `xp.wav` | `xp` ("שקט" tokens picked up) | Synthesized by `scripts/make-sounds.mjs`: two quick bell notes a fourth apart | this game | self-generated, no third-party rights |
+| `level-up.wav` | `level-up` | Synthesized by `scripts/make-sounds.mjs`: a rising C major arpeggio of bell notes and a sparkle | this game | self-generated, no third-party rights |
+| `evolve.wav` | `evolve` | Synthesized by `scripts/make-sounds.mjs`: a fast run up two octaves into a shimmering chord with twinkles | this game | self-generated, no third-party rights |
+| `boss-warning.wav` | `boss-warning` | Synthesized by `scripts/make-sounds.mjs`: two blasts of a tense, buzzy stadium horn | this game | self-generated, no third-party rights |
+
+To rebuild the synthesized six, run `node scripts/make-sounds.mjs` (seeded, so it writes the same files every time; it doesn't touch the five copied ones, and it filters out the deep bass a phone speaker can't play). To rebuild the copied five, use `scripts/make-sounds.mjs` in chagai3 or the original game, with the source WAV from the Commons page above for the whistles.
+
+Voice clips: none yet. A clip of a real person goes into `public/sounds/voices/` (and so into the public repo and its history) only once that person has agreed; until then the game plays the generic sound for that slot.

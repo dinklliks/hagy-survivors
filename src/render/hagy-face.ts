@@ -1,0 +1,356 @@
+// Hagy's face on the canvas: his photo from content.ts, or a drawn face when there is no photo or
+// it won't load, with drawn effect layers on top (angry eyebrows, red face, steam, squint). The
+// layers are switched by his mood: calm at the start, angrier as he levels up, and the full rage
+// face in Hagy Mode. Ported from chagai3's `render/hagy-face.ts` (itself chagai2's SVG face redrawn
+// in the same 100×100 box); the moods are new, the whistle is gone, and the lines are thicker so
+// the face reads at bobblehead size on a phone.
+//
+// `moodFor`, `photoUrl` and `loadPhoto` are pure or take an injected image, so tests run in plain
+// Node. The drawing (`drawHagyFace`, `hagyHeadPath`) and `createPhoto` touch the DOM and are
+// checked in the dev server.
+
+import { HAGY_MOOD_LEVELS } from '../game/tuning.ts'
+import type { Ms } from '../game/types.ts'
+import { drawPhotoOval, type DrawHead } from './bobblehead.ts'
+import type { ScreenPoint } from './camera.ts'
+
+// ---------- Mood ----------
+
+/** How angry Hagy looks: by his level, or `rage` while Hagy Mode lasts. */
+export type Mood = 'calm' | 'annoyed' | 'angry' | 'furious' | 'rage'
+
+/** A drawn layer on his face. */
+export type FaceEffect = 'browsAngry' | 'red' | 'steam' | 'squint'
+
+/** The layers each mood switches on: each step adds one, so every mood looks different. */
+export const MOOD_EFFECTS: Readonly<Record<Mood, readonly FaceEffect[]>> = {
+  calm: [],
+  annoyed: ['browsAngry'],
+  angry: ['browsAngry', 'red'],
+  furious: ['browsAngry', 'red', 'steam'],
+  rage: ['browsAngry', 'red', 'steam', 'squint'],
+}
+
+/** What his mood depends on. */
+export interface MoodInput {
+  /** His level in the run (1 at the start). */
+  readonly level: number
+  /** Whether Hagy Mode is on. */
+  readonly raging: boolean
+}
+
+/** The level from which each angrier mood shows. */
+export type MoodLevels = Readonly<{ annoyed: number; angry: number; furious: number }>
+
+/**
+ * His mood: `rage` while Hagy Mode is on, whatever the level; otherwise the angriest mood whose
+ * level he has reached (`HAGY_MOOD_LEVELS`), or `calm` below them all.
+ */
+export function moodFor({ level, raging }: MoodInput, levels: MoodLevels = HAGY_MOOD_LEVELS): Mood {
+  if (raging) return 'rage'
+  if (level >= levels.furious) return 'furious'
+  if (level >= levels.angry) return 'angry'
+  if (level >= levels.annoyed) return 'annoyed'
+  return 'calm'
+}
+
+// ---------- Photo ----------
+
+/**
+ * The photo's URL under the site's base path, or `null` to draw the face. A blank path means
+ * no photo; a full URL is kept as it is.
+ */
+export function photoUrl(path: string | null, base: string): string | null {
+  const trimmed = path?.trim()
+  if (!trimmed) return null
+  if (/^(?:[a-z]+:)?\/\//i.test(trimmed) || trimmed.startsWith('data:')) return trimmed
+  return base.replace(/\/*$/, '/') + trimmed.replace(/^\/+/, '')
+}
+
+/** The parts of an `<img>` that `loadPhoto` uses, so tests can pass a fake. */
+export interface PhotoImage {
+  src: string
+  readonly naturalWidth: number
+  addEventListener(type: 'load' | 'error', listener: () => void): void
+}
+
+/**
+ * Load `src` into `img` and call `done` once: `true` if it loaded as a real picture, `false`
+ * if it failed. A load with no width counts as failed (a broken file, or a dev server that
+ * answered a missing file with something that isn't a picture).
+ */
+export function loadPhoto(img: PhotoImage, src: string, done: (ok: boolean) => void): void {
+  let settled = false
+  const settle = (ok: boolean) => {
+    if (settled) return
+    settled = true
+    done(ok)
+  }
+  img.addEventListener('load', () => settle(img.naturalWidth > 0))
+  img.addEventListener('error', () => settle(false))
+  img.src = src
+}
+
+/** A face photo being loaded: `image()` is `null` until it has loaded, and stays `null` if it never does. */
+export interface Photo {
+  image(): HTMLImageElement | null
+}
+
+/**
+ * Start loading `url` (from `photoUrl`); `null` means no photo at all. `onLoad` runs once it has
+ * loaded, so a still picture (the street behind the start screen) can be redrawn with it.
+ */
+export function createPhoto(url: string | null, onLoad: () => void = () => {}): Photo {
+  let loaded: HTMLImageElement | null = null
+  if (url !== null) {
+    const img = new Image()
+    img.decoding = 'async'
+    loadPhoto(img, url, (ok) => {
+      if (!ok) return
+      loaded = img
+      onLoad()
+    })
+  }
+  return { image: () => loaded }
+}
+
+// ---------- Drawing ----------
+
+/** What his head shows this frame. */
+export interface HagyLook {
+  /** His photo once loaded, or `null` for the drawn face. */
+  readonly photo: HTMLImageElement | null
+  readonly effects: readonly FaceEffect[]
+  /** Run time, for the steam's rise (it stands still while the run is paused). */
+  readonly time: Ms
+  /** Reduced motion: the steam stands still, partly risen, whatever the time. */
+  readonly calm?: boolean
+}
+
+type Ctx = CanvasRenderingContext2D
+
+const COLORS = {
+  ink: '#1d1d27',
+  red: '#e5332a',
+  skin: '#f0c38e',
+  /** Redder than chagai3's, so `angry` stands apart from `annoyed` at bobblehead size. */
+  skinRed: '#ec6450',
+  hair: '#3b2a20',
+  steam: '#ffffff',
+  steamEdge: 'rgba(29, 29, 39, 0.55)',
+}
+
+/** Line widths in the face's 100×100 box (a phone draws the box about 40 CSS px wide). */
+const LINE = {
+  /** The face's and ears' own edge, where it meets the shirt. */
+  edge: 3,
+  browsCalm: 4.5,
+  browsAngry: 8,
+  squint: 5.5,
+  mouth: 4.5,
+  nose: 2.8,
+  steam: 1.6,
+}
+/** The open eyes' radius in the box. */
+const EYE_RADIUS = 5.5
+
+/** One steam cycle, and each puff's offset in it (chagai2: 0.9 s, the second puff half a cycle on). */
+const STEAM_PERIOD: Ms = 900
+/** Where in its cycle calm steam stands (a share of the cycle): about the puffs' drawn spots, where chagai2's still ones stay. */
+const STEAM_CALM_PHASE = 0.25
+
+/** chagai2's SVG paths, in the face's 100×100 box. Made on first draw (Path2D is DOM only). */
+interface Shapes {
+  hair: Path2D
+  browsCalm: Path2D
+  nose: Path2D
+  mouthCalm: Path2D
+  /** The smile turned down, under the angry brows. */
+  mouthCross: Path2D
+  browsAngry: Path2D
+  squint: Path2D
+}
+
+let shapes: Shapes | null = null
+
+function getShapes(): Shapes {
+  shapes ??= {
+    hair: new Path2D('M11 48 Q10 8 50 8 Q90 8 89 48 Q80 22 50 22 Q20 22 11 48Z'),
+    browsCalm: new Path2D('M27 41 L42 43 M58 43 L73 41'),
+    nose: new Path2D('M50 57 Q45 67 51 69'),
+    mouthCalm: new Path2D('M37 79 Q50 86 63 79'),
+    mouthCross: new Path2D('M38 84 Q50 75 62 84'),
+    browsAngry: new Path2D('M25 35 L44 45 M56 45 L75 35'),
+    squint: new Path2D('M28 54 Q35 50 42 54 M58 54 Q65 50 72 54'),
+  }
+  return shapes
+}
+
+/** Steam puffs out of each ear: three circles each (cx, cy, r), left ear then right. */
+const PUFFS: readonly (readonly (readonly [number, number, number])[])[] = [
+  [
+    [4, 36, 6],
+    [-1, 27, 7.5],
+    [5, 17, 5.5],
+  ],
+  [
+    [96, 36, 6],
+    [101, 27, 7.5],
+    [95, 17, 5.5],
+  ],
+]
+
+/**
+ * Adds his head's outline to the current path, for the bobblehead's dark edge and light halo: the
+ * photo's oval, or the drawn face's oval (a touch taller, to take in the hair) and both ears.
+ */
+export function hagyHeadPath(ctx: Ctx, head: ScreenPoint, radius: number, photo: boolean): void {
+  if (radius <= 0) return
+  const k = (2 * radius) / 100
+  const at = (bx: number, by: number, rx: number, ry: number) => {
+    const x = head.x + (bx - 50) * k
+    const y = head.y + (by - 50) * k
+    ctx.moveTo(x + rx * k, y)
+    ctx.ellipse(x, y, rx * k, ry * k, 0, 0, Math.PI * 2)
+  }
+  if (photo) {
+    at(50, 53, 40, 43)
+    return
+  }
+  at(50, 52, 40.5, 44)
+  at(9, 55, 7, 10)
+  at(91, 55, 7, 10)
+}
+
+/**
+ * Hagy's head, for `drawBobblehead`, reading `look` when it's called (so one drawer made once can
+ * follow a look that changes every frame).
+ */
+export function hagyHead(look: () => HagyLook): DrawHead {
+  return (ctx, head, radius) => drawHagyFace(ctx, head, radius, look())
+}
+
+/**
+ * His face with its centre at `head` and `radius` (CSS px) to the edge of the 100×100 box: the
+ * photo in the drawn head's oval (with a red wash) or the drawing (its calm brows, open eyes and
+ * smile give way to the layers that replace them), then the effects, then steam over everything.
+ */
+export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: HagyLook): void {
+  if (radius <= 0) return
+  const fx = look.effects
+  const brows = fx.includes('browsAngry')
+  const red = fx.includes('red')
+  const squint = fx.includes('squint')
+  const k = (2 * radius) / 100
+  const s = getShapes()
+
+  if (look.photo !== null) {
+    // The photo fills the face oval (cx 50, cy 53, 40 × 43 in the box).
+    const cx = head.x
+    const cy = head.y + 3 * k
+    drawPhotoOval(ctx, look.photo, cx, cy, 40 * k, 43 * k)
+    if (red) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.ellipse(cx, cy, 40 * k, 43 * k, 0, 0, Math.PI * 2)
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.globalAlpha = 0.45
+      ctx.fillStyle = COLORS.red
+      ctx.fill()
+      ctx.restore()
+    }
+  }
+
+  ctx.save()
+  ctx.translate(head.x - radius, head.y - radius)
+  ctx.scale(k, k)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+
+  if (look.photo === null) {
+    ctx.fillStyle = red ? COLORS.skinRed : COLORS.skin
+    ctx.strokeStyle = COLORS.ink
+    ctx.lineWidth = LINE.edge
+    ctx.beginPath()
+    ctx.ellipse(9, 55, 7, 10, 0, 0, Math.PI * 2)
+    ctx.moveTo(98, 55)
+    ctx.ellipse(91, 55, 7, 10, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.ellipse(50, 53, 40, 43, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = COLORS.hair
+    ctx.fill(s.hair)
+
+    ctx.fillStyle = COLORS.ink
+    if (!brows) {
+      ctx.lineWidth = LINE.browsCalm
+      ctx.stroke(s.browsCalm)
+    }
+    if (!squint) {
+      ctx.beginPath()
+      ctx.arc(35, 53, EYE_RADIUS, 0, Math.PI * 2)
+      ctx.moveTo(65 + EYE_RADIUS, 53)
+      ctx.arc(65, 53, EYE_RADIUS, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    ctx.lineWidth = LINE.mouth
+    ctx.stroke(brows ? s.mouthCross : s.mouthCalm)
+    ctx.lineWidth = LINE.nose
+    ctx.stroke(s.nose)
+  }
+
+  ctx.strokeStyle = COLORS.ink
+  if (brows) {
+    ctx.lineWidth = LINE.browsAngry
+    ctx.stroke(s.browsAngry)
+  }
+  if (squint) {
+    ctx.lineWidth = LINE.squint
+    ctx.stroke(s.squint)
+  }
+  if (fx.includes('steam')) drawSteam(ctx, look.time, look.calm ?? false)
+
+  ctx.restore()
+}
+
+/**
+ * In the face's box: each puff rises from its ear, growing and fading, over `STEAM_PERIOD`
+ * (chagai2's `steam-rise`: up 18 units, scale 0.6 → 1.15 from its bottom middle, opacity 0.95 → 0.2).
+ * `calm`: both puffs stand still at `STEAM_CALM_PHASE` (chagai2 drops the animation under reduced motion too).
+ */
+function drawSteam(ctx: Ctx, time: Ms, calm: boolean) {
+  ctx.fillStyle = COLORS.steam
+  ctx.strokeStyle = COLORS.steamEdge
+  ctx.lineWidth = LINE.steam
+  for (let i = 0; i < PUFFS.length; i++) {
+    const circles = PUFFS[i]
+    const raw = calm ? STEAM_CALM_PHASE : (((Math.max(0, time) / STEAM_PERIOD + i * 0.5) % 1) + 1) % 1
+    const t = 1 - (1 - raw) * (1 - raw)
+    let minX = Infinity
+    let maxX = -Infinity
+    let bottom = -Infinity
+    for (const [x, y, r] of circles) {
+      minX = Math.min(minX, x - r)
+      maxX = Math.max(maxX, x + r)
+      bottom = Math.max(bottom, y + r)
+    }
+    const ox = (minX + maxX) / 2
+    const grow = 0.6 + 0.55 * t
+    ctx.save()
+    ctx.globalAlpha *= 0.85 * (0.95 - 0.75 * t)
+    ctx.translate(ox, bottom + 8 - 18 * t)
+    ctx.scale(grow, grow)
+    ctx.translate(-ox, -bottom)
+    ctx.beginPath()
+    for (const [x, y, r] of circles) {
+      ctx.moveTo(x + r, y)
+      ctx.arc(x, y, r, 0, Math.PI * 2)
+    }
+    ctx.fill()
+    ctx.stroke()
+    ctx.restore()
+  }
+}

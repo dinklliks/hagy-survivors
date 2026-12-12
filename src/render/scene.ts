@@ -1,0 +1,1365 @@
+// Everything the camera sees, in one fixed order, bottom to top: the floor, the "שקט" tokens, the
+// "חגי" bubbles' ground glow, the steam aura (on the ground, so it never covers a shouter), the
+// shouters, the crowd flying into The Choir as it forms, the bosses and The Choir (over the crowd,
+// under everything Hagy does, so he is never hidden behind one), the "חגי" bubbles (over the crowd,
+// so one is never hidden in it), the weapons' effects (the whistle's rings, the flying cards and
+// slippers), Hagy Mode's glow and shockwave, the "חגי" calm's ripple, The Choir's letters (under
+// Hagy, so a ring passing over him never hides him), Hagy, the calm's and Hagy Mode's tints. The
+// particles (particles.ts) go over all of it; main draws them right after the scene.
+// Later tasks fill their layer in `draw`.
+//
+// A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
+// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in a dark crimson shirt, its
+// face from content.ts (the photo in a circle, or the drawn silhouette), with a thick dark outline
+// and a red glowing halo that swells on each heavy step, over a red danger ring on the ground the
+// size of its body. A hit turns the halo white for a moment. Calm (reduced motion): no stomp and
+// a steady halo. The Choir, the final boss, is no bobblehead but one giant chanting head with its
+// rings of letters (render/choir-head.ts). As it forms, every shouter left on the street flies
+// into it, from where it stood, speeding up and shrinking (calm: they fade where they stood).
+//
+// The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
+// sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
+// the sheet's own pixel size, so the sprites stay crisp at any pixel ratio. Hagy is drawn above
+// the whole crowd as a bobblehead (bobblehead.ts, his face from hagy-face.ts by his mood), with a
+// dark outline and a light halo, so he reads in a packed street.
+//
+// The "שקט" tokens are stamped from their sheets (sprites.ts) by size, every shadow first and then
+// every sign, so no shadow lies over a sign; a resting one bobs gently over its still shadow.
+//
+// A flying yellow card is drawn at chest height over a small shadow on its ground point, spinning,
+// with a dark outline, a white glint and a pale streak behind it, so it reads against the asphalt
+// and the shirts alike at phone size.
+//
+// The whistle's ring is a crisp pale-cyan line on the ground with a dark edge, fading as it grows,
+// with a fainter echo just inside it (none with reduced motion). The steam aura is a warm, see-through
+// disc around Hagy with a rim of white puffs that turns slowly and swells for a moment on each tick
+// (still, and no swell, with reduced motion). Mom's slipper is an orange sole with a white strap,
+// at chest height over a shadow, spinning like the card (reduced motion: toe first, no spin).
+// The three read apart at phone size: a thin moving line, a filled warm patch, a solid object.
+//
+// The evolved forms look upgraded at a glance. The red card is bigger than the yellow one, red with
+// a white rim outside its dark outline, a gold star on its face and a longer, hotter streak, so its
+// turns from shouter to shouter read as a red flash zig-zagging through the crowd. "שריקת סיום" is
+// a hot orange ring instead of the pale cyan: a wide see-through band behind a thick white-hot
+// front, short outward strokes ahead of it (the push), and two echoes inside (calm: no strokes or
+// echoes, a gentler fade).
+//
+// Hagy Mode reads at a glance on a phone: his rage face (hagy-face.ts) with a doubled orange halo, a
+// hot orange glow on the ground around him that beats, an orange-white shockwave that runs from him
+// past the screen's corners as the street is cleared, and a red-orange tint creeping in from the
+// screen's edges for as long as it lasts. Calm (reduced motion): no shockwave and no beat, a
+// steady, softer glow and tint that fade in and out.
+//
+// A "חגי" bubble is the calmest thing on the street, so it stands out from the angry crowd: a white
+// speech bubble with a dark outline and a soft sky-blue halo, the name in calm blue (about 55 x 31
+// CSS px with 19 px letters on a 390 px phone, 45 x 25 with 16 px on a 320 px one; bigger than the
+// biggest token), drawn over the crowd and floating gently over a soft blue glow on the ground that
+// breathes. In its last seconds it blinks (calm: fades). Picked
+// up, the street calms down for a moment: the crowd freezes mid-step (no walk frames), a soft pale
+// ripple runs from Hagy past the screen's corners, and a soft sky-blue tint creeps in from the
+// edges for as long as it lasts. Calm (reduced motion): no ripple and no float or breathing, a
+// softer tint that fades in and out.
+//
+// `shouterVisible` (also the tokens' and the bosses' culling), `spriteReach`, `hagyFaint`,
+// `cardAngle`, `heldWeapon`, `waveAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
+// `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob` and `bossStomp` are pure and tested; drawing touches the canvas and is checked in
+// the dev server.
+
+import {
+  PROJECTILE_CARD,
+  PROJECTILE_RED_CARD,
+  PROJECTILE_SLIPPER,
+  type ProjectilePool,
+} from '../game/projectiles.ts'
+import { choirAge } from '../game/choir.ts'
+import type { Run } from '../game/run.ts'
+import {
+  BOSS_STEP_PERIOD,
+  CARD_SPIN_PERIOD,
+  FACING_DEAD_BAND,
+  HAGI_BLINK,
+  HAGI_BLINK_PERIOD,
+  HAGI_BOB_PERIOD,
+  HAGI_FADE_IN,
+  HAGI_FADE_OUT,
+  HAGI_RIPPLE,
+  HURT_BLINK_PERIOD,
+  RAGE_BURST,
+  RAGE_FADE_IN,
+  RAGE_FADE_OUT,
+  RAGE_PULSE_PERIOD,
+  SLIPPER_SPIN_PERIOD,
+  STEAM_PULSE,
+  STEAM_SPIN_PERIOD,
+  WALK_FRAME_MS,
+} from '../game/tuning.ts'
+import type { BossKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import { isHagiCalm } from '../game/pickups.ts'
+import { isRaging } from '../game/rage.ts'
+import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
+import { circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
+import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
+import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
+import { createFloor } from './floor.ts'
+import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from './hagy-face.ts'
+import {
+  FLASH_FRAME,
+  SPRITE_BOXES,
+  TOKEN_BOB,
+  TOKEN_BODY_FRAME,
+  TOKEN_BOXES,
+  TOKEN_SHADOW_FRAME,
+  createSprites,
+  createTokenSprites,
+  faceRight,
+  frameColumn,
+  spritePpm,
+  tokenBob,
+  tokenTier,
+  walkStep,
+  type SpriteBox,
+  type SpriteSheet,
+} from './sprites.ts'
+
+// ---------- Pure helpers ----------
+
+/** The largest extent of any of `boxes` on each side: a box that holds every one of them. */
+export function spriteReach(boxes: readonly SpriteBox[]): SpriteBox {
+  let halfWidth = 0
+  let top = 0
+  let bottom = 0
+  for (const b of boxes) {
+    halfWidth = Math.max(halfWidth, b.halfWidth)
+    top = Math.max(top, b.top)
+    bottom = Math.max(bottom, b.bottom)
+  }
+  return { halfWidth, top, bottom }
+}
+
+/**
+ * Whether a shouter at (`x`, `y`) whose sprite reaches `reach` around its ground point can show
+ * any pixel in `view` (metres). Touching an edge doesn't count.
+ */
+export function shouterVisible(x: number, y: number, view: WorldRect, reach: SpriteBox): boolean {
+  return (
+    x + reach.halfWidth > view.minX &&
+    x - reach.halfWidth < view.maxX &&
+    y + reach.bottom > view.minY &&
+    y - reach.top < view.maxY
+  )
+}
+
+/**
+ * Whether Hagy is in the faint half of his blink: while protected after a hit (`protection` ms
+ * left), faint every other half `period`. Never once the run is over, so he lies still and solid.
+ */
+export function hagyFaint(protection: Ms, over: boolean, period: Ms = HURT_BLINK_PERIOD): boolean {
+  if (over || !(protection > 0) || !(period > 0)) return false
+  return Math.floor(protection / (period / 2)) % 2 === 1
+}
+
+/**
+ * The angle a flying card is drawn at, in radians: a full turn every `period` ms of its `age`;
+ * calm (reduced motion), no spin, its long side along its flight (`vx`, `vy`).
+ */
+export function cardAngle(age: Ms, vx: number, vy: number, calm: boolean, period: Ms = CARD_SPIN_PERIOD): number {
+  if (calm || !(period > 0)) return Math.atan2(vy, vx) + Math.PI / 2
+  return ((age % period) / period) * Math.PI * 2
+}
+
+/** The weapon `id` Hagy holds, or `null`. A plain loop over his few weapons: no allocation. */
+export function heldWeapon(weapons: readonly OwnedWeapon[], id: WeaponId): OwnedWeapon | null {
+  for (const w of weapons) if (w.id === id) return w
+  return null
+}
+
+/**
+ * How opaque a whistle ring is drawn, 0..1: strong as it leaves Hagy, fading as it nears its
+ * stop. Calm (reduced motion): a gentler start, so the ring doesn't flash.
+ */
+export function waveAlpha(radius: number, maxRadius: number, calm: boolean): number {
+  const t = maxRadius > 0 ? Math.min(1, Math.max(0, radius / maxRadius)) : 1
+  return calm ? 0.75 - 0.4 * t : 0.95 - 0.6 * t
+}
+
+/**
+ * How many short push strokes "שריקת סיום"'s ring shows ahead of its front at `radius` metres: about
+ * one every `spacing` metres of its rim, at least 8, at most `most` (so a huge ring stays cheap).
+ * None calm (reduced motion) or before it has grown.
+ */
+export function pushMarks(radius: number, calm: boolean, spacing: number = 1.2, most: number = 40): number {
+  if (calm || !(radius > 0) || !(spacing > 0)) return 0
+  return Math.max(8, Math.min(most, Math.round((2 * Math.PI * radius) / spacing)))
+}
+
+/**
+ * How much the steam aura's rim swells right after a tick, 0..1: 1 at the tick, down to 0 over
+ * `pulse` ms. `cooldown` is the weapon's ms left, `every` its level's time between ticks, so the
+ * time since the tick is `every - cooldown`. A waiting aura (nobody in it) and calm (reduced
+ * motion) don't swell.
+ */
+export function steamSwell(cooldown: Ms, every: Ms, calm: boolean, pulse: Ms = STEAM_PULSE): number {
+  if (calm || !(pulse > 0)) return 0
+  const since = every - cooldown
+  if (!(since >= 0) || since >= pulse) return 0
+  return 1 - since / pulse
+}
+
+/**
+ * How strong Hagy Mode's glow and edge tint are, 0..1, with `rageLeft` ms of its `duration` left
+ * at run time `elapsed`: 0 while it's off; fading in over `fadeIn` at the start and out over
+ * `fadeOut` at the end; in between it beats between 0.55 and 1 once a `period`. Calm (reduced
+ * motion): a steady 0.6, no beat.
+ */
+export function rageGlow(
+  rageLeft: Ms,
+  duration: Ms,
+  elapsed: Ms,
+  calm: boolean,
+  period: Ms = RAGE_PULSE_PERIOD,
+  fadeIn: Ms = RAGE_FADE_IN,
+  fadeOut: Ms = RAGE_FADE_OUT,
+): number {
+  if (!(rageLeft > 0)) return 0
+  const since = Math.max(0, duration - rageLeft)
+  const enter = fadeIn > 0 ? Math.min(1, since / fadeIn) : 1
+  const leave = fadeOut > 0 ? Math.min(1, rageLeft / fadeOut) : 1
+  const envelope = Math.min(enter, leave)
+  if (calm || !(period > 0)) return 0.6 * envelope
+  const beat = 0.5 + 0.5 * Math.cos(((elapsed % period) / period) * Math.PI * 2)
+  return (0.55 + 0.45 * beat) * envelope
+}
+
+/**
+ * How far the clear's shockwave has grown, 0..1 (0 at Hagy, 1 past the screen's corners), in the
+ * first `burst` ms of Hagy Mode; `null` after that, while it's off, and calm (reduced motion).
+ */
+export function rageBurst(rageLeft: Ms, duration: Ms, calm: boolean, burst: Ms = RAGE_BURST): number | null {
+  if (calm || !(rageLeft > 0) || !(burst > 0)) return null
+  const since = duration - rageLeft
+  if (!(since >= 0) || since >= burst) return null
+  const t = since / burst
+  // Fast out, easing as it reaches the edges.
+  return 1 - (1 - t) * (1 - t)
+}
+
+/**
+ * How strong the "חגי" calm's tint is, 0..1, with `hagiLeft` ms of its `duration` left: 0 while it's
+ * off; fading in over `fadeIn` at the start and out over `fadeOut` at the end, steady in between.
+ * Calm (reduced motion): softer, at most 0.7.
+ */
+export function hagiTint(
+  hagiLeft: Ms,
+  duration: Ms,
+  calm: boolean,
+  fadeIn: Ms = HAGI_FADE_IN,
+  fadeOut: Ms = HAGI_FADE_OUT,
+): number {
+  if (!(hagiLeft > 0)) return 0
+  const since = Math.max(0, duration - hagiLeft)
+  const enter = fadeIn > 0 ? Math.min(1, since / fadeIn) : 1
+  const leave = fadeOut > 0 ? Math.min(1, hagiLeft / fadeOut) : 1
+  return Math.min(enter, leave) * (calm ? 0.7 : 1)
+}
+
+/**
+ * How far the calm's soft ripple has spread, 0..1 (0 at Hagy, 1 past the screen's corners), in the
+ * first `ripple` ms of the calm; `null` after that, while it's off, and calm (reduced motion).
+ */
+export function hagiRipple(hagiLeft: Ms, duration: Ms, calm: boolean, ripple: Ms = HAGI_RIPPLE): number | null {
+  if (calm || !(hagiLeft > 0) || !(ripple > 0)) return null
+  const since = duration - hagiLeft
+  if (!(since >= 0) || since >= ripple) return null
+  const t = since / ripple
+  // Slow and even, easing out: a calm spread, not a blast.
+  return 1 - (1 - t) * (1 - t) * (1 - t)
+}
+
+/**
+ * How opaque a "חגי" bubble with `life` ms left is drawn, 0..1: solid until its last `blink` ms,
+ * then blinking between 1 and 0.3 every half `period`; calm (reduced motion): fading to 0.35
+ * instead of blinking.
+ */
+export function bubbleAlpha(
+  life: Ms,
+  calm: boolean,
+  blink: Ms = HAGI_BLINK,
+  period: Ms = HAGI_BLINK_PERIOD,
+): number {
+  if (!(life > 0)) return 0
+  if (!(blink > 0) || life >= blink) return 1
+  if (calm || !(period > 0)) return 0.35 + 0.65 * (life / blink)
+  return Math.floor(life / (period / 2)) % 2 === 1 ? 0.3 : 1
+}
+
+/** How high a "חגי" bubble floats at most above its rest height, in metres. */
+export const BUBBLE_BOB = 0.1
+
+/**
+ * How far above its rest height bubble `slot` floats at run time `elapsed`, 0..`BUBBLE_BOB` metres;
+ * 0 calm (reduced motion).
+ */
+export function bubbleBob(elapsed: Ms, slot: number, calm: boolean, period: Ms = HAGI_BOB_PERIOD): number {
+  if (calm || !(period > 0)) return 0
+  const phase = Math.max(0, elapsed) / period + slot * 0.37
+  return (BUBBLE_BOB * (1 - Math.cos(phase * Math.PI * 2))) / 2
+}
+
+/**
+ * How far into its heavy step boss `slot` is at run time `elapsed`, 0..1: 0 as a foot lands, 1 at
+ * the top of the step, once every `period` ms (the figure is lifted by this share of its stomp
+ * height, and its halo swells as the foot lands). 0 calm (reduced motion).
+ */
+export function bossStomp(elapsed: Ms, slot: number, calm: boolean, period: Ms = BOSS_STEP_PERIOD): number {
+  if (calm || !(period > 0)) return 0
+  const phase = Math.max(0, elapsed) / period + slot * 0.5
+  return Math.abs(Math.sin(phase * Math.PI))
+}
+
+// ---------- The scene ----------
+
+export interface GameScene {
+  /** Draws `run` through `camera`, in CSS pixels (canvas.ts sets the pixel ratio's transform). */
+  draw(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void
+}
+
+/** Every kind's sprite fits in this around its ground point (for culling). */
+const REACH = spriteReach(Object.values(SPRITE_BOXES))
+/** Every token's sprite, bobbing included, fits in this around its ground point. */
+const TOKEN_REACH: SpriteBox = (() => {
+  const r = spriteReach(TOKEN_BOXES)
+  return { ...r, top: r.top + TOKEN_BOB }
+})()
+
+/** Where the scene reads what isn't in the run. */
+export interface SceneOptions {
+  /** Hagy's photo once it has loaded, or `null` for the drawn face. */
+  readonly hagyPhoto?: () => HTMLImageElement | null
+  /** Reduced motion: his steam stands still. */
+  readonly calm?: () => boolean
+  /** A boss's face photo once it has loaded, or `null` for the silhouette. */
+  readonly bossPhoto?: (boss: BossKindId) => HTMLImageElement | null
+}
+
+export function createScene(options: SceneOptions = {}): GameScene {
+  const floor = createFloor()
+  const drawHagy = createHagyDrawer(options.hagyPhoto ?? (() => null), options.calm ?? (() => false))
+  const bossPhoto = options.bossPhoto ?? (() => null)
+  const drawBosses = createBossDrawer(bossPhoto)
+  const drawChoir = createChoirDrawer(() => bossPhoto('choir'))
+  const drawLetters = createLetterDrawer()
+  const sprites = createSprites()
+  const tokenSprites = createTokenSprites()
+  const calm = options.calm ?? (() => false)
+  /** Per slot, 1 while the shouter faces right; render state only, kept so turning has a dead band. */
+  let facing = new Uint8Array(0)
+  let facingRun: Run | null = null
+  // Per kind (its place in the run's kinds table): its sheet and its walk frame time, this frame.
+  const sheetOf: SpriteSheet[] = []
+  const periodOf: Ms[] = []
+  const bossOf: boolean[] = []
+
+  function drawShouters(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void {
+    const pool = run.enemies
+    if (facingRun !== run || facing.length !== pool.capacity) {
+      facing = new Uint8Array(pool.capacity)
+      facingRun = run
+    }
+    const ppm = spritePpm(camera.scale, dpr)
+    const sheets = sprites.at(ppm)
+    const kinds = run.config.crowd.kinds
+    for (let k = 0; k < kinds.length; k++) {
+      // A boss has no sheet: it's drawn in its own layer (createBossDrawer).
+      bossOf[k] = kinds[k].boss
+      if (bossOf[k]) continue
+      const id = kinds[k].id as ShouterKindId
+      sheetOf[k] = sheets[id]
+      periodOf[k] = WALK_FRAME_MS[id]
+    }
+    // The "חגי" calm: everyone but a boss stands still, mid-step.
+    const frozen = isHagiCalm(run)
+    // CSS px per sheet pixel: 1 / dpr unless the sheet's ppm was capped.
+    const px = camera.scale / ppm
+    const view = viewRect(camera)
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const hx = run.hagy.x
+    const { x, y, alive, kind, flash } = pool
+
+    for (let i = 0; i < pool.capacity; i++) {
+      if (alive[i] === 0) continue
+      const ex = x[i]
+      const ey = y[i]
+      const k = kind[i]
+      if (bossOf[k] || !shouterVisible(ex, ey, view, REACH)) continue
+      const sheet = sheetOf[k]
+      const m = sheet.metrics
+      const right = faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
+      facing[i] = right ? 1 : 0
+      const frame =
+        flash[i] > 0 ? FLASH_FRAME : frozen && !bossOf[k] ? 0 : walkStep(run.elapsed, i, periodOf[k])
+      // The ground point snapped to a device pixel; the anchor is a whole sheet pixel.
+      const sx = Math.round((ox + ex * scale) * dpr) / dpr - m.anchorX * px
+      const sy = Math.round((oy + ey * scale) * dpr) / dpr - m.anchorY * px
+      ctx.drawImage(
+        sheet.canvas,
+        frameColumn(frame, right) * m.width, 0, m.width, m.height,
+        sx, sy, m.width * px, m.height * px,
+      )
+    }
+  }
+
+  /**
+   * While The Choir forms: every shouter it pulled in, flying from where it stood into its head,
+   * speeding up and shrinking, in a little arc (calm: fading where it stood). Reads the sheets
+   * `drawShouters` picked this frame.
+   */
+  function drawGathering(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, still: boolean): void {
+    const g = run.choir.gathered
+    const age = choirAge(run)
+    const gather = run.config.choir.gather
+    const slot = run.choir.slot
+    if (g.count === 0 || age < 0 || age >= gather || slot < 0 || run.enemies.alive[slot] === 0) return
+    const ppm = spritePpm(camera.scale, dpr)
+    const px = camera.scale / ppm
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const tx = run.enemies.x[slot]
+    const ty = run.enemies.y[slot] - CHOIR_HEAD_LIFT
+    ctx.save()
+    for (let i = 0; i < g.count; i++) {
+      const k = g.kind[i]
+      const sheet = sheetOf[k]
+      if (bossOf[k] || sheet === undefined) continue
+      const t = gatherFlight(age, gather, i)
+      if (t >= 1) continue
+      const m = sheet.metrics
+      let wx = g.x[i]
+      let wy = g.y[i]
+      let size = 1
+      if (still) {
+        ctx.globalAlpha = 1 - t
+      } else {
+        wx += (tx - wx) * t
+        wy += (ty - wy) * t - Math.sin(Math.PI * t) * 1.5
+        size = 1 - 0.6 * t
+        ctx.globalAlpha = t > 0.85 ? (1 - t) / 0.15 : 1
+      }
+      const s = px * size
+      const sx = ox + wx * scale - m.anchorX * s
+      const sy = oy + wy * scale - m.anchorY * s
+      ctx.drawImage(
+        sheet.canvas,
+        frameColumn(0, tx > g.x[i]) * m.width, 0, m.width, m.height,
+        sx, sy, m.width * s, m.height * s,
+      )
+    }
+    ctx.restore()
+  }
+
+  function drawTokens(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, still: boolean): void {
+    const t = run.tokens
+    if (t.freeCount === t.capacity) return
+    const ppm = spritePpm(camera.scale, dpr)
+    const sheets = tokenSprites.at(ppm)
+    const px = camera.scale / ppm
+    const view = viewRect(camera)
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const { x, y, value, speed, alive } = t
+    // Every shadow (frame 0), then every sign (frame 1); a plain loop, so a frame allocates nothing.
+    for (let frame = TOKEN_SHADOW_FRAME; frame <= TOKEN_BODY_FRAME; frame++) {
+      for (let i = 0; i < t.capacity; i++) {
+        if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, TOKEN_REACH)) continue
+        const sheet = sheets[tokenTier(value[i])]
+        const m = sheet.metrics
+        const lift = frame === TOKEN_BODY_FRAME ? tokenBob(run.elapsed, i, speed[i] > 0, still) * scale : 0
+        const sx = Math.round((ox + x[i] * scale) * dpr) / dpr - m.anchorX * px
+        const sy = Math.round((oy + y[i] * scale - lift) * dpr) / dpr - m.anchorY * px
+        ctx.drawImage(sheet.canvas, frame * m.width, 0, m.width, m.height, sx, sy, m.width * px, m.height * px)
+      }
+    }
+  }
+
+  return {
+    draw(ctx, camera, run) {
+      // canvas.ts draws in CSS pixels through a transform of the device pixel ratio.
+      const dpr = ctx.getTransform().a || 1
+      floor.draw(ctx, camera)
+      const still = calm()
+      drawTokens(ctx, camera, run, dpr, still)
+      drawBubbleGlows(ctx, camera, run, still)
+      drawSteam(ctx, camera, run, still)
+      drawShouters(ctx, camera, run, dpr)
+      drawGathering(ctx, camera, run, dpr, still)
+      drawBosses(ctx, camera, run, still)
+      drawChoir(ctx, camera, run, still)
+      drawBubbles(ctx, camera, run, dpr, still)
+      drawWaves(ctx, camera, run, still)
+      drawFlights(ctx, camera, run.projectiles)
+      drawCards(ctx, camera, run, dpr, still)
+      drawSlippers(ctx, camera, run, dpr, still)
+      drawRageGlow(ctx, camera, run, still)
+      drawHagiRipple(ctx, camera, run, still)
+      drawLetters(ctx, camera, run, dpr)
+      drawHagy(ctx, camera, run)
+      drawHagiTint(ctx, camera, run, still)
+      drawRageEdges(ctx, camera, run, still)
+    },
+  }
+}
+
+// ---------- Flying cards ----------
+
+/** The football yellow card, a touch warmer than Hagy's shirt so the two don't merge. */
+const CARD_FILL = '#ffcc00'
+const CARD_INK = '#1b1b1f'
+const CARD_GLINT = 'rgba(255, 255, 255, 0.7)'
+const CARD_STREAK = 'rgba(255, 236, 140, 0.45)'
+const CARD_SHADOW = 'rgba(0, 0, 0, 0.28)'
+/** A card's size as drawn, in metres (about 16 x 22 CSS px on a phone): a bit bigger than its hit circle, so it reads. */
+const CARD_WIDTH = 0.5
+const CARD_HEIGHT = 0.7
+/** Drawn this far above its ground point, in metres: chest height on a shouter, from Hagy's hand. */
+const CARD_LIFT = 0.75
+/** The streak behind a card, in seconds of its flight (so a faster card leaves a longer one). */
+const CARD_STREAK_TIME = 0.07
+/** Off-view slack for a card and its streak, in metres. */
+const CARD_REACH = 1.6
+
+/** The red card: referee red (no shouter wears it this bright), a white rim, a gold star. */
+const RED_CARD_FILL = '#ff2b3a'
+const RED_CARD_RIM = '#fff4e0'
+const RED_CARD_STAR = '#ffd23f'
+const RED_CARD_STREAK = 'rgba(255, 110, 70, 0.6)'
+/** Bigger than the yellow card (about 18 x 25 CSS px on a phone), so the upgrade shows. */
+const RED_CARD_WIDTH = 0.56
+const RED_CARD_HEIGHT = 0.78
+/** A longer streak than the yellow card's, in seconds of its flight. */
+const RED_CARD_STREAK_TIME = 0.11
+
+/**
+ * Every flying card's and slipper's ground shadow and the pale streak behind it, before any of
+ * them is drawn, so no card or slipper sits under another's streak.
+ */
+function drawFlights(ctx: CanvasRenderingContext2D, camera: Camera, p: ProjectilePool): void {
+  if (p.freeCount === p.capacity) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const lift = CARD_LIFT * scale
+  const { x, y, vx, vy, age, alive, kind } = p
+  for (let i = 0; i < p.capacity; i++) {
+    if (alive[i] === 0 || !cardInView(x[i], y[i], view)) continue
+    const slipper = kind[i] === PROJECTILE_SLIPPER
+    const red = kind[i] === PROJECTILE_RED_CARD
+    const sx = ox + x[i] * scale
+    const sy = oy + y[i] * scale
+    ctx.fillStyle = CARD_SHADOW
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, (slipper ? 0.26 : red ? 0.23 : 0.2) * scale, (slipper ? 0.09 : 0.08) * scale, 0, 0, Math.PI * 2)
+    ctx.fill()
+    // A tapering streak from it back along its flight, no longer than it has flown.
+    const speed = Math.sqrt(vx[i] * vx[i] + vy[i] * vy[i])
+    if (speed <= 0) continue
+    const time = red ? RED_CARD_STREAK_TIME : CARD_STREAK_TIME
+    const back = Math.min(time * speed, (speed * age[i]) / 1000) * scale
+    const ux = vx[i] / speed
+    const uy = vy[i] / speed
+    const half = (slipper ? 0.2 : red ? 0.22 : 0.17) * scale
+    const cy = sy - lift
+    ctx.fillStyle = slipper ? SLIPPER_STREAK : red ? RED_CARD_STREAK : CARD_STREAK
+    ctx.beginPath()
+    ctx.moveTo(sx - uy * half, cy + ux * half)
+    ctx.lineTo(sx + uy * half, cy - ux * half)
+    ctx.lineTo(sx - ux * back, cy - uy * back)
+    ctx.closePath()
+    ctx.fill()
+  }
+}
+
+/**
+ * Every yellow and red card in flight, from the run's projectile pool, in slot order (nothing is
+ * sorted). One `setTransform` per card for its turn; the layer restores the pixel-ratio transform
+ * after. A red card is bigger, with a white rim outside its outline and a gold star on its face.
+ */
+function drawCards(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void {
+  const p = run.projectiles
+  if (p.freeCount === p.capacity) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const w = CARD_WIDTH * scale
+  const h = CARD_HEIGHT * scale
+  const ink = Math.max(1.5, 0.05 * scale)
+  const lift = CARD_LIFT * scale
+  const { x, y, vx, vy, age, alive, kind } = p
+
+  ctx.save()
+  ctx.lineWidth = ink
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = CARD_INK
+  const rw = RED_CARD_WIDTH * scale
+  const rh = RED_CARD_HEIGHT * scale
+  const star = rw * 0.26
+  for (let i = 0; i < p.capacity; i++) {
+    if (alive[i] === 0) continue
+    const red = kind[i] === PROJECTILE_RED_CARD
+    if (!red && kind[i] !== PROJECTILE_CARD) continue
+    if (!cardInView(x[i], y[i], view)) continue
+    const a = cardAngle(age[i], vx[i], vy[i], calm)
+    const c = Math.cos(a) * dpr
+    const s = Math.sin(a) * dpr
+    ctx.setTransform(c, s, -s, c, (ox + x[i] * scale) * dpr, (oy + y[i] * scale - lift) * dpr)
+    if (!red) {
+      ctx.fillStyle = CARD_FILL
+      ctx.fillRect(-w / 2, -h / 2, w, h)
+      ctx.strokeRect(-w / 2, -h / 2, w, h)
+      ctx.fillStyle = CARD_GLINT
+      ctx.fillRect(-w / 2 + ink, -h / 2 + ink, w * 0.22, h - 2 * ink)
+      continue
+    }
+    // The white rim first, wider than the outline, so the red reads on the dark asphalt too.
+    ctx.strokeStyle = RED_CARD_RIM
+    ctx.lineWidth = ink * 3
+    ctx.strokeRect(-rw / 2, -rh / 2, rw, rh)
+    ctx.lineWidth = ink
+    ctx.strokeStyle = CARD_INK
+    ctx.fillStyle = RED_CARD_FILL
+    ctx.fillRect(-rw / 2, -rh / 2, rw, rh)
+    ctx.strokeRect(-rw / 2, -rh / 2, rw, rh)
+    ctx.fillStyle = CARD_GLINT
+    ctx.fillRect(-rw / 2 + ink, -rh / 2 + ink, rw * 0.2, rh - 2 * ink)
+    // A four-point gold star in the middle.
+    ctx.fillStyle = RED_CARD_STAR
+    ctx.beginPath()
+    ctx.moveTo(0, -star)
+    ctx.lineTo(star * 0.3, -star * 0.3)
+    ctx.lineTo(star, 0)
+    ctx.lineTo(star * 0.3, star * 0.3)
+    ctx.lineTo(0, star)
+    ctx.lineTo(-star * 0.3, star * 0.3)
+    ctx.lineTo(-star, 0)
+    ctx.lineTo(-star * 0.3, -star * 0.3)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+// ---------- Mom's slipper ----------
+
+/** An orange plastic sole (no shouter wears orange) with a white strap and a dark outline. */
+const SLIPPER_SOLE = '#ff7b29'
+const SLIPPER_STRAP = '#f4f2ea'
+const SLIPPER_GLINT = 'rgba(255, 255, 255, 0.5)'
+const SLIPPER_STREAK = 'rgba(255, 190, 140, 0.45)'
+/** Half the sole's width and length as drawn, in metres (about 14 x 27 CSS px on a phone). */
+const SLIPPER_HALF_WIDTH = 0.21
+const SLIPPER_HALF_LENGTH = 0.41
+
+/**
+ * Every slipper in flight, like the cards: at chest height, one `setTransform` each for its spin
+ * (`cardAngle` with SLIPPER_SPIN_PERIOD; calm: toe first along its flight). The toe is local -y.
+ */
+function drawSlippers(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void {
+  const p = run.projectiles
+  if (p.freeCount === p.capacity) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const rx = SLIPPER_HALF_WIDTH * scale
+  const ry = SLIPPER_HALF_LENGTH * scale
+  const ink = Math.max(1.5, 0.05 * scale)
+  const lift = CARD_LIFT * scale
+  // The strap across the front third: its band's edges, and the sole's half-width there.
+  const strapTop = -0.62 * ry
+  const strapBottom = -0.25 * ry
+  const strapHalf = rx * 0.97
+  const { x, y, vx, vy, age, alive, kind } = p
+
+  ctx.save()
+  ctx.lineWidth = ink
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.strokeStyle = CARD_INK
+  for (let i = 0; i < p.capacity; i++) {
+    if (alive[i] === 0 || kind[i] !== PROJECTILE_SLIPPER) continue
+    if (!cardInView(x[i], y[i], view)) continue
+    const a = cardAngle(age[i], vx[i], vy[i], calm, SLIPPER_SPIN_PERIOD)
+    const c = Math.cos(a) * dpr
+    const s = Math.sin(a) * dpr
+    ctx.setTransform(c, s, -s, c, (ox + x[i] * scale) * dpr, (oy + y[i] * scale - lift) * dpr)
+    ctx.fillStyle = SLIPPER_SOLE
+    ctx.beginPath()
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+    ctx.fillStyle = SLIPPER_STRAP
+    ctx.fillRect(-strapHalf, strapTop, strapHalf * 2, strapBottom - strapTop)
+    ctx.strokeRect(-strapHalf, strapTop, strapHalf * 2, strapBottom - strapTop)
+    // A short glint along the heel.
+    ctx.strokeStyle = SLIPPER_GLINT
+    ctx.beginPath()
+    ctx.moveTo(-rx * 0.45, ry * 0.15)
+    ctx.lineTo(-rx * 0.45, ry * 0.6)
+    ctx.stroke()
+    ctx.strokeStyle = CARD_INK
+  }
+  ctx.restore()
+}
+
+// ---------- The whistle's rings ----------
+
+/** The ring: pale cyan (no shouter or token is this colour at full strength), on a dark edge. */
+const WAVE_LINE = '#dff8ff'
+const WAVE_EDGE = '#14202e'
+const WAVE_ECHO = '#9fe8ff'
+/** The ring's line, in metres (about 5 CSS px on a phone), and the echo's gap behind it. */
+const WAVE_WIDTH = 0.15
+const WAVE_ECHO_GAP = 0.4
+
+/** "שריקת סיום": hot orange around a white-hot core, a see-through band behind it. */
+const FINAL_GLOW = '#ff7a3d'
+const FINAL_CORE = '#fff1c2'
+const FINAL_BAND = 'rgba(255, 128, 56, 0.3)'
+const FINAL_ECHO = '#ffb15c'
+/** Its front line, in metres (about 8 CSS px on a phone, the core half of it). */
+const FINAL_WIDTH = 0.24
+/** The push strokes' length ahead of the front, in metres. */
+const FINAL_MARK = 0.4
+
+/**
+ * Every growing whistle ring, on the ground around where it was blown, over the crowd's feet; a
+ * pushing ring ("שריקת סיום") in its own hot look (`drawFinalRing`).
+ */
+function drawWaves(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const wv = run.waves
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const line = Math.max(3, WAVE_WIDTH * scale)
+  let saved = false
+  for (let w = 0; w < wv.capacity; w++) {
+    if (wv.alive[w] === 0) continue
+    const r = wv.radius[w]
+    if (r <= 0) continue
+    const cx = wv.x[w]
+    const cy = wv.y[w]
+    if (cx + r < view.minX || cx - r > view.maxX || cy + r < view.minY || cy - r > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const sx = ox + cx * scale
+    const sy = oy + cy * scale
+    const alpha = waveAlpha(r, wv.maxRadius[w], calm)
+    if (wv.push[w] > 0) {
+      drawFinalRing(ctx, sx, sy, r, wv.band[w], scale, alpha, calm)
+      continue
+    }
+    // The echo, a thin fainter ring just inside, so it reads as a sound wave and not a hoop.
+    const echo = r - WAVE_ECHO_GAP
+    if (!calm && echo > 0) {
+      ctx.globalAlpha = alpha * 0.5
+      ctx.strokeStyle = WAVE_ECHO
+      ctx.lineWidth = line * 0.5
+      ctx.beginPath()
+      ctx.arc(sx, sy, echo * scale, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = alpha * 0.55
+    ctx.strokeStyle = WAVE_EDGE
+    ctx.lineWidth = line + 3
+    ctx.beginPath()
+    ctx.arc(sx, sy, r * scale, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = WAVE_LINE
+    ctx.lineWidth = line
+    ctx.stroke()
+  }
+  if (saved) ctx.restore()
+}
+
+/**
+ * One "שריקת סיום" ring at (`sx`, `sy`) CSS px, `r` metres: the band (`band` metres behind the
+ * front) as a see-through orange fill, two orange echoes inside, a dark edge, an orange line with a
+ * white-hot core, and short strokes pointing out ahead of it. Leaves `globalAlpha` and the stroke
+ * settings changed (the caller's save/restore covers them).
+ */
+function drawFinalRing(
+  ctx: CanvasRenderingContext2D,
+  sx: number,
+  sy: number,
+  r: number,
+  band: number,
+  scale: number,
+  alpha: number,
+  calm: boolean,
+): void {
+  const line = Math.max(5, FINAL_WIDTH * scale)
+  const inner = Math.max(0, r - band)
+  // The band: a thick see-through stroke between the front and its back edge.
+  if (r - inner > 0) {
+    ctx.globalAlpha = alpha
+    ctx.strokeStyle = FINAL_BAND
+    ctx.lineWidth = (r - inner) * scale
+    ctx.beginPath()
+    ctx.arc(sx, sy, ((r + inner) / 2) * scale, 0, Math.PI * 2)
+    ctx.stroke()
+  }
+  if (!calm) {
+    ctx.strokeStyle = FINAL_ECHO
+    ctx.lineWidth = line * 0.4
+    for (let k = 1; k <= 2; k++) {
+      const echo = r - k * WAVE_ECHO_GAP * 1.2
+      if (echo <= 0) break
+      ctx.globalAlpha = alpha * (0.6 - 0.2 * k)
+      ctx.beginPath()
+      ctx.arc(sx, sy, echo * scale, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+  }
+  ctx.globalAlpha = alpha * 0.6
+  ctx.strokeStyle = WAVE_EDGE
+  ctx.lineWidth = line + 3
+  ctx.beginPath()
+  ctx.arc(sx, sy, r * scale, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.globalAlpha = alpha
+  ctx.strokeStyle = FINAL_GLOW
+  ctx.lineWidth = line
+  ctx.stroke()
+  ctx.strokeStyle = FINAL_CORE
+  ctx.lineWidth = line * 0.45
+  ctx.stroke()
+  // The push: short strokes just ahead of the front, pointing out.
+  const marks = pushMarks(r, calm)
+  if (marks === 0) return
+  const from = r * scale + line * 0.7
+  const to = from + FINAL_MARK * scale
+  ctx.strokeStyle = FINAL_CORE
+  ctx.lineWidth = Math.max(2, line * 0.35)
+  ctx.lineCap = 'round'
+  ctx.globalAlpha = alpha * 0.8
+  ctx.beginPath()
+  for (let k = 0; k < marks; k++) {
+    const a = (k / marks) * Math.PI * 2
+    const c = Math.cos(a)
+    const s = Math.sin(a)
+    ctx.moveTo(sx + c * from, sy + s * from)
+    ctx.lineTo(sx + c * to, sy + s * to)
+  }
+  ctx.stroke()
+}
+
+// ---------- The steam aura ----------
+
+/** A warm, see-through patch: hot, angry air, not a hit ring. */
+const STEAM_FILL = 'rgba(255, 112, 72, 0.16)'
+const STEAM_EDGE = 'rgba(255, 140, 100, 0.55)'
+const STEAM_PUFF = 'rgba(250, 246, 240, 0.55)'
+/** Puffs along the rim, and each one's radius in metres. */
+const STEAM_PUFFS = 14
+const STEAM_PUFF_RADIUS = 0.2
+/** How much bigger the rim swells right after a tick (share of the radius). */
+const STEAM_SWELL = 0.08
+
+/**
+ * The steam aura around Hagy, when he holds it: a warm disc of the level's radius, and a rim of
+ * puffs that turns slowly and swells on each tick. Drawn under the shouters, so it never hides one.
+ * Its radius is the one the ticks use (`run.stats`, so the lungs grow both).
+ */
+function drawSteam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const weapon = heldWeapon(run.weapons, 'steam')
+  if (weapon === null) return
+  const level = levelOf(run.stats.weapons.steam, weapon.level)
+  const scale = camera.scale
+  const p = worldToScreen(camera, run.hagy)
+  const swell = steamSwell(weapon.cooldown, level.cooldown, calm)
+  const r = level.radius * scale
+  const rim = r * (1 + STEAM_SWELL * swell)
+  const turn = calm ? 0 : ((run.elapsed % STEAM_SPIN_PERIOD) / STEAM_SPIN_PERIOD) * Math.PI * 2
+  const puff = STEAM_PUFF_RADIUS * scale
+
+  ctx.save()
+  ctx.fillStyle = STEAM_FILL
+  ctx.beginPath()
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.strokeStyle = STEAM_EDGE
+  ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+  ctx.stroke()
+  ctx.globalAlpha = 0.75 + 0.25 * swell
+  ctx.fillStyle = STEAM_PUFF
+  ctx.beginPath()
+  for (let k = 0; k < STEAM_PUFFS; k++) {
+    const a = turn + (k / STEAM_PUFFS) * Math.PI * 2
+    // Every other puff a little smaller, so the rim looks like steam and not beads.
+    const size = puff * (k % 2 === 0 ? 1 : 0.7)
+    const px = p.x + Math.cos(a) * rim
+    const py = p.y + Math.sin(a) * rim
+    ctx.moveTo(px + size, py)
+    ctx.arc(px, py, size, 0, Math.PI * 2)
+  }
+  ctx.fill()
+  ctx.restore()
+}
+
+function cardInView(x: number, y: number, view: WorldRect): boolean {
+  return (
+    x + CARD_REACH > view.minX &&
+    x - CARD_REACH < view.maxX &&
+    y + CARD_REACH > view.minY &&
+    y - CARD_REACH - CARD_LIFT < view.maxY
+  )
+}
+
+// ---------- Hagy ----------
+
+/** His shirt: yellow, the colour no shouter wears. */
+const HAGY_KIT = '#ffd23f'
+/** A light ring outside his dark outline, so he stands off dark shirts and the asphalt alike. */
+const HAGY_HALO = '#f4f2ea'
+/** In Hagy Mode the ring glows orange and doubles, so the rage reads at a glance. */
+const HAGY_RAGE_HALO = '#ff7a3d'
+const HAGY_SHADOW = 'rgba(0, 0, 0, 0.3)'
+/** His feet stand this far below his ground point (the centre of his body's circle), in metres. */
+const HAGY_FEET_DROP = 0.15
+
+/**
+ * Hagy's bobblehead at his place, his face by his mood, over a shadow, with a dark outline and a
+ * light halo. While protected after a hit he blinks (`hagyFaint`), not once the run is over.
+ * Made once per scene; `draw` fills the same look and edge every frame.
+ */
+function createHagyDrawer(photo: () => HTMLImageElement | null, calm: () => boolean) {
+  const look: { photo: HTMLImageElement | null; effects: readonly FaceEffect[]; time: Ms; calm: boolean } = {
+    photo: null,
+    effects: MOOD_EFFECTS.calm,
+    time: 0,
+    calm: false,
+  }
+  const drawnPath: HeadPath = (ctx, head, radius) => hagyHeadPath(ctx, head, radius, false)
+  const photoPath: HeadPath = (ctx, head, radius) => hagyHeadPath(ctx, head, radius, true)
+  const edge: { ink: number; halo: number; haloColour: string; headPath: HeadPath } = {
+    ink: 2,
+    halo: 1.5,
+    haloColour: HAGY_HALO,
+    headPath: drawnPath,
+  }
+  const head = hagyHead(() => look)
+
+  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void => {
+    const h = run.hagy
+    const scale = camera.scale
+    const p = worldToScreen(camera, h)
+    const feet = { x: p.x, y: p.y + HAGY_FEET_DROP * scale }
+    const mood = moodFor({ level: run.level, raging: isRaging(run) })
+    look.photo = photo()
+    look.effects = MOOD_EFFECTS[mood]
+    look.time = run.elapsed
+    look.calm = calm()
+    const raging = mood === 'rage'
+    edge.ink = Math.max(2, 0.065 * scale)
+    edge.halo = Math.max(1.5, 0.045 * scale) * (raging ? 2 : 1)
+    edge.haloColour = raging ? HAGY_RAGE_HALO : HAGY_HALO
+    edge.headPath = look.photo !== null ? photoPath : drawnPath
+
+    ctx.save()
+    if (hagyFaint(h.protection, run.result !== null)) ctx.globalAlpha = 0.3
+    ctx.fillStyle = HAGY_SHADOW
+    ctx.beginPath()
+    ctx.ellipse(feet.x, feet.y, 0.45 * scale, 0.17 * scale, 0, 0, Math.PI * 2)
+    ctx.fill()
+    drawBobblehead(ctx, feet, scale, HAGY_KIT, head, edge)
+    ctx.restore()
+  }
+}
+
+// ---------- Bosses ----------
+
+/** A boss's bobblehead is this many times Hagy's (bobblehead.ts sizes): about 4 m tall. */
+const BOSS_FIGURE_SCALE = 2.1
+/** A dark crimson shirt: no shouter wears it, and it reads as trouble against the grey street. */
+const BOSS_KIT = '#7a1526'
+/** The glowing ring outside its dark outline; white for a moment after a hit. */
+const BOSS_HALO = '#ff3d2e'
+const BOSS_HIT_HALO = '#ffffff'
+const BOSS_SHADOW = 'rgba(0, 0, 0, 0.4)'
+/** The danger ring on the ground, the size of its body: a see-through red fill and a stronger rim. */
+const BOSS_RING_FILL = 'rgba(255, 45, 35, 0.2)'
+const BOSS_RING_RIM = 'rgba(255, 70, 50, 0.7)'
+/** How high a heavy step lifts the figure, in metres. */
+const BOSS_STOMP_LIFT = 0.14
+/** Its feet stand this share of its body's radius below its ground point. */
+const BOSS_FEET_DROP = 0.35
+/**
+ * The figure's reach around its ground point, in metres, for culling: the bobblehead (about 1.9 m
+ * tall, its head 0.66 m in radius) at BOSS_FIGURE_SCALE, lifted by a step, with its halo.
+ */
+const BOSS_REACH: SpriteBox = { halfWidth: 1.7, top: 4.4, bottom: 0.9 }
+
+/**
+ * Every live boss in view, in slot order: its danger ring and shadow on the ground, then the huge
+ * bobblehead stomping over them. Made once per scene; the edge object is reused every frame, and
+ * a boss's head drawer is made again only when its photo changes (it loads).
+ */
+function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) {
+  const edge: { ink: number; halo: number; haloColour: string; headPath: HeadPath } = {
+    ink: 3,
+    halo: 3,
+    haloColour: BOSS_HALO,
+    headPath: circleHeadPath,
+  }
+  let headPhoto: HTMLImageElement | null = null
+  let head: DrawHead = friendHead(null)
+  const feet = { x: 0, y: 0 }
+
+  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void => {
+    const pool = run.enemies
+    const kinds = run.config.crowd.kinds
+    const view = viewRect(camera)
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const { x, y, alive, kind, flash } = pool
+    for (let i = 0; i < pool.capacity; i++) {
+      if (alive[i] === 0) continue
+      const stats = kinds[kind[i]]
+      // The Choir is no bobblehead: it has its own layer (render/choir-head.ts).
+      if (!stats.boss || stats.id === 'choir' || !shouterVisible(x[i], y[i], view, BOSS_REACH)) continue
+      const sx = ox + x[i] * scale
+      const sy = oy + y[i] * scale
+      const r = stats.radius * scale
+      const stomp = bossStomp(run.elapsed, i, calm)
+
+      ctx.save()
+      // The danger ring: where its body is, so a player sees how close is too close.
+      ctx.beginPath()
+      ctx.ellipse(sx, sy, r, r * 0.55, 0, 0, Math.PI * 2)
+      ctx.fillStyle = BOSS_RING_FILL
+      ctx.fill()
+      ctx.lineWidth = Math.max(2, 0.06 * scale)
+      ctx.strokeStyle = BOSS_RING_RIM
+      ctx.stroke()
+      // Its shadow shrinks a little as a step lifts it.
+      const feetY = sy + BOSS_FEET_DROP * r
+      ctx.beginPath()
+      ctx.ellipse(sx, feetY, r * (0.78 - 0.08 * stomp), r * (0.3 - 0.03 * stomp), 0, 0, Math.PI * 2)
+      ctx.fillStyle = BOSS_SHADOW
+      ctx.fill()
+      ctx.restore()
+
+      const face = photo(stats.id as BossKindId)
+      if (face !== headPhoto) {
+        headPhoto = face
+        head = friendHead(face)
+      }
+      const hit = flash[i] > 0
+      edge.ink = Math.max(3, 0.1 * scale)
+      // The halo swells as each foot lands (a steady one, calm).
+      edge.halo = Math.max(2.5, 0.08 * scale) * (hit ? 1.8 : 1 + 0.6 * (1 - stomp) * (calm ? 0 : 1))
+      edge.haloColour = hit ? BOSS_HIT_HALO : BOSS_HALO
+      feet.x = sx
+      feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
+      drawBobblehead(ctx, feet, scale * BOSS_FIGURE_SCALE, BOSS_KIT, head, edge)
+    }
+  }
+}
+
+// ---------- Hagy Mode ----------
+
+/** The glow's hot centre and its orange body; the shockwave's white-hot front and orange edge. */
+const RAGE_CORE = '255, 214, 120'
+const RAGE_BODY = '255, 110, 40'
+const RAGE_FRONT = '#fff1d6'
+const RAGE_WAVE = '#ff6a2b'
+/** The tint at the screen's edges: red-orange, so it reads as heat, not as Hagy's hurt blink. */
+const RAGE_EDGE = '255, 72, 24'
+/** The glow's radius around Hagy, in metres (beating 12% wider at the top of each beat). */
+const RAGE_GLOW_RADIUS = 1.9
+
+/**
+ * In Hagy Mode: a hot glow on the ground around Hagy (under him, over the crowd), and in its first
+ * moments the clear's shockwave, a thick ring running from him past the screen's corners. Nothing
+ * while it's off.
+ */
+function drawRageGlow(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  if (!isRaging(run)) return
+  const duration = run.config.rage.duration
+  const glow = rageGlow(run.rageLeft, duration, run.elapsed, calm)
+  const p = worldToScreen(camera, run.hagy)
+  const scale = camera.scale
+  ctx.save()
+  if (glow > 0) {
+    const r = RAGE_GLOW_RADIUS * scale * (calm ? 1 : 0.88 + 0.12 * glow)
+    const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r)
+    g.addColorStop(0, `rgba(${RAGE_CORE}, ${0.75 * glow})`)
+    g.addColorStop(0.45, `rgba(${RAGE_BODY}, ${0.45 * glow})`)
+    g.addColorStop(1, `rgba(${RAGE_BODY}, 0)`)
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const burst = rageBurst(run.rageLeft, duration, calm)
+  if (burst !== null) {
+    const c = camera.column
+    // Far enough to pass the column's farthest corner from Hagy.
+    const reach = Math.hypot(Math.max(p.x - c.x, c.x + c.width - p.x), Math.max(p.y - c.y, c.y + c.height - p.y))
+    const radius = Math.max(1, burst * reach)
+    const width = Math.max(6, 0.45 * scale) * (1 - 0.5 * burst)
+    ctx.globalAlpha = 1 - burst * burst
+    ctx.lineWidth = width * 2
+    ctx.strokeStyle = RAGE_WAVE
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, radius, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.lineWidth = width
+    ctx.strokeStyle = RAGE_FRONT
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/** In Hagy Mode, a red-orange tint creeping in from the play column's edges, beating with the glow. */
+function drawRageEdges(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  if (!isRaging(run)) return
+  const glow = rageGlow(run.rageLeft, run.config.rage.duration, run.elapsed, calm)
+  if (!(glow > 0)) return
+  const c = camera.column
+  const cx = c.x + c.width / 2
+  const cy = c.y + c.height / 2
+  const outer = Math.hypot(c.width, c.height) / 2
+  const g = ctx.createRadialGradient(cx, cy, outer * 0.45, cx, cy, outer)
+  g.addColorStop(0, `rgba(${RAGE_EDGE}, 0)`)
+  g.addColorStop(1, `rgba(${RAGE_EDGE}, ${(calm ? 0.35 : 0.5) * glow})`)
+  ctx.save()
+  ctx.fillStyle = g
+  ctx.fillRect(c.x, c.y, c.width, c.height)
+  ctx.restore()
+}
+
+// ---------- The "חגי" pickup ----------
+
+/** The bubble: white, a dark outline, a soft sky-blue halo; the name in calm blue. */
+const BUBBLE_FILL = '#ffffff'
+const BUBBLE_INK = '#1b1b1f'
+const BUBBLE_HALO = 'rgba(140, 205, 255, 0.9)'
+const BUBBLE_TEXT = '#1d5fa8'
+const BUBBLE_SHADOW = 'rgba(0, 0, 0, 0.28)'
+const BUBBLE_GLOW = '140, 205, 255'
+const BUBBLE_FONT = "800 {px}px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+const BUBBLE_WORD = 'חגי'
+/** The bubble's size and corner, in metres (about 55 x 31 CSS px on a 390 px phone). */
+const BUBBLE_WIDTH = 1.7
+const BUBBLE_HEIGHT = 0.95
+const BUBBLE_CORNER = 0.4
+/** Its centre floats this far above its ground point, in metres; the tail ends TAIL_LIFT above it. */
+const BUBBLE_LIFT = 1.25
+const BUBBLE_TAIL_LIFT = 0.3
+/** The ground glow's radius, in metres. */
+const BUBBLE_GLOW_RADIUS = 1.05
+/** The name's letters: this share of the bubble's height, never below this many CSS px. */
+const BUBBLE_TEXT_SHARE = 0.62
+const BUBBLE_TEXT_MIN = 14
+/** Off-view slack for a bubble, its float and its glow, in metres. */
+const BUBBLE_REACH = 1.6
+
+function bubbleInView(x: number, y: number, view: WorldRect): boolean {
+  return (
+    x + BUBBLE_REACH > view.minX &&
+    x - BUBBLE_REACH < view.maxX &&
+    y + BUBBLE_REACH > view.minY &&
+    y - BUBBLE_REACH - BUBBLE_LIFT < view.maxY
+  )
+}
+
+/**
+ * Under every "חגי" bubble, on the ground: a soft blue glow that breathes with its float (still,
+ * calm) and its shadow. Drawn under the crowd, so it marks the spot without covering anyone.
+ */
+function drawBubbleGlows(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const p = run.pickups
+  if (p.alive.indexOf(1) < 0) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  ctx.save()
+  for (let i = 0; i < p.capacity; i++) {
+    if (p.alive[i] === 0 || !bubbleInView(p.x[i], p.y[i], view)) continue
+    const alpha = bubbleAlpha(p.life[i], calm)
+    const breathe = bubbleBob(run.elapsed, i, calm) / BUBBLE_BOB
+    const sx = ox + p.x[i] * scale
+    const sy = oy + p.y[i] * scale
+    const r = BUBBLE_GLOW_RADIUS * scale * (0.9 + 0.15 * breathe)
+    const g = ctx.createRadialGradient(sx, sy, 0, sx, sy, r)
+    g.addColorStop(0, `rgba(${BUBBLE_GLOW}, ${0.6 * alpha})`)
+    g.addColorStop(1, `rgba(${BUBBLE_GLOW}, 0)`)
+    ctx.globalAlpha = 1
+    ctx.fillStyle = g
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, r, r * 0.6, 0, 0, Math.PI * 2)
+    ctx.fill()
+    // The shadow shrinks a little as the bubble floats up.
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = BUBBLE_SHADOW
+    ctx.beginPath()
+    ctx.ellipse(sx, sy, 0.42 * scale * (1 - 0.15 * breathe), 0.13 * scale, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.restore()
+}
+
+/**
+ * The rounded bubble with its tail as one path (so the outline runs round both), centre (`cx`,
+ * `cy`), `w` x `h`, corner `r`, the tail's tip at (`tx`, `ty`), all in CSS px.
+ */
+function bubblePath(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  r: number,
+  tx: number,
+  ty: number,
+): void {
+  const l = cx - w / 2
+  const rt = cx + w / 2
+  const t = cy - h / 2
+  const b = cy + h / 2
+  // The tail's base on the bottom edge, a little toward the start side (right, in RTL).
+  const b1 = cx + w * 0.2
+  const b2 = cx - w * 0.02
+  ctx.beginPath()
+  ctx.moveTo(l + r, t)
+  ctx.lineTo(rt - r, t)
+  ctx.arcTo(rt, t, rt, t + r, r)
+  ctx.lineTo(rt, b - r)
+  ctx.arcTo(rt, b, rt - r, b, r)
+  ctx.lineTo(b1, b)
+  ctx.lineTo(tx, ty)
+  ctx.lineTo(b2, b)
+  ctx.lineTo(l + r, b)
+  ctx.arcTo(l, b, l, b - r, r)
+  ctx.lineTo(l, t + r)
+  ctx.arcTo(l, t, l + r, t, r)
+  ctx.closePath()
+}
+
+/**
+ * Every "חגי" bubble, over the crowd: a halo, a white bubble with a dark outline and its tail down
+ * to the ground point, and the name in calm blue, painted in CSS px on whole device pixels (crisp
+ * at any pixel ratio), right to left.
+ */
+function drawBubbles(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void {
+  const p = run.pickups
+  if (p.alive.indexOf(1) < 0) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const w = BUBBLE_WIDTH * scale
+  const h = BUBBLE_HEIGHT * scale
+  const corner = Math.min(h / 2, BUBBLE_CORNER * scale)
+  const ink = Math.max(2, 0.06 * scale)
+  // The name: as big as the bubble allows, shrunk only if it would touch the rim.
+  let px = Math.max(BUBBLE_TEXT_MIN, BUBBLE_TEXT_SHARE * h)
+  ctx.save()
+  ctx.font = BUBBLE_FONT.replace('{px}', px.toFixed(1))
+  const room = w - 0.3 * scale
+  const wide = ctx.measureText(BUBBLE_WORD).width
+  if (wide > room && wide > 0) {
+    px = Math.max(10, (px * room) / wide)
+    ctx.font = BUBBLE_FONT.replace('{px}', px.toFixed(1))
+  }
+  ctx.direction = 'rtl'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineJoin = 'round'
+  for (let i = 0; i < p.capacity; i++) {
+    if (p.alive[i] === 0 || !bubbleInView(p.x[i], p.y[i], view)) continue
+    const sx = ox + p.x[i] * scale
+    const sy = oy + p.y[i] * scale
+    const lift = (BUBBLE_LIFT + bubbleBob(run.elapsed, i, calm)) * scale
+    // The centre on a whole device pixel, so the outline and the letters stay crisp.
+    const cx = Math.round(sx * dpr) / dpr
+    const cy = Math.round((sy - lift) * dpr) / dpr
+    const tx = sx + 0.12 * scale
+    const ty = sy - BUBBLE_TAIL_LIFT * scale
+    ctx.globalAlpha = bubbleAlpha(p.life[i], calm)
+    bubblePath(ctx, cx, cy, w, h, corner, tx, ty)
+    ctx.strokeStyle = BUBBLE_HALO
+    ctx.lineWidth = ink * 3.5
+    ctx.stroke()
+    ctx.fillStyle = BUBBLE_FILL
+    ctx.fill()
+    ctx.strokeStyle = BUBBLE_INK
+    ctx.lineWidth = ink
+    ctx.stroke()
+    ctx.fillStyle = BUBBLE_TEXT
+    ctx.fillText(BUBBLE_WORD, cx, cy + px * 0.04)
+  }
+  ctx.restore()
+}
+
+/** The calm's tint: sky blue, soft, from the edges, so it reads as quiet, not as Hagy Mode's heat. */
+const HAGI_EDGE = '120, 190, 255'
+const HAGI_WASH = '190, 225, 255'
+const HAGI_RIPPLE_LINE = '225, 242, 255'
+
+/** In the calm's first moments, two soft pale rings spreading from Hagy past the screen's corners. */
+function drawHagiRipple(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  if (!isHagiCalm(run)) return
+  const spread = hagiRipple(run.hagiLeft, run.config.pickups.duration, calm)
+  if (spread === null) return
+  const p = worldToScreen(camera, run.hagy)
+  const c = camera.column
+  const reach = Math.hypot(Math.max(p.x - c.x, c.x + c.width - p.x), Math.max(p.y - c.y, c.y + c.height - p.y))
+  const line = Math.max(3, 0.12 * camera.scale)
+  ctx.save()
+  ctx.lineWidth = line
+  rippleRing(ctx, p.x, p.y, spread, reach, 1)
+  rippleRing(ctx, p.x, p.y, spread, reach, 0.66)
+  ctx.restore()
+}
+
+/** One ripple ring, `share` of the way out (the inner one fainter). */
+function rippleRing(ctx: CanvasRenderingContext2D, x: number, y: number, spread: number, reach: number, share: number): void {
+  const r = spread * share * reach
+  if (r <= 1) return
+  ctx.strokeStyle = `rgba(${HAGI_RIPPLE_LINE}, ${0.7 * (1 - spread) * share})`
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+/** For the calm's length, a soft sky-blue wash over the column and a deeper blue from its edges. */
+function drawHagiTint(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  if (!isHagiCalm(run)) return
+  const tint = hagiTint(run.hagiLeft, run.config.pickups.duration, calm)
+  if (!(tint > 0)) return
+  const c = camera.column
+  const cx = c.x + c.width / 2
+  const cy = c.y + c.height / 2
+  const outer = Math.hypot(c.width, c.height) / 2
+  const g = ctx.createRadialGradient(cx, cy, outer * 0.35, cx, cy, outer)
+  g.addColorStop(0, `rgba(${HAGI_EDGE}, 0)`)
+  g.addColorStop(1, `rgba(${HAGI_EDGE}, ${0.45 * tint})`)
+  ctx.save()
+  ctx.fillStyle = `rgba(${HAGI_WASH}, ${0.1 * tint})`
+  ctx.fillRect(c.x, c.y, c.width, c.height)
+  ctx.fillStyle = g
+  ctx.fillRect(c.x, c.y, c.width, c.height)
+  ctx.restore()
+}

@@ -1,0 +1,2018 @@
+/* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
+   touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
+   cards (ui/level-up.ts) and the rotate overlay (ui/rotate.ts).
+   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, rotate 100 (over everything). */
+
+:root {
+  --ink: #1d1d27;
+  --yellow: #ffd23f;
+  --yellow-deep: #c99a12;
+
+  /* The play column and how far its safe area sits in from each edge. main.ts overwrites these from
+     the camera on every resize (`columnVars`); these are the values before the first one. */
+  --col-x: 0px;
+  --col-w: 100vw;
+  --inset-top: env(safe-area-inset-top, 0px);
+  --inset-right: env(safe-area-inset-right, 0px);
+  --inset-bottom: env(safe-area-inset-bottom, 0px);
+  --inset-left: env(safe-area-inset-left, 0px);
+
+  font-family: system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
+  color: #fff;
+  background: #15151c;
+  /* No font boosting when the phone is turned. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  /* dvh follows iOS Safari's address bar as it shows and hides; vh is the fallback. */
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  /* No pull-to-refresh, no rubber-band bounce. */
+  overscroll-behavior: none;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+  /* No scroll, pinch or double-tap zoom from any touch. */
+  touch-action: none;
+  /* A long press must not select text or open the callout menu. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* The street fills the whole screen, under the notch and the home indicator too; the camera keeps
+   Hagy centred and `safe` keeps the HUD clear of them. */
+.game-canvas {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh;
+  display: block;
+  touch-action: none;
+}
+
+/* Read by render/canvas.ts to get env(safe-area-inset-*) in pixels. */
+.inset-probe {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+
+/* The pad takes every pointer over the street; input/pointers.ts keeps the stick from starting
+   under the notch, the home indicator, the HUD or the side edges. The stick is drawn only
+   while a thumb holds it, centred where it landed. `--stick-radius` comes from STICK_MAX_RADIUS
+   (56 px: a 112 px ring and a ~50 px knob, well over a 44 px target). Borders and fills are plain
+   CSS, so they stay crisp at any pixel ratio. */
+.touch-pad {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  touch-action: none;
+}
+
+.stick {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--stick-radius) * 2);
+  height: calc(var(--stick-radius) * 2);
+  box-sizing: border-box;
+  translate: -50% -50%;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  background: rgb(0 0 0 / 0.22);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* Under the thumb: `left`/`top` are set to where it landed. */
+.stick.active {
+  visibility: visible;
+}
+
+.stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 44%;
+  height: 44%;
+  margin: -22% 0 0 -22%;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.85);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+}
+
+/* ---------- HUD ---------- */
+/* Inside the play column's safe area (main's column variables), 8 px down: one 44 px row of three
+   columns, the pause and mute buttons at the start side (right, in RTL; the mute 4 px past the
+   pause, in its own spot, so it never moves when the pause button hides), the clock in the middle
+   and the health bar at the end side (left). Each keeps its column when the pause button hides.
+   The two buttons need 92 px of their column: a HUD narrower than 320 px (a 320 px phone) drops
+   the clock's icon so the centred clock leaves them that much, even at "10:00". Under it,
+   4 px down, an 18 px row: the level badge at the start side and the XP bar across the rest; 4 px
+   under that, another 18 px row: the rage badge and the rage meter; while a boss is on, 4 px under
+   that, a 20 px row: its name and its health bar. The HUD ends at 96 px (120 px with a boss),
+   inside STICK_EDGE_TOP (132 px) where no stick starts, so a thumb going for the button never
+   grabs the stick. Above the pad (z-index 10); the rows let taps through, only the button takes them. On a
+   320 px phone each side column is still ~90 px: room for the heart and a ~50 px bar; the XP and
+   rage bars are still ~210 px wide. */
+
+.hud {
+  container: hud / inline-size;
+  position: fixed;
+  top: calc(var(--inset-top) + 8px);
+  left: calc(var(--col-x) + var(--inset-left) + 12px);
+  width: calc(var(--col-w) - var(--inset-left) - var(--inset-right) - 24px);
+  z-index: 20;
+  pointer-events: none;
+}
+
+.hud[hidden] {
+  display: none;
+}
+
+.hud-row {
+  height: 44px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+}
+
+/* Dark glass chips: readable over bright pavement and dark asphalt alike. */
+.hud-clock,
+.hud-pause,
+.hud-mute,
+.screen-mute,
+.hud-health {
+  background: rgb(18 18 26 / 0.62);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.14),
+    0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+.hud-clock {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+@container hud (max-width: 319px) {
+  .hud-clock-icon {
+    display: none;
+  }
+}
+
+.hud-clock-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hud-pause,
+.hud-mute {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  width: 44px;
+  height: 44px;
+  padding: 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: scale 80ms ease-out;
+}
+
+.hud-pause:active,
+.hud-mute:active,
+.screen-mute:active {
+  scale: 0.9;
+}
+
+.hud-pause:focus-visible,
+.hud-mute:focus-visible,
+.screen-mute:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.hud-pause[hidden] {
+  display: none;
+}
+
+.hud-pause svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+/* ---------- Mute (ui/mute-button.ts) ---------- */
+/* The HUD's sits 4 px past the pause button; the screens' (start, pause, result) in the very same
+   spot, the same glass chip, so it covers the HUD's while a screen is up and never seems to move.
+   A speaker with sound waves, or with a cross when muted (`aria-pressed`). */
+
+.hud-mute {
+  margin-inline-start: 48px;
+  padding: 10px;
+}
+
+.screen-mute {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inset-top) + 8px);
+  inset-inline-start: calc(var(--inset-right) + 12px + 48px);
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: scale 80ms ease-out;
+}
+
+.screen-mute[hidden],
+.hud-mute[hidden] {
+  display: none;
+}
+
+.mute-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.mute-button .waves,
+.mute-button .cross {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.mute-button .cross,
+.mute-button[aria-pressed='true'] .waves {
+  display: none;
+}
+
+.mute-button[aria-pressed='true'] .cross {
+  display: inline;
+  stroke: var(--yellow);
+}
+
+/* Hagy's health: a heart and a glossy bar in a glass chip, the chip's height like the clock's.
+   `--hp` (0..1) is set by hud.ts; the bar empties toward the start side (right, in RTL, where it
+   began full), and a pale trail lingers behind a hit before catching up, so a hit reads at a
+   glance. Green, then yellow, then red with a beating heart (`data-level`). */
+.hud-health {
+  --hp: 1;
+  grid-column: 3;
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  max-width: 150px;
+  height: 36px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  border-radius: 18px;
+}
+
+.hud-heart {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: #ff5a5f;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.45));
+}
+
+.hud-health-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0.5);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.hud-health-fill,
+.hud-health-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: calc(var(--hp) * 100%);
+  border-radius: inherit;
+}
+
+.hud-health-fill {
+  background: linear-gradient(#9ff59a, #3dc25a 60%, #2e9e48);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.35);
+  transition: width 120ms ease-out;
+}
+
+.hud-health-trail {
+  background: rgb(255 244 214 / 0.85);
+  transition: width 450ms ease-in 250ms;
+}
+
+.hud-health[data-level='mid'] .hud-health-fill {
+  background: linear-gradient(#ffe887, var(--yellow) 60%, #e0a90f);
+}
+
+.hud-health[data-level='low'] .hud-health-fill {
+  background: linear-gradient(#ff9a8f, #ff4b4b 60%, #c92a2a);
+}
+
+.hud-health[data-level='low'] .hud-heart {
+  animation: heart-beat 0.8s ease-in-out infinite;
+}
+
+/* Each hit: a short shake and a red flash of the chip. */
+.hud-health.hit {
+  animation: health-hit 320ms ease-out;
+}
+
+@keyframes health-hit {
+  0% {
+    translate: 0 0;
+    background: rgb(201 42 42 / 0.85);
+  }
+  20% {
+    translate: -4px 0;
+  }
+  45% {
+    translate: 3px 0;
+  }
+  70% {
+    translate: -2px 0;
+  }
+  100% {
+    translate: 0 0;
+  }
+}
+
+@keyframes heart-beat {
+  0%,
+  100% {
+    scale: 1;
+  }
+  15% {
+    scale: 1.3;
+  }
+  30% {
+    scale: 1;
+  }
+  45% {
+    scale: 1.18;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-health.hit,
+  .hud-health[data-level='low'] .hud-heart {
+    animation: none;
+  }
+
+  .hud-health-fill,
+  .hud-health-trail {
+    transition: none;
+  }
+}
+
+/* His level and the XP toward the next one. The badge is yellow (his colour) with dark 13 px
+   figures; the bar is mint like the small "שקט" tokens, in a dark glass track like the health
+   bar's. `--xp` (0..1) is set by hud.ts; it fills from the start side (right, in RTL), grows
+   smoothly and empties at once (`.instant`), and the badge pops on a level up (`.up`). */
+.hud-xp {
+  --xp: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  margin-top: 4px;
+}
+
+.hud-level {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 8px 0 7px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    inset 0 2px 0 rgb(255 255 255 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+
+.hud-level-icon {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  fill: var(--ink);
+}
+
+.hud-level-value {
+  min-width: 1ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-level.up {
+  animation: level-up 520ms ease-out;
+}
+
+.hud-xp-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgb(18 18 26 / 0.62);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.hud-xp-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: calc(var(--xp) * 100%);
+  border-radius: inherit;
+  background: linear-gradient(#d2fff2, #66e8c2 60%, #2fb795);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.4);
+  transition: width 160ms ease-out;
+}
+
+.hud-xp.instant .hud-xp-fill {
+  transition: none;
+}
+
+@keyframes level-up {
+  0% {
+    scale: 1;
+  }
+  30% {
+    scale: 1.3;
+    background: #fff;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-level.up {
+    animation: none;
+  }
+
+  .hud-xp-fill {
+    transition: none;
+  }
+}
+
+/* The rage meter: a flame badge (red-orange, white figures) and an orange-to-red bar in the same
+   dark glass track as the XP bar. `--rage` (0..1) is set by hud.ts; it fills from the start side.
+   `data-level`: `hot` (nearly full) glows and flickers the flame; `rage` (Hagy Mode) swaps the
+   label to "חאגאי!" (both labels share one grid cell, so the badge never changes width), turns the
+   bar white-hot and pulses its glow while it drains; the badge pops as Hagy Mode starts (`.up`).
+   Reduced motion: a steady glow, no flicker, pulse or pop. */
+.hud-rage {
+  --rage: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 18px;
+  margin-top: 4px;
+}
+
+.hud-rage-badge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 8px 0 6px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: linear-gradient(#ff8a4c, #e5482a);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.35);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    inset 0 2px 0 rgb(255 255 255 / 0.35),
+    0 2px 6px rgb(0 0 0 / 0.35);
+}
+
+.hud-rage-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  fill: var(--yellow);
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: 1.2;
+}
+
+.hud-rage-labels {
+  display: grid;
+}
+
+.hud-rage-label {
+  grid-area: 1 / 1;
+  text-align: center;
+}
+
+.hud-rage-label-on,
+.hud-rage[data-level='rage'] .hud-rage-label {
+  visibility: hidden;
+}
+
+.hud-rage[data-level='rage'] .hud-rage-label-on {
+  visibility: visible;
+}
+
+.hud-rage-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 10px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgb(18 18 26 / 0.62);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 255 255 / 0.14),
+    0 2px 6px rgb(0 0 0 / 0.3);
+  transition: box-shadow 200ms ease-out;
+}
+
+.hud-rage-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: calc(var(--rage) * 100%);
+  border-radius: inherit;
+  background: linear-gradient(#ffd08a, #ff7a3d 55%, #d93a22);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.4);
+  transition: width 160ms ease-out;
+}
+
+.hud-rage[data-level='hot'] .hud-rage-track {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 190 120 / 0.7),
+    0 0 10px rgb(255 110 40 / 0.75);
+}
+
+.hud-rage[data-level='hot'] .hud-rage-icon {
+  animation: rage-flicker 0.5s ease-in-out infinite alternate;
+}
+
+.hud-rage[data-level='rage'] .hud-rage-badge {
+  background: linear-gradient(#ffcf6b, #ff5a1f 55%, #c9241a);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.28),
+    inset 0 2px 0 rgb(255 255 255 / 0.45),
+    0 0 12px rgb(255 110 40 / 0.9);
+}
+
+.hud-rage[data-level='rage'] .hud-rage-fill {
+  background: linear-gradient(#fff6dc, #ffb347 50%, #ff5a1f);
+  /* The drain follows the frames; no easing behind it. */
+  transition: none;
+}
+
+.hud-rage[data-level='rage'] .hud-rage-track {
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 220 160 / 0.9),
+    0 0 14px rgb(255 110 40 / 0.95);
+  animation: rage-pulse 480ms ease-in-out infinite alternate;
+}
+
+.hud-rage-badge.up {
+  animation: rage-start 560ms ease-out;
+}
+
+@keyframes rage-flicker {
+  from {
+    scale: 1;
+    translate: 0 0;
+  }
+  to {
+    scale: 1.2;
+    translate: 0 -1px;
+  }
+}
+
+@keyframes rage-pulse {
+  from {
+    filter: brightness(1);
+  }
+  to {
+    filter: brightness(1.35);
+  }
+}
+
+@keyframes rage-start {
+  0% {
+    scale: 1;
+  }
+  30% {
+    scale: 1.4;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-rage[data-level='hot'] .hud-rage-icon,
+  .hud-rage[data-level='rage'] .hud-rage-track,
+  .hud-rage-badge.up {
+    animation: none;
+  }
+
+  .hud-rage-fill,
+  .hud-rage-track {
+    transition: none;
+  }
+}
+
+/* The boss's health bar, while a boss is on: a red badge with a skull and its name (content.ts;
+   14 px heavy white, cut with an ellipsis past half the row on a narrow phone) at the start side,
+   and a thick crimson bar in a red-rimmed dark glass track across the rest. `--boss` (0..1) is
+   set by hud.ts; the bar empties toward the start side, and a pale trail lingers behind each hit
+   like the health bar's. A new boss's bar is full at once (`.instant`) and its badge pops in.
+   Reduced motion: no pop, no easing. */
+.hud-boss {
+  --boss: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  margin-top: 4px;
+}
+
+.hud-boss[hidden] {
+  display: none;
+}
+
+.hud-boss-badge {
+  flex: none;
+  max-width: 50%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 9px 0 7px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  background: linear-gradient(#ff5b4d, #b3141f);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: 0 1px 1px rgb(0 0 0 / 0.4);
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 0.3),
+    inset 0 2px 0 rgb(255 255 255 / 0.3),
+    0 0 10px rgb(255 50 40 / 0.6);
+  animation: boss-in 420ms ease-out;
+}
+
+.hud-boss-icon {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: #fff;
+}
+
+.hud-boss-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-boss-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 12px;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgb(18 18 26 / 0.7);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.6),
+    0 0 0 1px rgb(255 120 100 / 0.5),
+    0 2px 6px rgb(0 0 0 / 0.3);
+}
+
+.hud-boss-fill,
+.hud-boss-trail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: calc(var(--boss) * 100%);
+  border-radius: inherit;
+}
+
+.hud-boss-fill {
+  background: linear-gradient(#ff9a8a, #e8283a 55%, #9e0f22);
+  box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.35);
+  transition: width 120ms ease-out;
+}
+
+.hud-boss-trail {
+  background: rgb(255 244 214 / 0.85);
+  transition: width 450ms ease-in 250ms;
+}
+
+.hud-boss.instant .hud-boss-fill,
+.hud-boss.instant .hud-boss-trail {
+  transition: none;
+}
+
+@keyframes boss-in {
+  0% {
+    scale: 1.4;
+    opacity: 0;
+  }
+  60% {
+    scale: 0.95;
+    opacity: 1;
+  }
+  100% {
+    scale: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-boss-badge {
+    animation: none;
+  }
+
+  .hud-boss-fill,
+  .hud-boss-trail {
+    transition: none;
+  }
+}
+
+/* The banner (hud.ts): the crowd's next wave, or a boss's warning. Centred in the column 136 px
+   below the safe top, just past STICK_EDGE_TOP and the HUD with its boss bar, and well above Hagy
+   in the middle of the screen: on a 390 x 844 phone (notch 47 px) it spans about y 183–250 while
+   his head starts near y 360; on a 320 x 568 one about y 156–216, his head near 237. A small line
+   over a big one (22–32 px heavy white with a hard dark drop, like the screens' titles, sized by
+   the column), on a dark glass pill for a wave, a red one with a warning sign and a pulsing glow
+   for a boss. It pops in and fades over its last BANNER_FADE (`.leaving`); a wave's lasts
+   WAVE_BANNER, a boss's until it arrives (3 s). Hidden but kept in time under a pause, the
+   countdown and the cards (`.quiet`). Takes no taps. Reduced motion: it fades in, no pop or pulse. */
+.hud-banner {
+  position: absolute;
+  top: 128px;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 7px 18px 9px;
+  box-sizing: border-box;
+  border-radius: 18px;
+  background: rgb(18 18 26 / 0.74);
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.16),
+    0 6px 18px rgb(0 0 0 / 0.4);
+  text-align: center;
+  animation: banner-in 320ms cubic-bezier(0.2, 1.5, 0.4, 1);
+  transition: opacity 350ms ease-in;
+}
+
+.hud-banner[hidden] {
+  display: none;
+}
+
+.hud-banner.leaving {
+  opacity: 0;
+}
+
+.hud.quiet .hud-banner {
+  visibility: hidden;
+}
+
+.hud-banner-small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--yellow);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+
+.hud-banner-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.hud-banner-mark {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+.hud-banner[data-tone='wave'] .hud-banner-icon {
+  display: none;
+}
+
+.hud-banner-big {
+  max-width: 100%;
+  font-size: 26px;
+  font-size: clamp(22px, calc(var(--col-w) * 0.075), 32px);
+  font-weight: 900;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 5px 14px rgb(0 0 0 / 0.5);
+}
+
+.hud-banner[data-tone='boss'] {
+  background: linear-gradient(rgb(232 40 58 / 0.94), rgb(142 15 31 / 0.94));
+  box-shadow:
+    inset 0 0 0 1px rgb(255 200 190 / 0.55),
+    0 0 18px rgb(255 50 40 / 0.7),
+    0 6px 18px rgb(0 0 0 / 0.4);
+  animation:
+    banner-in 320ms cubic-bezier(0.2, 1.5, 0.4, 1),
+    boss-warn 520ms ease-in-out 320ms infinite alternate;
+}
+
+.hud-banner[data-tone='boss'] .hud-banner-small {
+  color: #ffe08a;
+}
+
+@keyframes banner-in {
+  from {
+    scale: 1.35;
+    opacity: 0;
+  }
+}
+
+@keyframes banner-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes boss-warn {
+  to {
+    box-shadow:
+      inset 0 0 0 1px rgb(255 220 210 / 0.8),
+      0 0 30px rgb(255 60 40 / 0.95),
+      0 6px 18px rgb(0 0 0 / 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-banner,
+  .hud-banner[data-tone='boss'] {
+    animation: banner-fade-in 200ms ease-out;
+  }
+}
+
+/* ---------- Screens ---------- */
+/* Start, pause and the countdown cover the play column only (the centred column on a laptop),
+   with their content clear of the notch and the home indicator. The layer is a size container, so
+   text and art scale with the column (cqw, cqh) rather than the window; each such size has a plain
+   fallback first. The layer lets taps through; the start and pause panels take them, the
+   countdown never does (thumbs land on the pad under it). */
+
+.screens {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 30;
+  pointer-events: none;
+  container-type: size;
+}
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  gap: clamp(10px, 2.4cqh, 22px);
+  box-sizing: border-box;
+  /* 60 px at the top: clear of the mute button (8 + 44 px under the safe top). */
+  padding: calc(var(--inset-top) + 60px) calc(var(--inset-right) + 24px) calc(var(--inset-bottom) + 20px)
+    calc(var(--inset-left) + 24px);
+  overflow: hidden;
+  background: radial-gradient(120% 75% at 50% 40%, rgb(21 21 28 / 0.5), rgb(21 21 28 / 0.92) 72%);
+  text-align: center;
+  pointer-events: auto;
+  animation: screen-in 180ms ease-out;
+}
+
+.screen[hidden],
+.screen-countdown[hidden] {
+  display: none;
+}
+
+@keyframes screen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Heavy white type with a hard dark drop, like a sticker on the street. */
+.game-title,
+.screen h2 {
+  margin: 0;
+  font-weight: 900;
+  line-height: 0.95;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.game-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 48px;
+  font-size: clamp(38px, min(15cqw, 9cqh), 76px);
+  letter-spacing: -0.01em;
+}
+
+.title-accent {
+  margin-top: 0.1em;
+  font-size: 0.7em;
+  color: var(--yellow);
+}
+
+.screen h2 {
+  font-size: 44px;
+  font-size: clamp(34px, min(12cqw, 8cqh), 60px);
+}
+
+/* The yellow card over the title, waving a little. */
+.start-card {
+  width: 84px;
+  width: clamp(60px, min(20cqw, 13cqh), 108px);
+  height: auto;
+  flex: none;
+  rotate: -12deg;
+  animation: card-wave 2.6s ease-in-out infinite;
+}
+
+.card-shadow {
+  fill: rgb(0 0 0 / 0.35);
+}
+
+.card-face {
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+
+.card-shine {
+  fill: rgb(255 255 255 / 0.55);
+}
+
+@keyframes card-wave {
+  0%,
+  100% {
+    rotate: -12deg;
+    translate: 0 0;
+  }
+  50% {
+    rotate: -4deg;
+    translate: 0 -4px;
+  }
+}
+
+.screen-tagline {
+  margin: 0;
+  max-width: 20em;
+  font-size: 18px;
+  font-size: clamp(16px, 4.6cqw, 22px);
+  font-weight: 600;
+  line-height: 1.35;
+  opacity: 0.92;
+  text-wrap: balance;
+}
+
+/* A chunky yellow button that presses down. At least 60 px tall: an easy thumb target. */
+.screen-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: min(260px, 100%);
+  min-height: 60px;
+  margin: 6px 0 4px;
+  padding: 12px 32px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 20px;
+  background: linear-gradient(#ffe27a, var(--yellow) 55%);
+  color: var(--ink);
+  font: inherit;
+  font-size: 22px;
+  font-size: clamp(20px, 6cqw, 26px);
+  font-weight: 900;
+  box-shadow:
+    0 6px 0 var(--yellow-deep),
+    0 10px 24px rgb(0 0 0 / 0.45);
+  touch-action: manipulation;
+  cursor: pointer;
+  transition:
+    translate 70ms ease-out,
+    box-shadow 70ms ease-out;
+}
+
+.screen-button:active {
+  translate: 0 4px;
+  box-shadow:
+    0 2px 0 var(--yellow-deep),
+    0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+.screen-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+
+.button-icon {
+  width: 0.95em;
+  height: 0.95em;
+  flex: none;
+  fill: currentColor;
+}
+
+/* How to walk: a thumb on a phone, key caps on a laptop. */
+.screen-howto {
+  margin: 0;
+  max-width: 22em;
+  font-size: 15px;
+  font-size: clamp(14px, 3.8cqw, 17px);
+  line-height: 1.6;
+  opacity: 0.82;
+  text-wrap: balance;
+}
+
+.screen-howto[hidden] {
+  display: none;
+}
+
+.screen-howto kbd {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+  box-shadow:
+    inset 0 -2px 0 rgb(0 0 0 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  font: inherit;
+  font-size: 0.88em;
+  font-weight: 700;
+  line-height: 1.5;
+  direction: ltr;
+}
+
+/* A little stick ring with its knob, as the thumb will see it. */
+.howto-icon {
+  display: inline-block;
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin-inline-end: 8px;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 0.75);
+  border-radius: 50%;
+  vertical-align: -4px;
+}
+
+.howto-icon::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.pause-badge {
+  width: 64px;
+  height: 64px;
+  padding: 17px;
+  box-sizing: border-box;
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.18);
+  color: var(--yellow);
+}
+
+.pause-badge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+/* 3-2-1 in the upper third, so Hagy (at the centre) stays in sight while the player gets ready. */
+.screen-countdown {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: calc(var(--inset-top) + 18vh);
+  padding-top: calc(var(--inset-top) + 18cqh);
+  box-sizing: border-box;
+  background: rgb(21 21 28 / 0.28);
+  pointer-events: none;
+}
+
+.count-number {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  width: clamp(130px, 44cqw, 220px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(18 18 26 / 0.6);
+  box-shadow:
+    inset 0 0 0 4px rgb(255 210 63 / 0.85),
+    0 10px 30px rgb(0 0 0 / 0.4);
+  color: var(--yellow);
+  font-size: 120px;
+  font-size: clamp(84px, 30cqw, 150px);
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 4px 0 var(--ink);
+}
+
+.count-number.pop {
+  animation: count-pop 420ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes count-pop {
+  from {
+    scale: 1.6;
+    opacity: 0;
+  }
+}
+
+/* ---------- Result ---------- */
+/* The run is over: a red card dropping in, the title, the time / level / silenced tiles and
+   "עוד פעם". The button fades in over `--tap-delay` (RESULT_TAP_DELAY, set by screens.ts), the
+   same time its presses are ignored, so a thumb still tapping from the run can't start the next
+   one by accident. */
+
+.result-card {
+  width: 76px;
+  width: clamp(56px, min(18cqw, 11cqh), 96px);
+  height: auto;
+  flex: none;
+  rotate: 10deg;
+  animation: red-card-in 420ms cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.card-face.card-red {
+  fill: #ff4b4b;
+}
+
+@keyframes red-card-in {
+  from {
+    rotate: -30deg;
+    scale: 1.8;
+    opacity: 0;
+  }
+}
+
+/* The win form (The Choir beaten): a warm golden light instead of the dark, a golden card with a
+   star held up in a slowly turning burst of rays, the title in yellow, gold-rimmed tiles and
+   confetti falling behind everything. Only the art changes size; the tiles and the button are the
+   loss's, so the screen keeps its layout on a 320 px phone. */
+.screen-result.won {
+  background: radial-gradient(120% 75% at 50% 36%, rgb(110 76 8 / 0.6), rgb(21 21 28 / 0.93) 74%);
+}
+
+.screen-result > * {
+  position: relative;
+  z-index: 1;
+}
+
+.screen-result .win-art,
+.screen-result > .confetti,
+.screen-result.won .loss-card {
+  display: none;
+}
+
+.screen-result.won .win-art {
+  display: grid;
+}
+
+.screen-result.won > .confetti {
+  display: block;
+}
+
+.screen-result.won h2 {
+  color: var(--yellow);
+}
+
+.screen-result.won .result-stat {
+  background: rgb(255 210 63 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.45);
+}
+
+.win-art {
+  place-items: center;
+  flex: none;
+  /* A little bigger than the loss's red card: it's a trophy. */
+  width: 84px;
+  width: clamp(62px, min(20cqw, 12cqh), 108px);
+  aspect-ratio: 0.8;
+}
+
+.win-rays {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 250%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  fill: rgb(255 210 63 / 0.24);
+  animation: rays-turn 24s linear infinite;
+}
+
+.win-card {
+  position: relative;
+  width: 100%;
+  rotate: -8deg;
+  animation:
+    win-card-in 560ms cubic-bezier(0.2, 1.5, 0.4, 1),
+    win-card-float 2.8s ease-in-out 560ms infinite;
+}
+
+.card-face.card-gold {
+  fill: var(--yellow);
+}
+
+.card-star {
+  fill: #fff6c9;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+@keyframes rays-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes win-card-in {
+  from {
+    translate: 0 40px;
+    rotate: 24deg;
+    scale: 0.4;
+    opacity: 0;
+  }
+}
+
+@keyframes win-card-float {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: -8deg;
+  }
+  50% {
+    translate: 0 -5px;
+    rotate: -3deg;
+  }
+}
+
+/* Confetti: each piece in its own lane, colour, size and pace, falling and turning past the
+   bottom, then again. Behind the words and the button (they sit on z-index 1). */
+.screen-result > .confetti {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti i {
+  position: absolute;
+  top: -24px;
+  left: var(--x);
+  width: 9px;
+  height: 15px;
+  border-radius: 2px;
+  background: var(--c);
+  opacity: 0.9;
+  animation: confetti-fall var(--t) linear var(--d) infinite backwards;
+}
+
+.confetti i:nth-child(1) { --x: 6%; --c: var(--yellow); --t: 3.4s; --d: 0s; --drift: 18px; }
+.confetti i:nth-child(2) { --x: 14%; --c: #ff4b4b; --t: 4.1s; --d: 0.6s; --drift: -14px; }
+.confetti i:nth-child(3) { --x: 22%; --c: #fff; --t: 3.7s; --d: 1.3s; --drift: 22px; }
+.confetti i:nth-child(4) { --x: 30%; --c: #3a86ff; --t: 4.4s; --d: 0.2s; --drift: -20px; }
+.confetti i:nth-child(5) { --x: 38%; --c: var(--yellow); --t: 3.9s; --d: 2s; --drift: 12px; }
+.confetti i:nth-child(6) { --x: 46%; --c: #9be564; --t: 3.3s; --d: 0.9s; --drift: -16px; }
+.confetti i:nth-child(7) { --x: 54%; --c: #ff5d8f; --t: 4.2s; --d: 1.6s; --drift: 20px; }
+.confetti i:nth-child(8) { --x: 62%; --c: var(--yellow); --t: 3.6s; --d: 0.4s; --drift: -12px; }
+.confetti i:nth-child(9) { --x: 70%; --c: #fff; --t: 4s; --d: 2.4s; --drift: 16px; }
+.confetti i:nth-child(10) { --x: 78%; --c: #ff4b4b; --t: 3.5s; --d: 1.1s; --drift: -22px; }
+.confetti i:nth-child(11) { --x: 86%; --c: #3a86ff; --t: 4.3s; --d: 0.1s; --drift: 14px; }
+.confetti i:nth-child(12) { --x: 93%; --c: var(--yellow); --t: 3.8s; --d: 1.9s; --drift: -18px; }
+.confetti i:nth-child(13) { --x: 34%; --c: #8e5cf7; --t: 4.6s; --d: 2.8s; --drift: 10px; }
+.confetti i:nth-child(14) { --x: 66%; --c: #9be564; --t: 3.2s; --d: 3s; --drift: -10px; }
+
+@keyframes confetti-fall {
+  from {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+  to {
+    translate: var(--drift) 110vh;
+    rotate: 560deg;
+  }
+}
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  width: min(100%, 360px);
+  margin: 4px 0 0;
+}
+
+.result-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px 12px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.result-stat dt {
+  font-size: 14px;
+  font-size: clamp(13px, 3.6cqw, 16px);
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.result-stat dd {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 28px;
+  font-size: clamp(24px, 8cqw, 36px);
+  font-weight: 900;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 2px 0 var(--ink);
+}
+
+.again-button {
+  animation: again-in 200ms ease-out var(--tap-delay, 600ms) backwards;
+}
+
+@keyframes again-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen,
+  .start-card,
+  .result-card,
+  .win-rays,
+  .count-number.pop {
+    animation: none;
+  }
+
+  /* No falling confetti: the golden light, the card and its still rays say it. */
+  .screen-result.won > .confetti {
+    display: none;
+  }
+
+  /* Still hidden until it takes presses, without the slide. */
+  .again-button {
+    animation: again-in-still 1ms linear var(--tap-delay, 600ms) backwards;
+  }
+}
+
+@keyframes again-in-still {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Level-up cards ---------- */
+/* The run holds still while Hagy picks one of 3 cards (ui/level-up.ts). The layer covers the play
+   column over the touch pad (it takes every tap, so no stick starts under it) and under the HUD,
+   whose pause button still works; its content starts below the HUD (which ends 96 px under the
+   safe top, rage meter included, 120 px with a boss's bar) and stays clear of the home indicator. It is a size container, so the type, the icons
+   and the cards scale with the space left (cqw, cqh, of the padded box), each with a plain
+   fallback first.
+
+   The cards are stacked, full width (up to 440 px), each one big press-down button: the icon on
+   the start side (right, in RTL), then the name with its badge, what it does (at most 2 lines),
+   and the level pips with the pair hint's slot; on a laptop, the key (1, 2, 3) at the end side.
+   Sized for a 320 × 568 phone with no scrolling: about 104 px per card (min 88 px, a thumb target
+   well over 44 px), 3 cards and the title in about 400 of the 424 px left. Taller phones get
+   taller cards (up to 140 px), the whole stack centred. Colours by family (`data-tone`): yellow
+   weapons, mint passives (like the "שקט" tokens), a glowing red evolution, grey-blue bonuses.
+
+   The cards come in over `--tap-delay` (LEVEL_UP_TAP_DELAY, set by level-up.ts), the same time a
+   press is ignored for, so the first press that counts lands on cards already still. */
+
+.level-up {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 15;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 130px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 14px)
+    calc(var(--inset-left) + 14px);
+  overflow: hidden;
+  /* Lighter at the top, so the HUD (his new level, the XP bar) still reads. */
+  background:
+    radial-gradient(90% 55% at 50% 55%, rgb(255 210 63 / 0.1), rgb(255 210 63 / 0) 70%),
+    linear-gradient(rgb(21 21 28 / 0.4), rgb(21 21 28 / 0.86) 26%, rgb(21 21 28 / 0.92));
+  pointer-events: auto;
+  touch-action: none;
+  animation: screen-in 180ms ease-out;
+}
+
+.level-up[hidden] {
+  display: none;
+}
+
+.lu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  gap: clamp(10px, 2.6cqh, 20px);
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+}
+
+.lu-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.lu-title {
+  display: flex;
+  align-items: center;
+  gap: 0.25em;
+  margin: 0;
+  font-size: 30px;
+  font-size: clamp(26px, min(10cqw, 7cqh), 42px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+  animation: lu-title-in 380ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.lu-level {
+  color: var(--yellow);
+  font-variant-numeric: tabular-nums;
+}
+
+.lu-star {
+  width: 0.9em;
+  height: 0.9em;
+  flex: none;
+  fill: var(--yellow);
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 0 var(--ink));
+  animation: lu-star-in 600ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.lu-sub {
+  margin: 0;
+  font-size: 15px;
+  font-size: clamp(14px, 4.6cqw, 18px);
+  font-weight: 700;
+  line-height: 1.3;
+  opacity: 0.85;
+}
+
+.lu-sub-keys[hidden] {
+  display: none;
+}
+
+.lu-sub kbd,
+.lu-key {
+  display: inline-block;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.12);
+  box-shadow:
+    inset 0 -2px 0 rgb(0 0 0 / 0.35),
+    inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  font: inherit;
+  font-size: 0.88em;
+  font-weight: 800;
+  line-height: 1.5;
+  direction: ltr;
+}
+
+.lu-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  gap: clamp(8px, 2cqh, 14px);
+  min-height: 0;
+}
+
+.lu-card {
+  --tone: var(--yellow);
+  --tone-deep: var(--yellow-deep);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  gap: clamp(10px, 4cqw, 16px);
+  width: 100%;
+  min-height: 88px;
+  min-height: clamp(88px, 17cqh, 140px);
+  margin: 0;
+  padding: 11px 14px;
+  padding: clamp(10px, 2.4cqh, 16px) clamp(12px, 4.4cqw, 18px);
+  box-sizing: border-box;
+  border: 2px solid var(--tone);
+  border-radius: 20px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 55%),
+    #23232f;
+  color: #fff;
+  font: inherit;
+  text-align: start;
+  box-shadow:
+    0 5px 0 var(--tone-deep),
+    0 10px 22px rgb(0 0 0 / 0.45);
+  touch-action: manipulation;
+  cursor: pointer;
+  animation: lu-card-in 300ms cubic-bezier(0.2, 1.35, 0.4, 1) calc(var(--i, 0) * 50ms) backwards;
+  transition:
+    translate 70ms ease-out,
+    box-shadow 70ms ease-out,
+    background-color 120ms ease-out;
+}
+
+.lu-card:active {
+  translate: 0 4px;
+  box-shadow:
+    0 1px 0 var(--tone-deep),
+    0 4px 12px rgb(0 0 0 / 0.4);
+}
+
+@media (hover: hover) {
+  .lu-card:hover {
+    background-color: #2d2d3b;
+  }
+}
+
+.lu-card:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.lu-card[data-tone='passive'] {
+  --tone: #66e8c2;
+  --tone-deep: #2fb795;
+}
+
+.lu-card[data-tone='evolve'] {
+  --tone: #ff6b5b;
+  --tone-deep: #b8281f;
+  background:
+    linear-gradient(160deg, rgb(255 210 63 / 0.22), rgb(255 75 75 / 0) 60%),
+    #34202a;
+}
+
+.lu-card[data-tone='filler'] {
+  --tone: #b9c3dd;
+  --tone-deep: #6f7894;
+}
+
+/* The evolution glows, so it reads as the big one. */
+.lu-card[data-tone='evolve']::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  box-shadow: 0 0 24px 4px rgb(255 150 80 / 0.6);
+  opacity: 0.35;
+  pointer-events: none;
+  animation: lu-glow 1.4s ease-in-out infinite alternate;
+}
+
+.lu-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  width: clamp(52px, min(19cqw, 13cqh), 76px);
+  aspect-ratio: 1;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  background: radial-gradient(
+    circle at 50% 42%,
+    color-mix(in srgb, var(--tone) 34%, transparent),
+    rgb(0 0 0 / 0.22) 78%
+  );
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+}
+
+.lu-icon svg {
+  display: block;
+  width: 84%;
+  height: 84%;
+  overflow: visible;
+}
+
+.lu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.lu-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lu-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 19px;
+  font-size: clamp(18px, min(6.6cqw, 4.4cqh), 25px);
+  font-weight: 900;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.45);
+}
+
+.lu-badge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: var(--tone);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45);
+}
+
+.lu-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 14px;
+  font-size: clamp(14px, min(4.8cqw, 3.4cqh), 17px);
+  font-weight: 600;
+  line-height: 1.3;
+  opacity: 0.84;
+  text-wrap: pretty;
+}
+
+.lu-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 4px;
+}
+
+.lu-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.lu-pip {
+  width: 14px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.lu-pip.on {
+  background: var(--tone);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+/* The level this card gives blinks once the cards are still. */
+.lu-pip.new {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    0 0 8px var(--tone);
+  animation: lu-pip-new 700ms ease-in-out var(--tap-delay, 400ms) infinite alternate;
+}
+
+/* The pair hint, "אבולוציה עם ..." (level-up.ts `hintText`): beside the pips where there's room,
+   on its own line under them on a narrow phone, never wider than the card. */
+.lu-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  text-wrap: balance;
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: rgb(255 210 63 / 0.16);
+  color: var(--yellow);
+  font-size: 12px;
+  font-size: clamp(12px, 3.6cqw, 14px);
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.lu-hint-icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+
+/* The card's key, on a laptop only. */
+.lu-key {
+  flex: none;
+  align-self: center;
+  padding: 2px 9px;
+  font-size: 15px;
+  opacity: 0.8;
+}
+
+.level-up.touch .lu-key {
+  display: none;
+}
+
+@keyframes lu-card-in {
+  from {
+    opacity: 0;
+    translate: 0 26px;
+    scale: 0.92;
+  }
+}
+
+@keyframes lu-title-in {
+  from {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+
+@keyframes lu-star-in {
+  from {
+    rotate: -160deg;
+    scale: 0.2;
+  }
+}
+
+@keyframes lu-pip-new {
+  to {
+    opacity: 0.4;
+  }
+}
+
+@keyframes lu-glow {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level-up,
+  .lu-title,
+  .lu-star,
+  .lu-pip.new,
+  .lu-card[data-tone='evolve']::before {
+    animation: none;
+  }
+
+  /* A plain fade over the time presses are ignored for, without the slide. */
+  .lu-card {
+    animation: lu-card-in-still var(--tap-delay, 400ms) ease-out backwards;
+  }
+
+  .lu-card[data-tone='evolve']::before {
+    opacity: 0.7;
+  }
+}
+
+@keyframes lu-card-in-still {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ?debug (debug.ts): one small line under the HUD (which ends 120 px below the safe top with a
+   boss's bar), at
+   the play column's left edge inside the safe area. Numbers read left to right, so it's ltr.
+   Read-only: it takes no taps. */
+.debug-panel {
+  position: fixed;
+  top: calc(var(--inset-top) + 126px);
+  left: calc(var(--col-x) + var(--inset-left) + 12px);
+  z-index: 20;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: 600 12px/1.4 ui-monospace, Menlo, Consolas, monospace;
+  direction: ltr;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* "Turn the phone upright": covers everything on a touch device held sideways (ui/rotate.ts). The
+   phone is landscape here, so sizes follow the short side (vmin) and the content stays clear of the
+   notch, which is now on a side. */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(12px, 4vmin, 24px);
+  box-sizing: border-box;
+  padding: max(16px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+  background: var(--ink);
+  text-align: center;
+  direction: rtl;
+  font-size: clamp(20px, 6vmin, 30px);
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.rotate-overlay[hidden] {
+  display: none;
+}
+
+.rotate-overlay p {
+  margin: 0;
+  max-width: 22em;
+  text-wrap: balance;
+}
+
+.rotate-overlay svg {
+  width: clamp(88px, 28vmin, 150px);
+  height: auto;
+  flex: none;
+}
+
+.rotate-overlay .phone {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: turn-upright 2.4s ease-in-out infinite;
+}
+
+.rotate-overlay .arrow {
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The phone starts lying sideways and turns upright. */
+@keyframes turn-upright {
+  0%,
+  30% {
+    rotate: -90deg;
+  }
+  60%,
+  100% {
+    rotate: 0deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotate-overlay .phone {
+    animation: none;
+  }
+}

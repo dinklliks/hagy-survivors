@@ -1,0 +1,303 @@
+// Boot and wiring only: the street canvas and its follow camera, the scene (render/scene.ts) with
+// Hagy's photo from content.ts, the touch stick and the keys, the HUD, the screens and the level-up
+// cards, the frame loop and the run. Layers, bottom to top: canvas, touch pad, level-up cards, HUD
+// (and the `?debug` panel), screens, rotate overlay. When a step ends the run (`runOver`), the loop
+// stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
+// still (`loop.offer()`) under the cards until one is picked (`loop.choose`). The crowd's next
+// wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
+// follows the run (The Choir's too, in the same row). Beating The Choir ends the run with
+// `runOver` like a loss, and the result screen shows its win form. Each step's events sound their
+// slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
+// the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
+// Each step's events also burst particles (particles.ts), drawn over the scene, with a small
+// screen shake for the big ones; as many as the frame-time monitor (quality.ts) allows, which also
+// lowers the crowd's cap passed to `step` on a phone that can't keep up, and calmer under reduced
+// motion. When the run ends, its last bursts (The Choir going down) play out under the result.
+
+import './style.css'
+import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from './audio.ts'
+import { createDebugPanel, createFpsMeter, debugFlags, debugText, fillCrowd } from './debug.ts'
+import { bossHealthShare, shownBoss } from './game/bosses.ts'
+import { liveCount } from './game/enemies.ts'
+import { randomSeed } from './game/rng.ts'
+import { pairHint } from './game/offers.ts'
+import { isRaging, rageMeter } from './game/rage.ts'
+import { createRun, step, type Run } from './game/run.ts'
+import { MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
+import type { BossKindId, GameEvent } from './game/types.ts'
+import { xpToNext } from './game/xp.ts'
+import { bindKeyboard } from './input/keyboard.ts'
+import { createLoop, type LoopStatus } from './loop.ts'
+import { CONTENT } from './content.ts'
+import { createCanvas, type Scene } from './render/canvas.ts'
+import { createPhoto, photoUrl } from './render/hagy-face.ts'
+import {
+  busy,
+  clearParticles,
+  createParticles,
+  drawParticles,
+  emitEvents,
+  shakeOffset,
+  stepParticles,
+} from './render/particles.ts'
+import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
+import { createScene } from './render/scene.ts'
+import { createTouchControls } from './ui/controls.ts'
+import { bossBanner, bossName, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
+import { createRotateOverlay } from './ui/rotate.ts'
+import { createLevelUp, levelUpView } from './ui/level-up.ts'
+import { createScreens, screenFor } from './ui/screens.ts'
+
+const app = document.querySelector<HTMLDivElement>('#app')!
+const flags = debugFlags(location.search)
+
+/** Generic sounds download now; nothing plays until the first tap or key unlocks audio. */
+const audio = createAudio()
+audio.start()
+audio.loadVoices(CONTENT.voices)
+/** The slots of the step just run, a list reused every frame. */
+const stepSlots: OneShotSlot[] = []
+
+/** The particle pool (made once per page) and the frame-time monitor that sets the effects and the crowd's cap. */
+const particles = createParticles()
+const quality = createQuality()
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
+
+/** A new run; under `?stress` its crowd starts at the cap. */
+function newRun(): Run {
+  const r = createRun(randomSeed())
+  if (flags.stress) fillCrowd(r.enemies, quality.limits.enemyCap, r.hagy.x, r.hagy.y, r.seed, r.config.crowd)
+  return r
+}
+
+/** The run being played, or Hagy standing on the street behind the start screen. */
+let run: Run = newRun()
+
+const loop = createLoop(
+  (dt, input) => {
+    const events = step(run, dt, input, quality.limits)
+    observeFrame(quality, dt)
+    stepParticles(particles, dt)
+    emitEvents(particles, events, run, effects())
+    draw()
+    if (debug !== null) {
+      const fps = fpsMeter.frame(performance.now())
+      if (fps !== null) debug.update(debugText(fps, liveCount(run.enemies), quality.limits.enemyCap, qualityLabel(quality)))
+    }
+    for (const slot of slotsForStep(events, stepSlots)) audio.play(slot)
+    audio.setChantGain(chantGain(liveCount(run.enemies)))
+    for (const event of events) {
+      if (event.type === 'runOver') loop.stop()
+      else if (event.type === 'levelUp') offerCards()
+      else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
+    }
+  },
+  { onStatus },
+)
+
+const canvas = createCanvas()
+// Hagy's photo, if content.ts names one; the street is redrawn once it loads (it may be standing still).
+const hagyPhoto = createPhoto(photoUrl(CONTENT.hagyPhoto, import.meta.env.BASE_URL), () => draw())
+// The bosses' photos, by kind, for those content.ts names one.
+const bossPhotos = new Map(
+  CONTENT.bosses.map((b) => [b.id, createPhoto(photoUrl(b.photo, import.meta.env.BASE_URL), () => draw())]),
+)
+const scene = createScene({
+  hagyPhoto: () => hagyPhoto.image(),
+  calm: () => reducedMotion.matches,
+  bossPhoto: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null,
+})
+const controls = createTouchControls(loop.input, () => canvas.camera())
+const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digit) => levelUp.key(digit) })
+const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
+const screens = createScreens({ onStart: startRun, onResume: resume, onMute: toggleMute })
+const levelUp = createLevelUp({ onPick: pick })
+const rotate = createRotateOverlay()
+const debug = flags.debug ? createDebugPanel() : null
+const fpsMeter = createFpsMeter()
+app.append(canvas.el, controls.el, levelUp.el, hud.el, ...(debug !== null ? [debug.el] : []), screens.el, rotate.el)
+
+// ---------- Drawing ----------
+
+/** Made once, so a frame allocates no closure; it always draws the current run, particles on top. */
+const drawScene: Scene = (ctx, camera) => {
+  scene.draw(ctx, camera, run)
+  drawParticles(ctx, camera, particles)
+}
+/** The point the camera follows (Hagy, pushed by the screen shake), reused every frame. */
+const focus = { x: 0, y: 0 }
+const shake = { x: 0, y: 0 }
+
+function draw(): void {
+  shakeOffset(particles, shake)
+  focus.x = run.hagy.x + shake.x
+  focus.y = run.hagy.y + shake.y
+  canvas.follow(focus)
+  canvas.draw(drawScene)
+  const xpShare = xpRatio(run.xp, xpToNext(run.level, run.config.xp))
+  const rageShare = rageMeter(run.rage, run.rageLeft, run.config.rage.duration)
+  const boss = shownBoss(run)
+  hud.render(
+    run.elapsed,
+    run.hagy.health,
+    run.stats.hagy.maxHealth,
+    run.level,
+    xpShare,
+    rageShare,
+    isRaging(run),
+    boss === null ? null : bossName(CONTENT.bosses, boss),
+    bossHealthShare(run),
+  )
+}
+
+/** The crowd's next wave (a short banner) or a boss's warning (until it arrives). */
+function showBanner(event: Extract<GameEvent, { type: 'wave' | 'bossWarning' }>): void {
+  if (event.type === 'wave') hud.banner(waveBanner(event.wave, event.arrives, CONTENT.crowdNames), run.elapsed, WAVE_BANNER)
+  else hud.banner(bossBanner(bossName(CONTENT.bosses, event.boss), event.boss === 'choir'), run.elapsed, event.lead)
+}
+
+// ---------- Status ----------
+
+function onStatus(status: LoopStatus): void {
+  if (status.kind === 'paused' || status.kind === 'stopped') {
+    // Paused, the loop's `releaseAll` already stopped Hagy; stopped, the run is over. Forget what
+    // the keys and fingers held, so a finger still down must lift before it steers again.
+    keyboard.clear()
+    controls.clear()
+  }
+  if (status.kind === 'running') resendMove()
+  if (status.kind === 'stopped') startAfterglow()
+  const screen = screenFor(status, run.result, run.choice)
+  screens.show(screen)
+  levelUp.show(
+    screen.kind === 'levelUp' ? levelUpView(screen.choice, run.config, CONTENT.cards, (o) => pairHint(run, o)) : null,
+  )
+  hud.setVisible(status.kind !== 'stopped')
+  hud.setPausable(status.kind === 'running' || status.kind === 'countdown' || status.kind === 'choosing')
+  hud.setBannerShown(status.kind === 'running')
+  syncChant(status)
+}
+
+/**
+ * The loop drops actions until the run is going, so a thumb or key held through the countdown (or
+ * the start screen) lost its `move`. Send the current direction again.
+ */
+function resendMove(): void {
+  const pad = controls.view()
+  const vector = pad.stick !== null ? pad.vector : keyboard.vector()
+  if (vector.x !== 0 || vector.y !== 0) loop.input({ type: 'move', vector })
+}
+
+/** A touch device held sideways shows the rotate overlay and nothing starts under it. */
+function sideways(): boolean {
+  return rotate.update(window.innerWidth, window.innerHeight)
+}
+
+function startRun(): void {
+  if (sideways()) return
+  run = newRun()
+  clearParticles(particles)
+  draw()
+  // The chant starts at this crowd's volume, not the last run's.
+  audio.setChantGain(chantGain(liveCount(run.enemies)))
+  loop.start()
+}
+
+function resume(): void {
+  if (sideways()) return
+  loop.resume()
+}
+
+/**
+ * A level-up: the run holds still under the cards. The stick is forgotten (a thumb still down must
+ * lift before it steers again), but the keys held stay held, so a move key kept down carries on
+ * after the pick (`resendMove` when the run goes on).
+ */
+function offerCards(): void {
+  loop.offer()
+  controls.clear()
+}
+
+/** A card was picked (a tap or 1 / 2 / 3, late enough): the run goes on at once with it. */
+function pick(index: number): void {
+  if (index !== 0 && index !== 1 && index !== 2) return
+  loop.choose({ type: 'choose', index })
+}
+
+/**
+ * After the run ends the loop draws no more frames, so the last bursts (The Choir going down, the
+ * hit that ended him) play out here, under the result screen, until nothing is left in the air.
+ */
+let afterglowFrame = 0
+let afterglowLast = -1
+
+function startAfterglow(): void {
+  if (afterglowFrame !== 0 || !busy(particles)) return
+  afterglowLast = -1
+  afterglowFrame = requestAnimationFrame(afterglow)
+}
+
+function afterglow(now: number): void {
+  afterglowFrame = 0
+  // A new run took over, or the page went out of view: stop.
+  if (loop.status().kind !== 'stopped' || document.hidden) return
+  const dt = afterglowLast < 0 ? 0 : Math.min(MAX_FRAME_STEP, Math.max(0, now - afterglowLast))
+  afterglowLast = now
+  stepParticles(particles, dt)
+  draw()
+  if (busy(particles)) afterglowFrame = requestAnimationFrame(afterglow)
+}
+
+// ---------- Sound ----------
+
+function toggleMute(): void {
+  audio.setMuted(!audio.isMuted())
+  syncMute()
+  syncChant()
+}
+
+/** The HUD's and the screens' mute buttons show the same setting. */
+function syncMute(): void {
+  hud.setMuted(audio.isMuted())
+  screens.setMuted(audio.isMuted())
+}
+
+/**
+ * The chant plays while the run goes on or the cards are up, unmuted, with the page in view. The
+ * loop pauses a hidden page itself; this also covers the moment between hiding and that pause.
+ */
+function syncChant(status: LoopStatus = loop.status()): void {
+  audio.setChant(chantOn(status, audio.isMuted(), document.hidden))
+}
+
+document.addEventListener('visibilitychange', () => syncChant())
+window.addEventListener('pagehide', () => audio.setChant(false))
+
+/** Esc: pause a run that's going (or the cards), resume a paused one. */
+function togglePause(): void {
+  if (loop.status().kind === 'paused') resume()
+  else loop.pause()
+}
+
+// ---------- Layout ----------
+
+/** The HUD and the screens follow the play column and its safe area (style.css). */
+function layout(): void {
+  const camera = canvas.camera()
+  // Not measured yet (before the first resize, a hidden tab): keep the CSS defaults.
+  if (camera.column.width <= 0) return
+  const vars = columnVars(camera)
+  for (const [name, value] of Object.entries(vars)) document.documentElement.style.setProperty(name, value)
+}
+
+// A resize clears the canvas, so redraw. Turned sideways, the overlay covers everything: pause.
+const refresh = () => {
+  if (sideways()) loop.pause()
+  layout()
+  draw()
+}
+canvas.onResize(refresh)
+refresh()
+screens.show(screenFor(loop.status(), run.result))
+syncMute()

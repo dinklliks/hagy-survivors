@@ -1,0 +1,225 @@
+// The screens over the street: start, pause, the 3-2-1 countdown before a paused run goes on, and
+// the result when a run is over. One layer holds them all and shows the one the loop's status (and
+// the run's result) calls for (`screenFor`, pure for tests). Buttons only call back; main.ts wires
+// them to the loop. `screenFor` also says when the level-up cards show, but they are their own
+// layer (ui/level-up.ts, under the HUD); here that screen shows nothing. The result has two forms:
+// a loss (a red card, "הרחוב ניצח") and a win over The Choir (a golden card in a burst of rays,
+// confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם" (`resultView`).
+//
+// The layer covers the play column only (style.css reads main's column variables) and itself lets
+// taps through: only the start, pause and result panels take them, and with them their mute
+// button (so sound can be turned off before it ever plays), in the very spot of the HUD's. The
+// countdown takes none, so a thumb can land on the touch pad under it and be ready when the run
+// goes on.
+
+import { isTouchDevice } from '../device.ts'
+import { RESULT_TAP_DELAY } from '../game/tuning.ts'
+import type { Choice, RunResult } from '../game/types.ts'
+import type { LoopStatus } from '../loop.ts'
+import { formatClock } from './hud.ts'
+import { createMuteButton } from './mute-button.ts'
+
+export type Screen =
+  | { kind: 'start' }
+  | { kind: 'pause' }
+  | { kind: 'countdown'; count: number }
+  | { kind: 'result'; result: RunResult }
+  /** The level-up cards for the open choice (drawn by ui/level-up.ts, not by this layer). */
+  | { kind: 'levelUp'; choice: Choice }
+  | { kind: 'none' }
+
+/**
+ * The screen to show for the loop's status, the run's result and its open choice: stopped → the
+ * result if the run is over, otherwise start (before the first run); paused → pause (also when the
+ * pause came from the cards; resuming brings them back); the countdown → its number; choosing →
+ * the level-up cards for the open choice; running → nothing.
+ */
+export function screenFor(
+  status: LoopStatus,
+  result: RunResult | null = null,
+  choice: Choice | null = null,
+): Screen {
+  switch (status.kind) {
+    case 'stopped':
+      return result !== null ? { kind: 'result', result } : { kind: 'start' }
+    case 'paused':
+      return { kind: 'pause' }
+    case 'countdown':
+      return { kind: 'countdown', count: status.count }
+    case 'choosing':
+      return choice !== null ? { kind: 'levelUp', choice } : { kind: 'none' }
+    case 'running':
+      return { kind: 'none' }
+  }
+}
+
+/** The result screen's words and form for a run's result. */
+export interface ResultView {
+  readonly won: boolean
+  readonly title: string
+  readonly tagline: string
+}
+
+/** A loss: the street got him (this time). A win: The Choir is silenced. */
+export function resultView(result: RunResult): ResultView {
+  return result.won
+    ? { won: true, title: 'חאגאי ניצח!', tagline: 'המקהלה השתתקה. סוף סוף שקט ברחוב.' }
+    : { won: false, title: 'הרחוב ניצח', tagline: 'הפעם. חאגאי עוד יחזור.' }
+}
+
+export interface ScreenHandlers {
+  /** The start screen's button and the result screen's "עוד פעם": a new run. */
+  onStart(): void
+  /** The pause screen's button: the 3-2-1 countdown, then the run goes on. */
+  onResume(): void
+  /** The mute button on the start, pause and result screens. Main wires it to the audio's mute. */
+  onMute(): void
+}
+
+export interface Screens {
+  readonly el: HTMLDivElement
+  show(screen: Screen): void
+  /** Show the mute button as on or off. */
+  setMuted(muted: boolean): void
+}
+
+// A yellow card, tilted, with a shine: the game's mark.
+const CARD_ART = `
+<svg class="start-card" viewBox="0 0 80 100" aria-hidden="true">
+  <rect class="card-shadow" x="10" y="12" width="56" height="80" rx="8" />
+  <rect class="card-face" x="6" y="6" width="56" height="80" rx="8" />
+  <path class="card-shine" d="M16 16h12l-12 22z" />
+</svg>`
+const PLAY_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.2-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z" /></svg>`
+const AGAIN_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5V10H9" /><path d="M4.3 14.5a8 8 0 1 0 1.9-8.3L3.5 10" /></g></svg>`
+// A red card: the street sent him off.
+const RED_CARD_ART = `
+<svg class="result-card loss-card" viewBox="0 0 80 100" aria-hidden="true">
+  <rect class="card-shadow" x="10" y="12" width="56" height="80" rx="8" />
+  <rect class="card-face card-red" x="6" y="6" width="56" height="80" rx="8" />
+  <path class="card-shine" d="M16 16h12l-12 22z" />
+</svg>`
+// A golden card held up in a burst of rays: he beat the whole street.
+const WIN_ART = `
+<div class="win-art" aria-hidden="true">
+  <svg class="win-rays" viewBox="-50 -50 100 100">
+    <g>${Array.from({ length: 12 }, (_, k) => `<path d="M0 0L-5 -48L5 -48Z" transform="rotate(${k * 30})" />`).join('')}</g>
+  </svg>
+  <svg class="result-card win-card" viewBox="0 0 80 100">
+    <rect class="card-shadow" x="10" y="12" width="56" height="80" rx="8" />
+    <rect class="card-face card-gold" x="6" y="6" width="56" height="80" rx="8" />
+    <path class="card-star" d="M34 30l5.3 10.8 11.9 1.7-8.6 8.4 2 11.8L34 57.1l-10.6 5.6 2-11.8-8.6-8.4 11.9-1.7z" />
+    <path class="card-shine" d="M16 16h12l-12 22z" />
+  </svg>
+</div>`
+// Confetti over the win: a dozen pieces in the game's colours, each with its own lane and timing (style.css).
+const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</div>`
+const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
+
+/** How to walk: a thumb on a phone, the keys on a laptop. */
+function howTo(touch: boolean): string {
+  return touch
+    ? `<span class="howto-icon" aria-hidden="true"></span>גררו אגודל בכל מקום על המסך כדי ללכת`
+    : `<kbd>WASD</kbd> או חיצים ללכת · <kbd>Esc</kbd> הפסקה`
+}
+
+export function createScreens(handlers: ScreenHandlers, touch: () => boolean = () => isTouchDevice()): Screens {
+  const el = document.createElement('div')
+  el.className = 'screens'
+  el.innerHTML = `
+    <section class="screen screen-start" aria-labelledby="start-title" hidden>
+      ${CARD_ART}
+      <h1 id="start-title" class="game-title"><span>חאגאי</span><span class="title-accent">נגד כולם</span></h1>
+      <p class="screen-tagline">כל הרחוב צועק עליו. תחזיקו מעמד.</p>
+      <button type="button" class="screen-button start-button">${PLAY_ICON}<span>יאללה, משחקים</span></button>
+      <p class="screen-howto start-howto"></p>
+    </section>
+    <section class="screen screen-pause" aria-labelledby="pause-title" hidden>
+      <div class="pause-badge" aria-hidden="true">${PAUSE_ICON}</div>
+      <h2 id="pause-title">הפסקה</h2>
+      <button type="button" class="screen-button resume-button">${PLAY_ICON}<span>ממשיכים</span></button>
+      <p class="screen-howto pause-howto" hidden><kbd>Esc</kbd> להמשך</p>
+    </section>
+    <div class="screen-countdown" aria-live="assertive" hidden><span class="count-number"></span></div>
+    <section class="screen screen-result" aria-labelledby="result-title" hidden>
+      ${CONFETTI}
+      ${RED_CARD_ART}
+      ${WIN_ART}
+      <h2 id="result-title">הרחוב ניצח</h2>
+      <p class="screen-tagline result-tagline">הפעם. חאגאי עוד יחזור.</p>
+      <dl class="result-stats">
+        <div class="result-stat"><dt>זמן</dt><dd class="result-time" dir="ltr">0:00</dd></div>
+        <div class="result-stat"><dt>רמה</dt><dd class="result-level">1</dd></div>
+        <div class="result-stat"><dt>הושתקו</dt><dd class="result-kills">0</dd></div>
+      </dl>
+      <button type="button" class="screen-button again-button">${AGAIN_ICON}<span>עוד פעם</span></button>
+    </section>`
+  const start = el.querySelector<HTMLElement>('.screen-start')!
+  const pause = el.querySelector<HTMLElement>('.screen-pause')!
+  const countdown = el.querySelector<HTMLDivElement>('.screen-countdown')!
+  const countNumber = el.querySelector<HTMLSpanElement>('.count-number')!
+  const startHowTo = el.querySelector<HTMLParagraphElement>('.start-howto')!
+  const pauseHowTo = el.querySelector<HTMLParagraphElement>('.pause-howto')!
+  const result = el.querySelector<HTMLElement>('.screen-result')!
+  const resultTitle = el.querySelector<HTMLElement>('#result-title')!
+  const resultTagline = el.querySelector<HTMLElement>('.result-tagline')!
+  const resultTime = el.querySelector<HTMLElement>('.result-time')!
+  const resultLevel = el.querySelector<HTMLElement>('.result-level')!
+  const resultKills = el.querySelector<HTMLElement>('.result-kills')!
+  const startButton = el.querySelector<HTMLButtonElement>('.start-button')!
+  const resumeButton = el.querySelector<HTMLButtonElement>('.resume-button')!
+  const againButton = el.querySelector<HTMLButtonElement>('.again-button')!
+  startButton.addEventListener('click', () => handlers.onStart())
+  resumeButton.addEventListener('click', () => handlers.onResume())
+  // The button fades in over the same delay its presses are ignored for (style.css).
+  againButton.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
+  let resultShownAt = -Infinity
+  againButton.addEventListener('click', () => {
+    if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
+    handlers.onStart()
+  })
+  const mute = createMuteButton(() => handlers.onMute(), 'screen-mute')
+  mute.el.hidden = true
+  el.append(mute.el)
+  let current: Screen['kind'] = 'none'
+
+  return {
+    el,
+    show(screen) {
+      if (screen.kind === 'result' && current !== 'result') resultShownAt = performance.now()
+      current = screen.kind
+      start.hidden = screen.kind !== 'start'
+      pause.hidden = screen.kind !== 'pause'
+      countdown.hidden = screen.kind !== 'countdown'
+      result.hidden = screen.kind !== 'result'
+      mute.el.hidden = screen.kind !== 'start' && screen.kind !== 'pause' && screen.kind !== 'result'
+      if (screen.kind === 'result') {
+        const view = resultView(screen.result)
+        // The win form swaps the red card for the golden one and lights the screen up (style.css).
+        result.classList.toggle('won', view.won)
+        resultTitle.textContent = view.title
+        resultTagline.textContent = view.tagline
+        resultTime.textContent = formatClock(screen.result.elapsed)
+        resultLevel.textContent = String(screen.result.level)
+        resultKills.textContent = String(screen.result.kills)
+      }
+      // Read each time: a laptop with a touch screen may switch.
+      const isTouch = touch()
+      if (screen.kind === 'start') startHowTo.innerHTML = howTo(isTouch)
+      if (screen.kind === 'pause') pauseHowTo.hidden = isTouch
+      if (screen.kind === 'countdown' && countNumber.textContent !== String(screen.count)) {
+        countNumber.textContent = String(screen.count)
+        // Restart the pop for each new number.
+        countNumber.classList.remove('pop')
+        void countNumber.offsetWidth
+        countNumber.classList.add('pop')
+      }
+      if (screen.kind !== 'countdown') countNumber.textContent = ''
+      // Enter presses the screen's button. Keys only: a focus ring on a phone looks like a bug.
+      if (!isTouch && screen.kind === 'start') startButton.focus({ preventScroll: true })
+      if (!isTouch && screen.kind === 'pause') resumeButton.focus({ preventScroll: true })
+      if (!isTouch && screen.kind === 'result') againButton.focus({ preventScroll: true })
+    },
+    setMuted: mute.setMuted,
+  }
+}

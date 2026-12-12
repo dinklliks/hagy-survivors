@@ -1,0 +1,376 @@
+// The level-up cards: when Hagy reaches a level the run holds still (the loop's `choosing`) and
+// this layer shows the choice's 3 cards, stacked on a phone held upright, each one big tap target
+// with its icon, name, what it does, its level pips and the pair hint ("אבולוציה עם ...": the
+// other half of an evolution he already holds, from offers.ts `pairHint`). A pick
+// (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`.
+//
+// A pick counts only for a press that *began* at least LEVEL_UP_TAP_DELAY after the cards appeared
+// (`pickAllowed`), so a thumb that was steering, or a key already down, never picks by accident,
+// even when it lifts over a card. The cards' entrance takes the same time (style.css).
+//
+// The layer covers the play column above the touch pad and under the HUD (so the pause button
+// still works), and takes every tap over it, so no stick starts under the cards. Its content sits
+// below the HUD and clear of the home indicator. `pickAllowed`, `cardView` and `levelUpView` are
+// pure for tests (with `hintText`); `createLevelUp` touches the DOM and is checked in the dev server.
+
+import { CONTENT, type CardContent } from '../content.ts'
+import { isTouchDevice } from '../device.ts'
+import type { RunConfig } from '../game/run.ts'
+import { LEVEL_UP_TAP_DELAY } from '../game/tuning.ts'
+import type { Choice, EvolvedWeaponId, FillerId, Ms, Offer, PassiveId, WeaponId } from '../game/types.ts'
+import { offerKey, type PairHint } from '../game/offers.ts'
+import { topLevel } from '../game/weapons.ts'
+
+/**
+ * Whether a press that began at `pressedAt` may pick a card shown at `shownAt` (both on the same
+ * clock, in ms): only one that began at least `delay` after the cards appeared. A press with no
+ * known start (or cards never shown) picks nothing.
+ */
+export function pickAllowed(shownAt: Ms, pressedAt: Ms, delay: Ms = LEVEL_UP_TAP_DELAY): boolean {
+  return Number.isFinite(shownAt) && Number.isFinite(pressedAt) && pressedAt - shownAt >= delay
+}
+
+/** A card's colour family: yellow weapons, mint passives, a glowing red evolution, plain fillers. */
+export type CardTone = 'weapon' | 'passive' | 'evolve' | 'filler'
+
+/** Which drawing a card shows (the weapon, passive, evolved form or filler it gives). */
+export type CardIcon = WeaponId | PassiveId | EvolvedWeaponId | FillerId
+
+/** Everything one card shows. */
+export interface CardView {
+  /** `offerKey` of its offer. */
+  readonly key: string
+  readonly tone: CardTone
+  readonly icon: CardIcon
+  /** The small label by the name: new, an upgrade, an evolution, a bonus. */
+  readonly badge: string
+  readonly name: string
+  readonly text: string
+  /** Level pips: `level` of `top` filled (the last filled one is the level this card gives); none for evolutions and fillers. */
+  readonly pips: { readonly level: number; readonly top: number } | null
+  /** The pair hint ("אבולוציה עם כיס גדול", from `pairHint` via `hintText`); `null` hides it. */
+  readonly hint: string | null
+}
+
+/** The layer's content: the level reached and its cards, in order (the keys 1, 2, 3). */
+export interface LevelUpView {
+  readonly level: number
+  readonly cards: readonly CardView[]
+}
+
+const BADGES = {
+  newWeapon: 'נשק חדש',
+  newPassive: 'חדש',
+  upgrade: 'שדרוג',
+  evolve: 'אבולוציה!',
+  filler: 'בונוס',
+} as const
+
+/**
+ * The pair hint's words: "אבולוציה עם" and the name of the half he holds. Short, so it fits the
+ * card's foot on a 320 px phone (the names are a few words, content.ts).
+ */
+export function hintText(hint: PairHint, text: CardContent = CONTENT.cards): string {
+  const held = hint.held.kind === 'weapon' ? text.weapons[hint.held.id] : text.passives[hint.held.id]
+  return `אבולוציה עם ${held.name}`
+}
+
+/**
+ * What `offer`'s card shows. `config` gives the top levels (weapons may differ), `text` the words,
+ * `pair` the pair hint (offers.ts `pairHint`), if any.
+ */
+export function cardView(
+  offer: Offer,
+  config: RunConfig,
+  text: CardContent = CONTENT.cards,
+  pair: PairHint | null = null,
+): CardView {
+  const key = offerKey(offer)
+  const hint = pair === null ? null : hintText(pair, text)
+  switch (offer.kind) {
+    case 'weapon': {
+      const words = text.weapons[offer.id]
+      return {
+        key,
+        tone: 'weapon',
+        icon: offer.id,
+        badge: offer.level <= 1 ? BADGES.newWeapon : BADGES.upgrade,
+        name: words.name,
+        text: words.text,
+        pips: { level: offer.level, top: topLevel(config.weapons[offer.id]) },
+        hint,
+      }
+    }
+    case 'passive': {
+      const words = text.passives[offer.id]
+      return {
+        key,
+        tone: 'passive',
+        icon: offer.id,
+        badge: offer.level <= 1 ? BADGES.newPassive : BADGES.upgrade,
+        name: words.name,
+        text: words.text,
+        pips: { level: offer.level, top: config.offers.passiveLevels },
+        hint,
+      }
+    }
+    case 'evolve': {
+      // A weapon with no evolved form yet is never offered one; if it were, its own card stands in.
+      const evolved = config.weapons[offer.id].evolved
+      const words = evolved === null ? text.weapons[offer.id] : text.evolved[evolved]
+      const icon = evolved ?? offer.id
+      return { key, tone: 'evolve', icon, badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint: null }
+    }
+    case 'filler': {
+      const words = text.fillers[offer.id]
+      return { key, tone: 'filler', icon: offer.id, badge: BADGES.filler, name: words.name, text: words.text, pips: null, hint: null }
+    }
+  }
+}
+
+/**
+ * The layer's content for an open choice. `pair` gives each offer's pair hint (main passes
+ * `(offer) => pairHint(run, offer)`); without it no card shows one.
+ */
+export function levelUpView(
+  choice: Choice,
+  config: RunConfig,
+  text: CardContent = CONTENT.cards,
+  pair: (offer: Offer) => PairHint | null = () => null,
+): LevelUpView {
+  return { level: choice.level, cards: choice.offers.map((offer) => cardView(offer, config, text, pair(offer))) }
+}
+
+/** The pips' spoken form: "רמה 3 מתוך 5". */
+export function pipsLabel(level: number, top: number): string {
+  return `רמה ${level} מתוך ${top}`
+}
+
+// ---------- Drawing ----------
+
+// Each card's art, in a 48 × 48 box. Plain SVG, so it is crisp at any pixel ratio.
+const INK = '#1d1d27'
+const card = (fill: string, angle: number) => `
+  <g transform="rotate(${angle} 24 24)">
+    <rect x="13.5" y="7.5" width="22" height="32" rx="4" fill="rgb(0 0 0 / 0.35)" transform="translate(2.5 3)" />
+    <rect x="13.5" y="7.5" width="22" height="32" rx="4" fill="${fill}" stroke="${INK}" stroke-width="2.5" />
+    <path d="M18 12h6l-6 10z" fill="rgb(255 255 255 / 0.6)" />
+  </g>`
+const spark = (x: number, y: number, r: number) =>
+  `<path d="M${x} ${y - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#fff6c9" />`
+
+/** The whistle: a silver referee's whistle on its cord, blowing sound rings. */
+const whistle = (rings: string) => `
+  ${rings}
+  <path d="M30 31c3 4 7 7 12 8" fill="none" stroke="#ff4b4b" stroke-width="2.4" stroke-linecap="round" />
+  <path d="M6 21h14v-5h9v5a10 10 0 1 1-17.3 6.8H6z" fill="#d9dde8" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+  <circle cx="22" cy="29" r="4" fill="#9aa3b5" stroke="${INK}" stroke-width="2" />
+  <path d="M9 23.5h8" stroke="#fff" stroke-width="2" stroke-linecap="round" />`
+const WHISTLE_RINGS = `
+  <g fill="none" stroke="#9fe8ff" stroke-linecap="round">
+    <path d="M33 11a9 9 0 0 1 6 6" stroke-width="2.6" />
+    <path d="M35 4a16 16 0 0 1 10 10" stroke-width="2.4" opacity="0.6" />
+  </g>`
+
+const ICONS: Record<CardIcon, string> = {
+  card: card('#ffd23f', -12),
+  'red-card': `${card('#ff4b4b', 10)}${spark(9, 12, 6)}${spark(40, 36, 5)}${spark(39, 9, 3.5)}`,
+  whistle: whistle(WHISTLE_RINGS),
+  'final-whistle': `
+    <g fill="none" stroke="#ff7a3d" stroke-linecap="round">
+      <circle cx="22" cy="28" r="19" stroke-width="2.6" opacity="0.5" />
+      <path d="M33 11a9 9 0 0 1 6 6" stroke-width="3" />
+      <path d="M35 4a16 16 0 0 1 10 10" stroke-width="2.6" />
+    </g>
+    ${whistle('')}
+    ${spark(8, 9, 5)}`,
+  steam: `
+    <circle cx="24" cy="27" r="19" fill="rgb(255 120 80 / 0.28)" stroke="#ff8a5c" stroke-width="2" stroke-dasharray="4 3" />
+    <g fill="#f4f2ea" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M11 30a6 6 0 0 1 3-11 8 8 0 0 1 14-4 7 7 0 0 1 11 5 6 6 0 0 1-1 11z" />
+    </g>
+    <g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round">
+      <path d="M16 41c-2-2 2-4 0-6" />
+      <path d="M24 44c-2-2 2-4 0-6" />
+      <path d="M32 41c-2-2 2-4 0-6" />
+    </g>`,
+  slipper: `
+    <path d="M3 30c4-6 6-12 7-20M8 36c5-4 8-8 10-14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.6" />
+    <g transform="rotate(32 28 24)">
+      <path d="M28 4c6 0 9 5 9 12v16c0 7-4 12-9 12s-9-5-9-12V16c0-7 3-12 9-12z" fill="#ff7b29" stroke="${INK}" stroke-width="2.4" />
+      <path d="M19.5 15h17v7h-17z" fill="#f4f2ea" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />
+      <path d="M24 30v9" stroke="rgb(255 255 255 / 0.45)" stroke-width="2.4" stroke-linecap="round" />
+    </g>`,
+  pocket: `
+    <g stroke="${INK}" stroke-width="2.2">
+      <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />
+      <rect x="23" y="4" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(10 29 13)" />
+      <path d="M8 19h32v13a9 9 0 0 1-9 9H17a9 9 0 0 1-9-9z" fill="#4d7cff" />
+      <path d="M8 19h32l-3 7H11z" fill="#3a63d8" />
+    </g>
+    <path d="M14 30h20" stroke="rgb(255 255 255 / 0.45)" stroke-width="2" stroke-dasharray="3 3" />`,
+  lungs: `
+    <g fill="none" stroke="#66e8c2" stroke-linecap="round">
+      <circle cx="24" cy="24" r="19" stroke-width="2.5" opacity="0.45" />
+      <circle cx="24" cy="24" r="13" stroke-width="3" opacity="0.75" />
+    </g>
+    <circle cx="24" cy="24" r="7" fill="#66e8c2" stroke="${INK}" stroke-width="2.2" />
+    <path d="M38 8l4-4M41 14l5-1M34 5l1-4" stroke="#fff" stroke-width="2.4" stroke-linecap="round" />`,
+  legs: `
+    <path d="M3 20h9M1 27h9M4 34h7" stroke="#fff" stroke-width="2.6" stroke-linecap="round" opacity="0.8" />
+    <path d="M14 33c0-3 2-5 4-5h4l3-10h7l2 7c5 1 9 3 11 6 1 2 0 5-2 5H16c-1 0-2-1-2-3z" fill="#ff8a3d" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M14 36h31" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" />
+    <path d="M14 36c0 2 1 3 3 3h25c2 0 3-1 3-3" fill="#fff" stroke="${INK}" stroke-width="2.2" />
+    <path d="M27 24h5M26 28h6" stroke="#fff" stroke-width="2" stroke-linecap="round" />`,
+  health: `
+    <path d="M24 41s-15-9.2-18.6-18.8C2.8 15.2 7.2 8 14.4 8c4 0 7.2 2.2 9.6 5.6C26.4 10.2 29.6 8 33.6 8c7.2 0 11.6 7.2 9 14.2C39 31.8 24 41 24 41z" fill="#ff5a5f" stroke="${INK}" stroke-width="2.4" />
+    <path d="M12 16c1-3 3-4 5-4" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.6" stroke-linecap="round" fill="none" />
+    <path d="M24 19v12M18 25h12" stroke="#fff" stroke-width="3.4" stroke-linecap="round" />`,
+  rage: `
+    <path d="M24 43c-9 0-15-6-15-14 0-7 5-11 7-17 1 4 3 6 5 7 0-6 3-11 8-15 0 7 5 10 8 15 2 3 3 6 3 10 0 8-7 14-16 14z" fill="#ff4b4b" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M24 43c-5 0-8-3-8-8 0-4 3-6 4-9 1 2 2 3 4 4 0-3 2-6 4-8 1 4 4 6 4 10 0 6-3 11-8 11z" fill="#ffd23f" />`,
+  vacuum: `
+    <path d="M10 8v16a14 14 0 0 0 28 0V8h-9v16a5 5 0 0 1-10 0V8z" fill="#ff4b4b" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M10 8h9v7h-9zM29 8h9v7h-9z" fill="#d9dde8" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <g fill="#66e8c2" stroke="${INK}" stroke-width="1.6">
+      <circle cx="24" cy="44" r="3" />
+      <circle cx="9" cy="40" r="2.4" />
+      <circle cx="39" cy="40" r="2.4" />
+    </g>`,
+}
+
+const STAR_ICON = `<svg class="lu-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z" /></svg>`
+const LINK_ICON = `<svg class="lu-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" /></g></svg>`
+
+export interface LevelUpHandlers {
+  /** A card was picked (by its place, 0..2), by a press that began late enough. */
+  onPick(index: number): void
+}
+
+export interface LevelUp {
+  /** Add it above the touch pad and under the HUD. */
+  readonly el: HTMLDivElement
+  /**
+   * Shows `view`'s cards, or hides the layer for `null`. Cards that appear (from hidden, or for a
+   * new level) start the LEVEL_UP_TAP_DELAY afresh; showing the same level again changes nothing.
+   */
+  show(view: LevelUpView | null): void
+  /** A digit key went down: picks that card (1 is the first), under the same delay as a tap. */
+  key(digit: 1 | 2 | 3): void
+}
+
+export interface LevelUpOptions {
+  /** The clock presses and the cards' appearance are measured on. */
+  now?: () => Ms
+  /** Touch devices hide the key numbers. Read each time the cards appear. */
+  touch?: () => boolean
+}
+
+export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions = {}): LevelUp {
+  const now = options.now ?? (() => performance.now())
+  const touch = options.touch ?? (() => isTouchDevice())
+
+  const el = document.createElement('div')
+  el.className = 'level-up'
+  el.hidden = true
+  el.style.setProperty('--tap-delay', `${LEVEL_UP_TAP_DELAY}ms`)
+  el.innerHTML = `
+    <section class="lu-panel" role="dialog" aria-labelledby="lu-title" aria-describedby="lu-sub">
+      <header class="lu-head">
+        <h2 id="lu-title" class="lu-title">${STAR_ICON}<span>רמה <span class="lu-level" dir="ltr">2</span>!</span></h2>
+        <p id="lu-sub" class="lu-sub">בחרו קלף אחד<span class="lu-sub-keys"> · מקשים <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></p>
+      </header>
+      <div class="lu-cards"></div>
+    </section>`
+  const levelText = el.querySelector<HTMLSpanElement>('.lu-level')!
+  const subKeys = el.querySelector<HTMLSpanElement>('.lu-sub-keys')!
+  const list = el.querySelector<HTMLDivElement>('.lu-cards')!
+
+  /** When the cards on screen appeared (-Infinity while hidden). */
+  let shownAt = -Infinity
+  let shownLevel = -1
+  let count = 0
+  /** Per card, when the press on it began (null: no press began on it since it appeared). */
+  const pressedAt: (Ms | null)[] = []
+
+  // The layer itself takes every tap over it (style.css), so none reaches the stick under it. A
+  // press on a card notes when it began.
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const card = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-card')
+    if (card === null || card === undefined) return
+    const index = Number(card.dataset.index)
+    pressedAt[index] = now()
+  })
+  el.addEventListener('contextmenu', (e) => e.preventDefault())
+  list.addEventListener('click', (e) => {
+    const card = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-card')
+    if (card === null || card === undefined) return
+    const index = Number(card.dataset.index)
+    // Enter or Space on a focused card (detail 0) begins its press now.
+    const began = e.detail === 0 ? now() : pressedAt[index]
+    if (began !== null && began !== undefined) tryPick(index, began)
+  })
+
+  function tryPick(index: number, began: Ms): void {
+    if (el.hidden || index < 0 || index >= count) return
+    if (!pickAllowed(shownAt, began)) return
+    handlers.onPick(index)
+  }
+
+  function cardHtml(view: CardView, index: number): string {
+    const pips =
+      view.pips === null
+        ? ''
+        : `<span class="lu-pips" role="img" aria-label="${pipsLabel(view.pips.level, view.pips.top)}">${Array.from(
+            { length: view.pips.top },
+            (_, k) => `<span class="lu-pip${k < view.pips!.level ? ' on' : ''}${k === view.pips!.level - 1 ? ' new' : ''}"></span>`,
+          ).join('')}</span>`
+    const hint = view.hint === null ? '' : `<span class="lu-hint">${LINK_ICON}<span>${escapeHtml(view.hint)}</span></span>`
+    const foot = pips === '' && hint === '' ? '' : `<span class="lu-foot">${pips}${hint}</span>`
+    return `
+      <button type="button" class="lu-card" data-index="${index}" data-tone="${view.tone}" style="--i: ${index}">
+        <span class="lu-icon" aria-hidden="true"><svg viewBox="0 0 48 48">${ICONS[view.icon]}</svg></span>
+        <span class="lu-body">
+          <span class="lu-name-row"><span class="lu-name">${escapeHtml(view.name)}</span><span class="lu-badge">${escapeHtml(view.badge)}</span></span>
+          <span class="lu-text">${escapeHtml(view.text)}</span>
+          ${foot}
+        </span>
+        <kbd class="lu-key" aria-hidden="true">${index + 1}</kbd>
+      </button>`
+  }
+
+  return {
+    el,
+    show(view) {
+      if (view === null) {
+        el.hidden = true
+        shownAt = -Infinity
+        shownLevel = -1
+        return
+      }
+      if (!el.hidden && view.level === shownLevel) return
+      shownAt = now()
+      shownLevel = view.level
+      count = view.cards.length
+      pressedAt.length = 0
+      levelText.textContent = String(view.level)
+      list.innerHTML = view.cards.map(cardHtml).join('')
+      // Read each time: a laptop with a touch screen may switch.
+      const isTouch = touch()
+      el.classList.toggle('touch', isTouch)
+      subKeys.hidden = isTouch
+      el.hidden = false
+    },
+    key(digit) {
+      tryPick(digit - 1, now())
+    },
+  }
+}
+
+const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
+
+/** The group's words from content.ts go in as text, never as markup. */
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ESCAPES[c])
+}

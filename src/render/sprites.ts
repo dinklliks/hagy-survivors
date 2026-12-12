@@ -1,0 +1,556 @@
+// The shouters' looks: each kind is painted once into a small sprite sheet (two walk frames and a
+// white hit-flash frame, facing right, then the same three mirrored to face left) at the screen's
+// device pixels per metre, then stamped with `drawImage`. A sheet is repainted only when the scale
+// or the pixel ratio changes (a rotation, a laptop window resized), never per frame.
+//
+// Each kind has its own silhouette and colours, so they read apart at a glance on a phone:
+// - kid: small, a big round head in a blue cap, a pink shirt, both arms up shouting;
+// - scooter rider: low and wide on a cyan kick scooter, a lime helmet, a violet hoodie, speed lines;
+// - megaphone person: big and tall, a green shirt, a raised fist, a white-and-red megaphone with
+//   shout rings.
+// Every shape has a dark outline, so they stand off the grey street. Nobody is yellow: that's
+// Hagy's colour.
+// Bosses have no sheet: they are big bobbleheads with a face (render/scene.ts).
+//
+// The art is drawn in metres around the shouter's ground point (its position in the pool), facing
+// right with +y down.
+//
+// The "שקט" XP tokens are stamped the same way (`createTokenSprites`): a rounded sign with the
+// word on it, in three sizes by what it's worth (mint, then sky blue, then a big white one for XP
+// folded together), each sheet holding its ground shadow and its body as two frames, so the body
+// can bob over a still shadow. The word is painted in device pixels (not scaled from metres), so
+// it's crisp; on a 390 px phone the smallest sign is about 32 x 18 CSS px with 13 px bold letters
+// (27 x 14 px with 11 px letters on a 320 px one).
+//
+// `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier` and `tokenBob`
+// are pure and tested; painting touches the DOM and is checked in the dev server.
+
+import { MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
+import type { Ms, ShouterKindId } from '../game/types.ts'
+
+// ---------- Pure helpers ----------
+
+/** A sprite's extent around the ground point, in metres (left and right are the same, so it mirrors in place). */
+export interface SpriteBox {
+  readonly halfWidth: number
+  /** How far it reaches above the ground point. */
+  readonly top: number
+  /** How far it reaches below it (feet, the shadow). */
+  readonly bottom: number
+}
+
+/** One frame's size and the ground point inside it, in whole sheet (device) pixels. */
+export interface SpriteMetrics {
+  readonly width: number
+  readonly height: number
+  readonly anchorX: number
+  readonly anchorY: number
+}
+
+/**
+ * A frame's pixel size at `ppm` pixels per metre, rounded up so nothing is cut off. The width is
+ * even and the anchor sits exactly in its middle, so a mirrored frame keeps the same anchor; the
+ * anchor is a whole pixel, so a snapped stamp lands on whole device pixels.
+ */
+export function spriteMetrics(box: SpriteBox, ppm: number): SpriteMetrics {
+  const p = ppm > 0 ? ppm : 1
+  const half = Math.max(1, Math.ceil(box.halfWidth * p))
+  const above = Math.max(1, Math.ceil(box.top * p))
+  const below = Math.max(0, Math.ceil(box.bottom * p))
+  return { width: 2 * half, height: above + below, anchorX: half, anchorY: above }
+}
+
+/** Sheet pixels per metre for a camera scale (CSS px per metre) at a pixel ratio, capped at MAX_SPRITE_PPM. */
+export function spritePpm(scale: number, dpr: number): number {
+  return Math.min(MAX_SPRITE_PPM, Math.max(1, scale * (dpr > 0 ? dpr : 1)))
+}
+
+/** The frames of a sheet, per facing: two walk frames, then the white hit flash. */
+export type SpriteFrame = 0 | 1 | 2
+export const FLASH_FRAME = 2 satisfies SpriteFrame
+/** Frames per facing; a sheet holds both facings, right first. */
+export const FRAMES_PER_FACING = 3
+
+/** A frame's column in its sheet: right-facing frames first, then the mirrored left-facing ones. */
+export function frameColumn(frame: SpriteFrame, right: boolean): number {
+  return (right ? 0 : FRAMES_PER_FACING) + frame
+}
+
+/** Spreads neighbours' steps apart (the golden ratio), so a crowd doesn't march in step. */
+const STEP_SPREAD = 0.618034
+
+/**
+ * Which walk frame (0 or 1) shouter `slot` shows at run time `elapsed`, each frame lasting
+ * `period` ms. Driven by the run clock, so the crowd freezes on pause and once the run is over.
+ */
+export function walkStep(elapsed: Ms, slot: number, period: Ms): 0 | 1 {
+  if (!(period > 0)) return 0
+  return (Math.floor(Math.max(0, elapsed) / period + slot * STEP_SPREAD) & 1) as 0 | 1
+}
+
+/**
+ * Whether a shouter faces right, given its last facing and how far Hagy is to its right (`dx`,
+ * metres; negative is to its left). It turns only once he is past `deadBand` on the other side.
+ */
+export function faceRight(wasRight: boolean, dx: number, deadBand: number): boolean {
+  if (dx > deadBand) return true
+  if (dx < -deadBand) return false
+  return wasRight
+}
+
+// ---------- The art ----------
+
+type Ctx = CanvasRenderingContext2D
+type Step = 0 | 1
+
+interface KindArt {
+  readonly box: SpriteBox
+  /** The shadow on the ground under it (radii in metres), painted under the body. */
+  readonly shadowX: number
+  readonly shadowY: number
+  /** Paints the body facing right, around the ground point, in metres. */
+  readonly body: (ctx: Ctx, step: Step) => void
+}
+
+const INK = '#1d1d27'
+/** Outline width, in metres: about 1.5 CSS px on a phone. */
+const OUT = 0.045
+const SHADOW = 'rgba(0, 0, 0, 0.32)'
+const FLASH = 'rgba(255, 255, 255, 0.92)'
+
+/** A limb or a torso: a round-capped thick line with an outline. */
+function capsule(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, width: number, fill: string): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x1, y1)
+  ctx.lineTo(x2, y2)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = width + OUT
+  ctx.stroke()
+  ctx.strokeStyle = fill
+  ctx.lineWidth = Math.max(0.01, width - OUT)
+  ctx.stroke()
+}
+
+/** Fills the current path, then outlines it (or not). */
+function finish(ctx: Ctx, fill: string, outline = true): void {
+  ctx.fillStyle = fill
+  ctx.fill()
+  if (outline) {
+    ctx.strokeStyle = INK
+    ctx.lineWidth = OUT
+    ctx.lineJoin = 'round'
+    ctx.stroke()
+  }
+}
+
+function disc(ctx: Ctx, x: number, y: number, r: number, fill: string, outline = true): void {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  finish(ctx, fill, outline)
+}
+
+function oval(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: string, outline = true): void {
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2)
+  finish(ctx, fill, outline)
+}
+
+/** A rounded rectangle (by hand: `roundRect` is missing on older iPhones). */
+function box(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, fill: string, outline = true): void {
+  const rr = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + rr, y)
+  ctx.arcTo(x + w, y, x + w, y + h, rr)
+  ctx.arcTo(x + w, y + h, x, y + h, rr)
+  ctx.arcTo(x, y + h, x, y, rr)
+  ctx.arcTo(x, y, x + w, y, rr)
+  ctx.closePath()
+  finish(ctx, fill, outline)
+}
+
+/** The top half of a circle (a cap, a helmet, hair), closed along its flat side. */
+function dome(ctx: Ctx, x: number, y: number, r: number, fill: string): void {
+  ctx.beginPath()
+  ctx.arc(x, y, r, Math.PI, 0)
+  ctx.closePath()
+  finish(ctx, fill)
+}
+
+/** An outlined line (speed lines, shout rings, brows' partners). */
+function stroke(ctx: Ctx, width: number, colour: string, path: () => void): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  path()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = width + OUT
+  ctx.stroke()
+  ctx.strokeStyle = colour
+  ctx.lineWidth = width
+  ctx.stroke()
+}
+
+// The kid: small and round-headed, both arms up shouting, waving in turn.
+const KID_SKIN = '#f5c7a0'
+const KID_SHIRT = '#ff5d8f'
+const KID_STRIPE = '#fff3f6'
+const KID_SHORTS = '#1d3557'
+const KID_CAP = '#3a86ff'
+const SHOE = '#2b2d42'
+const MOUTH = '#7a1f2b'
+
+function paintKid(ctx: Ctx, step: Step): void {
+  const b = step === 1 ? -0.03 : 0
+  const backLift = step === 0 ? 0 : -0.07
+  const frontLift = step === 0 ? -0.07 : 0
+  // Legs and shoes.
+  capsule(ctx, -0.08, -0.36 + b, -0.08, -0.07 + backLift, 0.1, KID_SKIN)
+  capsule(ctx, 0.08, -0.36 + b, 0.08, -0.07 + frontLift, 0.1, KID_SKIN)
+  oval(ctx, -0.06, -0.04 + backLift, 0.085, 0.05, SHOE)
+  oval(ctx, 0.11, -0.04 + frontLift, 0.085, 0.05, SHOE)
+  // Arms up, one higher than the other, swapping each step.
+  const frontHand = step === 0 ? [0.31, -1.0] : [0.33, -0.84]
+  const backHand = step === 0 ? [-0.31, -0.84] : [-0.29, -1.0]
+  capsule(ctx, -0.14, -0.62 + b, backHand[0], backHand[1] + b, 0.09, KID_SKIN)
+  capsule(ctx, 0.14, -0.62 + b, frontHand[0], frontHand[1] + b, 0.09, KID_SKIN)
+  disc(ctx, backHand[0], backHand[1] + b, 0.06, KID_SKIN)
+  disc(ctx, frontHand[0], frontHand[1] + b, 0.06, KID_SKIN)
+  // Shorts, then the striped shirt.
+  box(ctx, -0.17, -0.45 + b, 0.34, 0.15, 0.05, KID_SHORTS)
+  box(ctx, -0.19, -0.7 + b, 0.38, 0.31, 0.1, KID_SHIRT)
+  ctx.fillStyle = KID_STRIPE
+  ctx.fillRect(-0.165, -0.575 + b, 0.33, 0.055)
+  // Head, cap with its brim toward Hagy, eyes, a big shouting mouth.
+  const hy = -0.92 + b
+  disc(ctx, 0.03, hy, 0.235, KID_SKIN)
+  dome(ctx, 0.03, hy - 0.025, 0.24, KID_CAP)
+  oval(ctx, 0.25, hy - 0.035, 0.14, 0.045, KID_CAP)
+  disc(ctx, 0.04, hy + 0.045, 0.032, INK, false)
+  disc(ctx, 0.15, hy + 0.045, 0.032, INK, false)
+  oval(ctx, 0.13, hy + 0.15, 0.06, 0.055, MOUTH)
+}
+
+// The scooter rider: low and wide, one foot on the deck, the other kicking.
+const SCOOT_SKIN = '#d9a07a'
+const SCOOT_HOODIE = '#8e5cf7'
+const SCOOT_JEANS = '#3d5a80'
+const SCOOT_HELMET = '#9be564'
+const SCOOT_DECK = '#2ec4b6'
+const SCOOT_STEM = '#c9ced8'
+const WHEEL = '#22223b'
+const HUB = '#e6e8ef'
+const SPEED = '#f1f3f8'
+
+function paintScooter(ctx: Ctx, step: Step): void {
+  // Speed lines behind, sliding back each step.
+  const o = step === 0 ? 0 : -0.07
+  stroke(ctx, 0.035, SPEED, () => {
+    ctx.moveTo(-0.36 + o, -0.52)
+    ctx.lineTo(-0.48 + o, -0.52)
+    ctx.moveTo(-0.3 + o, -0.74)
+    ctx.lineTo(-0.44 + o, -0.74)
+  })
+  // The kicking leg: on the ground pushing, then lifted behind.
+  const foot = step === 0 ? [-0.24, -0.05] : [-0.34, -0.24]
+  capsule(ctx, -0.02, -0.48, foot[0], foot[1], 0.11, SCOOT_JEANS)
+  oval(ctx, foot[0] - 0.02, foot[1] + 0.01, 0.085, 0.05, SHOE)
+  // The scooter: deck, wheels, stem.
+  box(ctx, -0.4, -0.17, 0.75, 0.075, 0.035, SCOOT_DECK)
+  for (const wx of [-0.33, 0.34]) {
+    disc(ctx, wx, -0.075, 0.075, WHEEL)
+    disc(ctx, wx, -0.075, 0.028, HUB, false)
+  }
+  capsule(ctx, 0.33, -0.13, 0.25, -0.98, 0.055, SCOOT_STEM)
+  // The standing leg, on the deck.
+  capsule(ctx, 0.01, -0.48, 0.04, -0.2, 0.11, SCOOT_JEANS)
+  oval(ctx, 0.08, -0.2, 0.085, 0.05, SHOE)
+  // Leaning forward: torso, the arm to the handlebar.
+  capsule(ctx, -0.02, -0.5, 0.09, -0.8, 0.28, SCOOT_HOODIE)
+  capsule(ctx, 0.1, -0.78, 0.24, -0.93, 0.085, SCOOT_HOODIE)
+  disc(ctx, 0.25, -0.95, 0.05, SCOOT_SKIN)
+  // Head in a helmet with a stripe, an eye toward Hagy, an open "wheee".
+  const hy = -1.04
+  disc(ctx, 0.14, hy, 0.2, SCOOT_SKIN)
+  dome(ctx, 0.13, hy - 0.03, 0.215, SCOOT_HELMET)
+  ctx.fillStyle = INK
+  ctx.fillRect(0.11, hy - 0.24, 0.045, 0.2)
+  disc(ctx, 0.25, hy + 0.04, 0.03, INK, false)
+  oval(ctx, 0.27, hy + 0.12, 0.045, 0.04, MOUTH)
+}
+
+// The megaphone person: big, a fist up, the megaphone at the mouth, shout rings pulsing out.
+const MEGA_SKIN = '#c68a62'
+const MEGA_SHIRT = '#2a9d8f'
+const MEGA_BELLY = '#3fb8a8'
+const MEGA_TROUSERS = '#33415c'
+const MEGA_HAIR = '#3b2a20'
+const MEGA_HORN = '#f1faee'
+const MEGA_BAND = '#e63946'
+const SHOUT = '#ffffff'
+
+function paintMegaphone(ctx: Ctx, step: Step): void {
+  const b = step === 1 ? -0.025 : 0
+  const backLift = step === 0 ? 0 : -0.06
+  const frontLift = step === 0 ? -0.06 : 0
+  // Legs and shoes.
+  capsule(ctx, -0.12, -0.5 + b, -0.12, -0.09 + backLift, 0.15, MEGA_TROUSERS)
+  capsule(ctx, 0.12, -0.5 + b, 0.12, -0.09 + frontLift, 0.15, MEGA_TROUSERS)
+  oval(ctx, -0.09, -0.05 + backLift, 0.115, 0.06, SHOE)
+  oval(ctx, 0.16, -0.05 + frontLift, 0.115, 0.06, SHOE)
+  // The fist up, pumping.
+  const fist = step === 0 ? [-0.4, -1.32] : [-0.43, -1.18]
+  capsule(ctx, -0.22, -0.98 + b, fist[0], fist[1] + b, 0.13, MEGA_SHIRT)
+  disc(ctx, fist[0], fist[1] + b, 0.075, MEGA_SKIN)
+  // Torso and belly, trousers' top.
+  box(ctx, -0.29, -0.58 + b, 0.58, 0.12, 0.05, MEGA_TROUSERS)
+  box(ctx, -0.31, -1.1 + b, 0.62, 0.6, 0.18, MEGA_SHIRT)
+  oval(ctx, 0.05, -0.74 + b, 0.19, 0.14, MEGA_BELLY, false)
+  // Head, hair, angry brows and eyes toward Hagy.
+  const hy = -1.33 + b
+  disc(ctx, 0.02, hy, 0.25, MEGA_SKIN)
+  dome(ctx, -0.01, hy - 0.06, 0.25, MEGA_HAIR)
+  disc(ctx, 0.07, hy + 0.02, 0.032, INK, false)
+  disc(ctx, 0.18, hy + 0.02, 0.032, INK, false)
+  stroke(ctx, 0.035, INK, () => {
+    ctx.moveTo(0.02, hy - 0.08)
+    ctx.lineTo(0.11, hy - 0.04)
+    ctx.moveTo(0.14, hy - 0.04)
+    ctx.lineTo(0.23, hy - 0.08)
+  })
+  // The arm holding the megaphone to the mouth.
+  capsule(ctx, 0.2, -0.98 + b, 0.3, hy + 0.17, 0.13, MEGA_SHIRT)
+  disc(ctx, 0.3, hy + 0.15, 0.07, MEGA_SKIN)
+  // The megaphone: a cone widening toward Hagy, a red band near the bell.
+  const my = hy + 0.08
+  ctx.beginPath()
+  ctx.moveTo(0.17, my - 0.045)
+  ctx.lineTo(0.6, my - 0.15)
+  ctx.lineTo(0.6, my + 0.15)
+  ctx.lineTo(0.17, my + 0.045)
+  ctx.closePath()
+  finish(ctx, MEGA_HORN)
+  ctx.beginPath()
+  ctx.moveTo(0.47, my - 0.118)
+  ctx.lineTo(0.55, my - 0.138)
+  ctx.lineTo(0.55, my + 0.138)
+  ctx.lineTo(0.47, my + 0.118)
+  ctx.closePath()
+  finish(ctx, MEGA_BAND)
+  // Shout rings out of the bell, moving out each step.
+  const r0 = step === 0 ? 0.1 : 0.15
+  stroke(ctx, 0.04, SHOUT, () => {
+    for (const r of [r0, r0 + 0.1]) {
+      ctx.moveTo(0.6 + r * Math.cos(-0.7), my + r * Math.sin(-0.7))
+      ctx.arc(0.6, my, r, -0.7, 0.7)
+    }
+  })
+}
+
+const ART: Readonly<Record<ShouterKindId, KindArt>> = {
+  kid: { box: { halfWidth: 0.44, top: 1.26, bottom: 0.14 }, shadowX: 0.34, shadowY: 0.12, body: paintKid },
+  scooter: { box: { halfWidth: 0.62, top: 1.34, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.12, body: paintScooter },
+  megaphone: { box: { halfWidth: 0.93, top: 1.72, bottom: 0.18 }, shadowX: 0.44, shadowY: 0.15, body: paintMegaphone },
+}
+
+/** Each kind's extent around its ground point, in metres (for culling). */
+export const SPRITE_BOXES: Readonly<Record<ShouterKindId, SpriteBox>> = {
+  kid: ART.kid.box,
+  scooter: ART.scooter.box,
+  megaphone: ART.megaphone.box,
+}
+
+// ---------- The sheets ----------
+
+/** One kind's frames side by side, `frameColumn` picking the column. */
+export interface SpriteSheet {
+  readonly canvas: HTMLCanvasElement
+  readonly metrics: SpriteMetrics
+  /** Sheet pixels per metre it was painted at. */
+  readonly ppm: number
+}
+
+export interface Sprites {
+  /** The sheets painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
+  at(ppm: number): Readonly<Record<ShouterKindId, SpriteSheet>>
+}
+
+export function createSprites(): Sprites {
+  let sheets: Record<ShouterKindId, SpriteSheet> | null = null
+  let painted = 0
+  return {
+    at(ppm) {
+      if (sheets === null || ppm !== painted) {
+        sheets = {
+          kid: paintSheet(ART.kid, ppm),
+          scooter: paintSheet(ART.scooter, ppm),
+          megaphone: paintSheet(ART.megaphone, ppm),
+        }
+        painted = ppm
+      }
+      return sheets
+    },
+  }
+}
+
+function paintSheet(art: KindArt, ppm: number): SpriteSheet {
+  const m = spriteMetrics(art.box, ppm)
+  const canvas = document.createElement('canvas')
+  canvas.width = m.width * FRAMES_PER_FACING * 2
+  canvas.height = m.height
+  const ctx = canvas.getContext('2d')!
+  // The flash frame's body is whitened on its own canvas, so its shadow stays a shadow.
+  const scratch = document.createElement('canvas')
+  scratch.width = m.width
+  scratch.height = m.height
+  const sctx = scratch.getContext('2d')!
+
+  for (const right of [true, false]) {
+    for (const frame of [0, 1, FLASH_FRAME] as const) {
+      const left = frameColumn(frame, right) * m.width
+      // Metres around the ground point; mirrored for the left-facing frames.
+      const place = (c: Ctx, x: number) => c.setTransform(right ? ppm : -ppm, 0, 0, ppm, x + m.anchorX, m.anchorY)
+
+      place(ctx, left)
+      oval(ctx, 0, 0, art.shadowX, art.shadowY, SHADOW, false)
+      if (frame !== FLASH_FRAME) {
+        art.body(ctx, frame)
+        continue
+      }
+      sctx.setTransform(1, 0, 0, 1, 0, 0)
+      sctx.clearRect(0, 0, m.width, m.height)
+      sctx.globalCompositeOperation = 'source-over'
+      place(sctx, 0)
+      art.body(sctx, 0)
+      sctx.setTransform(1, 0, 0, 1, 0, 0)
+      sctx.globalCompositeOperation = 'source-atop'
+      sctx.fillStyle = FLASH
+      sctx.fillRect(0, 0, m.width, m.height)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.drawImage(scratch, left, 0)
+    }
+  }
+  return { canvas, metrics: m, ppm }
+}
+
+// ---------- "שקט" tokens ----------
+
+/** A token's size: 0 small (one shouter), 1 bigger (a megaphone person), 2 biggest (folded XP). */
+export type TokenTier = 0 | 1 | 2
+
+/** The size a token worth `value` XP is drawn at. */
+export function tokenTier(value: number, mid: number = XP_TOKEN_MID, big: number = XP_TOKEN_BIG): TokenTier {
+  return value >= big ? 2 : value >= mid ? 1 : 0
+}
+
+/** How high a resting token's body bobs at most, in metres. */
+export const TOKEN_BOB = 0.06
+
+/**
+ * How far above its rest height token `slot`'s body is at run time `elapsed`, in metres (0 to
+ * `TOKEN_BOB`). Neighbours bob out of step. A flying token and reduced motion (`calm`) don't bob.
+ */
+export function tokenBob(
+  elapsed: Ms,
+  slot: number,
+  flying: boolean,
+  calm: boolean,
+  period: Ms = XP_TOKEN_BOB_PERIOD,
+): number {
+  if (flying || calm || !(period > 0)) return 0
+  const phase = Math.max(0, elapsed) / period + slot * STEP_SPREAD
+  return (TOKEN_BOB * (1 - Math.cos(phase * Math.PI * 2))) / 2
+}
+
+/** The shadow's frame and the body's, side by side in a token sheet. */
+export const TOKEN_SHADOW_FRAME = 0
+export const TOKEN_BODY_FRAME = 1
+
+interface TokenArt {
+  /** The sign's size, in metres. */
+  readonly width: number
+  readonly height: number
+  readonly fill: string
+  readonly text: string
+}
+
+/** The sign's centre sits this far above its ground point, in metres (it hovers a little). */
+const TOKEN_LIFT = 0.32
+/** Outline width, in metres: about 1.5–1.8 CSS px on a phone, a touch bolder than the shouters'. */
+const TOKEN_OUT = 0.055
+const TOKEN_FONT = "800 {px}px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+const TOKEN_WORD = 'שקט'
+const TOKEN_SHINE = 'rgba(255, 255, 255, 0.5)'
+
+const TOKEN_ART: readonly TokenArt[] = [
+  { width: 1.0, height: 0.54, fill: '#8ff5d2', text: '#0d3a31' },
+  { width: 1.16, height: 0.62, fill: '#8fd3ff', text: '#0b2846' },
+  { width: 1.34, height: 0.72, fill: '#ffffff', text: INK },
+]
+
+/** Each tier's extent around its ground point at rest, in metres (the bob adds TOKEN_BOB on top). */
+export const TOKEN_BOXES: readonly SpriteBox[] = TOKEN_ART.map((a) => ({
+  halfWidth: a.width / 2 + TOKEN_OUT,
+  top: TOKEN_LIFT + a.height / 2 + TOKEN_OUT,
+  bottom: 0.1,
+}))
+
+export interface TokenSprites {
+  /** One sheet per tier painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
+  at(ppm: number): readonly SpriteSheet[]
+}
+
+export function createTokenSprites(): TokenSprites {
+  let sheets: SpriteSheet[] | null = null
+  let painted = 0
+  return {
+    at(ppm) {
+      if (sheets === null || ppm !== painted) {
+        sheets = TOKEN_ART.map((art, k) => paintToken(art, TOKEN_BOXES[k], ppm))
+        painted = ppm
+      }
+      return sheets
+    },
+  }
+}
+
+function paintToken(art: TokenArt, tokenBox: SpriteBox, ppm: number): SpriteSheet {
+  const m = spriteMetrics(tokenBox, ppm)
+  const canvas = document.createElement('canvas')
+  canvas.width = m.width * 2
+  canvas.height = m.height
+  const ctx = canvas.getContext('2d')!
+
+  // The shadow, flat on the ground.
+  ctx.setTransform(ppm, 0, 0, ppm, TOKEN_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
+  oval(ctx, 0, 0, art.width * 0.36, 0.08, SHADOW, false)
+
+  // The sign: a rounded plate with a dark outline and a shine on its top half.
+  const left = TOKEN_BODY_FRAME * m.width + m.anchorX
+  ctx.setTransform(ppm, 0, 0, ppm, left, m.anchorY)
+  const w = art.width
+  const h = art.height
+  const cy = -TOKEN_LIFT
+  box(ctx, -w / 2, cy - h / 2, w, h, h / 2, art.fill, false)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = TOKEN_OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  box(ctx, -w / 2 + 0.07, cy - h / 2 + 0.06, w - 0.14, h * 0.32, h * 0.16, TOKEN_SHINE, false)
+
+  // The word, in device pixels, shrunk if it would touch the rim.
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  let px = Math.max(6, h * 0.74 * ppm)
+  ctx.font = TOKEN_FONT.replace('{px}', px.toFixed(1))
+  const room = (w - 0.2) * ppm
+  const wide = ctx.measureText(TOKEN_WORD).width
+  if (wide > room && wide > 0) {
+    px = Math.max(6, (px * room) / wide)
+    ctx.font = TOKEN_FONT.replace('{px}', px.toFixed(1))
+  }
+  ctx.direction = 'rtl'
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillStyle = art.text
+  ctx.fillText(TOKEN_WORD, left, m.anchorY + cy * ppm + px * 0.04)
+  return { canvas, metrics: m, ppm }
+}

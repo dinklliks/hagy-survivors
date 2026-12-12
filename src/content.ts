@@ -1,0 +1,112 @@
+// THE editable file: everything about the group that isn't game rules. Change values here, not in
+// the code. Every name below is a placeholder until the group writes its own; later tasks add the
+// new weapons' cards, the voice clips and the links to the other Hagy games.
+//
+// Consent first: a face photo goes into `public/img/` (and so into the public repo and its
+// history) only once that person has agreed. Until then leave the path `null`: the game draws a
+// face (Hagy) or a silhouette (a boss) instead and is complete without any photo. The same goes
+// for a voice clip in `public/sounds/voices/`: until that person agrees, leave their slot out; the
+// game plays a generic sound (or nothing) instead.
+
+import type { VoicePack } from './audio.ts'
+import type { EvolvedWeaponId, FillerId, PassiveId, ShouterKindId, WeaponId } from './game/types.ts'
+
+/** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
+export interface BossContent {
+  /**
+   * A stable key the game and the save file use (never shown; don't rename once players have
+   * saves). It is also the boss's kind in the game (`BossKindId`).
+   */
+  readonly id: string
+  /** The name shown in its warning banner and above its health bar. */
+  readonly name: string
+  /**
+   * The face photo, a path under `public/` such as `'img/dani.png'`, or `null` for a drawn
+   * silhouette. Crop it square to the face (chin to top of the head); it is shown in a circle.
+   * If the file is missing or won't load, the silhouette is shown instead.
+   */
+  readonly photo: string | null
+}
+
+/** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
+export interface CardText {
+  /** The card's title, a few words on one line. */
+  readonly name: string
+  /** What it does, at most about 40 characters (two short lines on a phone). */
+  readonly text: string
+}
+
+/** The words on every level-up card, by what the card gives. */
+export interface CardContent {
+  readonly weapons: Record<WeaponId, CardText>
+  readonly passives: Record<PassiveId, CardText>
+  /** A weapon's evolved form (offered once the weapon is at its top level and its partner is held). */
+  readonly evolved: Record<EvolvedWeaponId, CardText>
+  /** The small rewards that fill a level-up when fewer than 3 real choices are left. */
+  readonly fillers: Record<FillerId, CardText>
+}
+
+export interface Content {
+  /**
+   * Hagy's face photo, a path under `public/` such as `'img/hagy.png'`, or `null` for the drawn
+   * face. Crop it square to the face (chin to top of the head, ears at the edges); it is shown in
+   * an oval and the angry eyebrows, squint, red and steam are drawn on top of it. If the file is
+   * missing or won't load, the drawn face is shown instead.
+   */
+  hagyPhoto: string | null
+  /**
+   * The group's voice clips, by sound slot: a file name under `public/sounds/voices/`, such as
+   * `hurt: 'hagy-ouch.m4a'`. Empty until a person agrees to a clip. One-shot slots: `hit` (shouters
+   * silenced), `hurt` (Hagy hit), `xp` (tokens picked up), `level-up`, `evolve`, `whistle` (a new
+   * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`.
+   * And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
+   * Keep the one-shots short (hits and XP come many times a second). A slot left out, or a clip
+   * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
+   */
+  voices: VoicePack
+  /** The bosses: `mini-boss` comes at 2:30, `choir` (the crowd merged into one head) at 7:00. */
+  bosses: BossContent[]
+  /**
+   * The crowd's kinds as shown in the game (the wave banner says "<name> בדרך!", the result
+   * screen). Short: one line on a 320 px phone at the banner's size, about 16 letters at most.
+   */
+  crowdNames: Record<ShouterKindId, string>
+  /** The level-up cards' names and what each does. */
+  cards: CardContent
+}
+
+export const CONTENT: Content = {
+  hagyPhoto: null,
+  voices: {},
+  bosses: [
+    { id: 'mini-boss', name: 'ראש הצועקים', photo: null },
+    { id: 'choir', name: 'המקהלה', photo: null },
+  ],
+  crowdNames: {
+    kid: 'ילדים',
+    scooter: 'רוכבי קורקינט',
+    megaphone: 'אנשי מגפון',
+  },
+  cards: {
+    weapons: {
+      card: { name: 'כרטיס צהוב', text: 'נזרק על הצועק הכי קרוב' },
+      whistle: { name: 'משרוקית', text: 'גל שריקה שמתפשט סביב חאגאי' },
+      steam: { name: 'אדים', text: 'ענן עצבים שצורב את מי שקרוב' },
+      slipper: { name: 'הכפכף של אמא', text: 'עף קדימה, חוזר, ומחטיף פעמיים' },
+    },
+    passives: {
+      pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
+      lungs: { name: 'ריאות חזקות', text: 'שריקות ואדים על שטח גדול יותר' },
+      legs: { name: 'רגליים מהירות', text: 'חאגאי הולך מהר יותר' },
+    },
+    evolved: {
+      'red-card': { name: 'כרטיס אדום', text: 'קופץ מצועק לצועק' },
+      'final-whistle': { name: 'שריקת סיום', text: 'גל רחב שגם הודף אחורה' },
+    },
+    fillers: {
+      health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },
+      rage: { name: 'עוד עצבים', text: 'ממלא חלק ממד העצבים' },
+      vacuum: { name: 'שקט כללי', text: 'כל השקט ברחוב עף לחאגאי' },
+    },
+  },
+}

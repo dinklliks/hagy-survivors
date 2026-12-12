@@ -1,0 +1,265 @@
+// Shared game types. Pure data, no logic. Later tasks add the run's events and results here.
+// The run itself (`Run`) lives in run.ts, Hagy's body in hagy.ts.
+
+/** Milliseconds. Every time in the game is in ms. */
+export type Ms = number
+
+/** A point or direction in the world, in metres (top-down; +y points down the screen). */
+export interface Vec {
+  readonly x: number
+  readonly y: number
+}
+
+// ---------- Crowd ----------
+
+/** The core crowd's ordinary kinds, drawn from sprite sheets. Their display names live in content.ts. */
+export type ShouterKindId = 'kid' | 'scooter' | 'megaphone'
+
+/**
+ * The bosses' kinds (`boss` set in their tuning). A boss kind's id is also its key in content.ts
+ * `bosses` (its name and face). `choir` is The Choir, the final boss at 7:00 (choir.ts).
+ */
+export type BossKindId = 'mini-boss' | 'choir'
+
+/** Every kind the enemy pool holds. */
+export type EnemyKindId = ShouterKindId | BossKindId
+
+/** One kind of shouter's numbers (the table is `ENEMY_KINDS` in tuning.ts). */
+export interface EnemyKindTuning {
+  readonly id: EnemyKindId
+  /** Body radius on the ground, in metres. */
+  readonly radius: number
+  /** Walking speed toward Hagy, in m/s. */
+  readonly speed: number
+  /** Health at spawn. */
+  readonly health: number
+  /** Health Hagy loses on contact. */
+  readonly damage: number
+  /** XP its token is worth when it goes down. */
+  readonly xp: number
+  /**
+   * A boss (the mini-bosses, the Choir): Hagy Mode and the "חגי" pickup don't silence or freeze it,
+   * they take a fixed share of its health and slow it for a moment instead, so neither skips a boss
+   * fight; "שריקת סיום" doesn't push it.
+   */
+  readonly boss: boolean
+}
+
+/**
+ * One row of a place's crowd table by minute (the street's is `STREET_WAVES` in tuning.ts): from
+ * run time `from` until the next row, each kind arrives at its rate, with its health scaled.
+ */
+export interface Wave {
+  /** Run time this row starts at, in ms. Rows are in order of `from`, the first at 0. */
+  readonly from: Ms
+  /** Spawns per second of each kind, by place in the kinds table (a missing entry is 0; a boss's is 0). */
+  readonly rates: readonly number[]
+  /** A shouter spawned in this row starts with its kind's health times this. */
+  readonly health: number
+}
+
+/** A boss coming at a set run time (the street's mini-boss at 2:30, The Choir at 7:00). */
+export interface BossSpec {
+  /** Its kind in the kinds table (and its name and face in content.ts). */
+  readonly kind: BossKindId
+  /** Run time it arrives at, in ms; its warning goes out BOSS_WARNING before. */
+  readonly at: Ms
+  /**
+   * How far straight up the street from Hagy it appears, in metres. Unset: on the spawn
+   * rectangle's top edge (off screen), so it walks in. The Choir forms in sight instead.
+   */
+  readonly ahead?: number
+}
+
+// ---------- Weapons ----------
+
+/** The weapons a run can hold. Task 29 adds VAR. */
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper'
+
+/** The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them. */
+export type PassiveId = 'pocket' | 'lungs' | 'legs'
+
+/**
+ * A weapon's evolved form: the red card (bounces between shouters) and "שריקת סיום" (a wider ring
+ * that pushes back); task 30 adds steam's and the slipper's.
+ */
+export type EvolvedWeaponId = 'red-card' | 'final-whistle'
+
+/** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
+export interface WeaponLevel {
+  readonly damage: number
+  readonly cooldown: Ms
+}
+
+/** One level of the yellow card (the table is `CARD_LEVELS` in tuning.ts). */
+export interface CardLevel extends WeaponLevel {
+  /** Cards per throw, fanned around the aim. */
+  readonly count: number
+  /** Shouters a card passes through after the first it hits (0: it stops at the first). */
+  readonly pierce: number
+  /** m/s. */
+  readonly speed: number
+  /** How far a card flies before it's gone, in metres. */
+  readonly range: number
+}
+
+/** One level of the whistle (the table is `WHISTLE_LEVELS` in tuning.ts). */
+export interface WhistleLevel extends WeaponLevel {
+  /** How far the ring wave grows from where it was blown before it's gone, in metres. */
+  readonly radius: number
+  /** How fast the ring grows, in m/s. */
+  readonly speed: number
+}
+
+/** One level of the steam aura (the table is `STEAM_LEVELS` in tuning.ts); `cooldown` is the time between ticks. */
+export interface SteamLevel extends WeaponLevel {
+  /** The aura's radius around Hagy's centre, in metres (a shouter whose body reaches into it is hurt). */
+  readonly radius: number
+}
+
+/** One level of Mom's slipper (the table is `SLIPPER_LEVELS` in tuning.ts). */
+export interface SlipperLevel extends WeaponLevel {
+  /** Slippers per throw: the first along his facing, a second straight behind him. */
+  readonly count: number
+  /** Shouters it passes through after the first, on each leg (out, then back). */
+  readonly pierce: number
+  /** m/s, out and back. */
+  readonly speed: number
+  /** How far it flies out before it turns back to Hagy, in metres. */
+  readonly range: number
+}
+
+// ---------- Offers ----------
+
+/** The small rewards that fill a level-up with fewer than 3 real choices (coins join in task 33). */
+export type FillerId = 'health' | 'rage' | 'vacuum'
+
+/** One level-up card. */
+export type Offer =
+  /** A weapon: new (`level` 1, under the weapon cap) or the next level of one he holds. */
+  | { readonly kind: 'weapon'; readonly id: WeaponId; readonly level: number }
+  /** A passive: new (`level` 1, under the passive cap) or the next level of one he holds. */
+  | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
+  /** A weapon at its top level whose partner passive he holds turns into its evolved form. */
+  | { readonly kind: 'evolve'; readonly id: WeaponId }
+  /** A small reward: some health, a rage top-up, or every "שקט" token on the street flying to him. */
+  | { readonly kind: 'filler'; readonly id: FillerId }
+
+/** An open level-up: the level just reached and its 3 different cards, until one is picked. */
+export interface Choice {
+  readonly level: number
+  readonly offers: readonly Offer[]
+}
+
+// ---------- Input ----------
+
+/** What the player did since the last step, in order. */
+export type InputAction =
+  /** Where the stick or keys point now; length 0 (standing) to 1 (full speed). */
+  | { type: 'move'; vector: Vec }
+  /** Let go of everything (pause, level-up cards): stop moving. */
+  | { type: 'releaseAll' }
+  /** Pick one of the 3 level-up cards, by its place (0, 1 or 2). */
+  | { type: 'choose'; index: 0 | 1 | 2 }
+
+export type StepInput = readonly InputAction[]
+
+// ---------- Results ----------
+
+/** How a run ended, for the result screen (and later the coins, the save and the share card). */
+export interface RunResult {
+  /** True only for beating The Choir (choir.ts); health 0 is a loss. */
+  readonly won: boolean
+  /** Run time when it ended, in ms. */
+  readonly elapsed: Ms
+  /** Hagy's level when it ended, from 1. */
+  readonly level: number
+  /** Shouters he silenced. */
+  readonly kills: number
+  /** The weapons he held, by id, in the order he got them (an evolved one by its evolved id). */
+  readonly weapons: readonly (WeaponId | EvolvedWeaponId)[]
+}
+
+// ---------- Events ----------
+
+/**
+ * The shouters silenced in one step, however many: a count, plus where the first few went down
+ * (`x[0..shown)`, `y[0..shown)`, at most the arrays' length) for effects. A run makes one of these
+ * and refills it every step, so it is never one event per shouter and never a new object.
+ */
+export interface KillsEvent {
+  readonly type: 'kills'
+  count: number
+  shown: number
+  readonly x: Float64Array
+  readonly y: Float64Array
+}
+
+/**
+ * The XP Hagy picked up in one step, however many tokens reached him: their total. A run makes
+ * one of these and refills it every step (sent only when he picked any up), so it is never one
+ * event per token and never a new object.
+ */
+export interface XpEvent {
+  readonly type: 'xp'
+  amount: number
+}
+
+/**
+ * What a step produced, for sound, effects and the HUD. `step` returns them in a list it reuses
+ * every step, so read them before the next step. Later tasks add the rest.
+ */
+export type GameEvent =
+  /** Shouters silenced this step (the run's one reused `KillsEvent`). */
+  | KillsEvent
+  /** XP picked up this step (the run's one reused `XpEvent`), before any `levelUp` it brings. */
+  | XpEvent
+  /**
+   * Hagy reached `level`: the run holds the choice (`run.choice`, the same `offers`) and advances
+   * nothing until a `choose` picks one. Two level-ups in a row send this once per level.
+   */
+  | { type: 'levelUp'; level: number; offers: readonly Offer[] }
+  /**
+   * A level-up card turned weapon `weapon` into its evolved form `evolved` (it keeps its slot and
+   * is used at once in its new form).
+   */
+  | { type: 'evolve'; weapon: WeaponId; evolved: EvolvedWeaponId }
+  /** A shouter's touch cost Hagy `damage`, leaving `health`; he is protected for a moment. */
+  | { type: 'hurt'; damage: number; health: number }
+  /**
+   * The rage meter filled and Hagy Mode began: every shouter in view was carded at once (`cleared`
+   * of them, each dropping its XP; bosses lost a share of their health and slowed instead), and for
+   * a few seconds nothing hurts Hagy and whatever touches him is carded.
+   */
+  | { type: 'rageStart'; cleared: number }
+  /** Hagy Mode is over: touches hurt again and the meter fills from kills again. */
+  | { type: 'rageEnd' }
+  /**
+   * Hagy picked up a "חגי" bubble: for a few seconds every shouter stands still and can't hurt him,
+   * and every "שקט" token flies to him; bosses lost a share of their health and slowed instead.
+   * Another bubble picked up meanwhile sends this again and starts the calm over.
+   */
+  | { type: 'hagiStart' }
+  /** The "חגי" calm is over: the crowd walks and hurts again. */
+  | { type: 'hagiEnd' }
+  /**
+   * The crowd's table moved on to row `wave` (1 or more; the run starts in row 0 with no event):
+   * more shouters and tougher ones from now on. `arrives` is a kind showing up for the first time
+   * in this row, or `null`. Drives a short banner.
+   */
+  | { type: 'wave'; wave: number; arrives: ShouterKindId | null }
+  /**
+   * Boss `boss` arrives in `lead` ms (BOSS_WARNING, less if the step overshot): a warning banner.
+   * It then walks in from up the street (The Choir forms in sight), with its health bar in the HUD.
+   */
+  | { type: 'bossWarning'; boss: BossKindId; lead: Ms }
+  /**
+   * Boss `boss` went down at (`x`, `y`), its ground point, for effects. The Choir's comes in the
+   * step that wins the run, right before `runOver`. One made per boss, never per frame.
+   */
+  | { type: 'bossDown'; boss: BossKindId; x: number; y: number }
+  /**
+   * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
+   * `result.won` is true when The Choir went down, false when Hagy's health ran out.
+   */
+  | { type: 'runOver'; result: RunResult }

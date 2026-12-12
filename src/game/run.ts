@@ -1,0 +1,478 @@
+// One run: a single mutable object that `step` changes in place, frame by frame, plus the list of
+// events the step produced (reused every step, so a frame creates no garbage). It holds Hagy, the
+// crowd, his weapons and what they threw, the kills, the "שקט" tokens they dropped, his level and
+// XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
+// calm (pickups.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
+// (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended.
+// A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
+// during the "חגי" calm, unless it's a boss); so does a letter of The Choir's rings. At health 0
+// the run is lost; The Choir going down wins it. Either way nothing moves again. Reaching a level
+// opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step advances nothing.
+
+import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
+import {
+  CHOIR_TUNING,
+  burstLetters,
+  choirBeaten,
+  choirCame,
+  createChoirState,
+  stepChoir,
+  type ChoirState,
+  type ChoirTuning,
+} from './choir.ts'
+import {
+  clearKills,
+  createEnemyPool,
+  createKillsEvent,
+  fadeFlashes,
+  type EnemyPool,
+} from './enemies.ts'
+import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
+import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
+import { createProjectilePool, stepProjectiles, type ProjectilePool } from './projectiles.ts'
+import { OFFER_TUNING, chooseOffer, offerKey, openChoice, type OfferTuning } from './offers.ts'
+import {
+  PICKUP_TUNING,
+  createHagiPickups,
+  rollHagiDrop,
+  stepHagi,
+  type HagiPickups,
+  type PickupTuning,
+} from './pickups.ts'
+import { PASSIVE_TUNING, statsFor, type OwnedPassive, type PassiveTuning, type RunStats } from './passives.ts'
+import { RAGE_TUNING, stepRage, type RageTuning } from './rage.ts'
+import { createRng, type Rng } from './rng.ts'
+import {
+  CROWD_TUNING,
+  createSpawner,
+  moveCrowd,
+  spawnCrowd,
+  type CrowdTuning,
+  type Spawner,
+} from './spawner.ts'
+import { ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
+import { stepWave, waveAt } from './waves.ts'
+import type {
+  Choice,
+  EnemyKindTuning,
+  GameEvent,
+  InputAction,
+  KillsEvent,
+  Ms,
+  RunResult,
+  StepInput,
+  WeaponId,
+  XpEvent,
+} from './types.ts'
+import { WEAPONS, giveWeapon, shownId, stepWeapons, type OwnedWeapon, type WeaponRegistry } from './weapons.ts'
+import { createWhistleWaves, stepWaves, type WhistleWaves } from './weapons/whistle.ts'
+import {
+  XP_TUNING,
+  createXpTokens,
+  stepXpTokens,
+  type LevelProgress,
+  type XpTokens,
+  type XpTuning,
+} from './xp.ts'
+
+/**
+ * The tuning a run reads, as objects, so permanent upgrades and places can pass changed copies
+ * (`{ ...RUN_CONFIG, hagy: { ...HAGY_TUNING, maxSpeed: 5 } }`) without touching `tuning.ts`.
+ * Hagy's and the weapons' numbers are read through `run.stats`, which folds the passives in.
+ */
+export interface RunConfig {
+  readonly hagy: HagyTuning
+  /** The crowd's kinds, its table by minute and how it walks. */
+  readonly crowd: CrowdTuning
+  /** The bosses that come at set times, and how long ahead each is announced. */
+  readonly bosses: BossTuning
+  /** Every weapon's numbers. */
+  readonly weapons: WeaponRegistry
+  /** What Hagy holds when the run starts (the starting-weapon picker, task 39, changes it). */
+  readonly startWeapons: readonly WeaponId[]
+  /** Picking up tokens and the level curve (the XP-gain upgrade, task 34, changes it). */
+  readonly xp: XpTuning
+  /** The level-up cards: the caps and the fillers' sizes. */
+  readonly offers: OfferTuning
+  /** What each passive level gives (passives.ts folds it into `run.stats`). */
+  readonly passives: PassiveTuning
+  /** The rage meter and Hagy Mode (its boss chunk and slow serve the "חגי" calm too). */
+  readonly rage: RageTuning
+  /** The "חגי" bubbles: how often they drop, how long they lie, the calm's length. */
+  readonly pickups: PickupTuning
+  /** The Choir's rings of letters and spat groups (it comes by `bosses`, as a boss kind). */
+  readonly choir: ChoirTuning
+}
+
+export const RUN_CONFIG: RunConfig = {
+  hagy: HAGY_TUNING,
+  crowd: CROWD_TUNING,
+  bosses: BOSS_TUNING,
+  weapons: WEAPONS,
+  startWeapons: ['card'],
+  xp: XP_TUNING,
+  offers: OFFER_TUNING,
+  passives: PASSIVE_TUNING,
+  rage: RAGE_TUNING,
+  pickups: PICKUP_TUNING,
+  choir: CHOIR_TUNING,
+}
+
+/** Limits from outside the sim that can change during a run (the quality level). */
+export interface RunLimits {
+  /** No new shouter spawns while this many are alive; nobody is removed when it drops. */
+  readonly enemyCap: number
+}
+
+export const FULL_LIMITS: RunLimits = { enemyCap: ENEMY_CAP }
+
+export interface Run extends LevelProgress {
+  readonly seed: number
+  readonly config: RunConfig
+  /** The run's only source of chance, so a seed and the same frame times replay exactly. */
+  readonly rng: Rng
+  readonly hagy: Hagy
+  /** The shouters (fixed-size pool, ENEMY_POOL_SIZE slots). */
+  readonly enemies: EnemyPool
+  /** The shouters by cell, rebuilt at the end of every step's crowd move, so hits see them where they stand. */
+  readonly grid: Grid
+  readonly spawner: Spawner
+  /** The row of `config.crowd.waves` the run is in (from 0; -1 for an empty table). */
+  wave: number
+  /** Where the run is in `config.bosses`, and the boss whose bar shows. */
+  readonly boss: BossState
+  /** The Choir's fight: when it came, its slot, its letters in flight, the crowd it pulled in. */
+  readonly choir: ChoirState
+  /** The weapons he holds, in the order he got them. */
+  readonly weapons: OwnedWeapon[]
+  /** What the weapons threw (fixed-size pool, PROJECTILE_POOL_SIZE slots): cards and slippers. */
+  readonly projectiles: ProjectilePool
+  /** The whistle's growing rings (fixed-size pool, WHISTLE_WAVE_POOL slots). */
+  readonly waves: WhistleWaves
+  /** Shouters silenced so far. */
+  kills: number
+  /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
+  readonly stepKills: KillsEvent
+  /** This step's XP picked up, refilled every step and sent as the `xp` event when any was. */
+  readonly stepXp: XpEvent
+  /** The "שקט" tokens the silenced dropped (fixed-size pool, XP_TOKEN_POOL_SIZE slots). */
+  readonly tokens: XpTokens
+  /** Hagy's level, from 1. */
+  level: number
+  /**
+   * XP toward the next level: below `xpToNext(level, config.xp)`, except while a choice is open,
+   * when it may cover the next level too (that choice opens right after the pick).
+   */
+  xp: number
+  /** The passives he holds, in the order he got them. */
+  readonly passives: OwnedPassive[]
+  /**
+   * The numbers the weapons and Hagy read: the config with the passives folded in (`statsFor`).
+   * Recomputed on every pick (offers.ts `chooseOffer`), never per frame.
+   */
+  stats: RunStats
+  /**
+   * The rage meter, 0..1: kills outside Hagy Mode and the rage filler card fill it; full, it starts
+   * Hagy Mode and empties (rage.ts).
+   */
+  rage: number
+  /** ms of Hagy Mode left; 0 while it is off (`isRaging`). */
+  rageLeft: Ms
+  /** The "חגי" bubbles lying on the street (fixed-size pool, HAGI_POOL_SIZE slots, with their own chance). */
+  readonly pickups: HagiPickups
+  /** ms of the "חגי" calm left; 0 while it is off (`isHagiCalm`). */
+  hagiLeft: Ms
+  /** The open level-up (its 3 cards), or `null` while the run goes on. */
+  choice: Choice | null
+  /** Where the stick or keys point now (the last `move`), length 0..1. */
+  readonly move: { x: number; y: number }
+  /** Run time, in ms: only steps advance it, so pauses and the cards never count. */
+  elapsed: Ms
+  /** How the run ended, set once by the step that ended it; `null` while it goes on. */
+  result: RunResult | null
+  /** The last step's events. `step` empties and refills this same list. */
+  readonly events: GameEvent[]
+}
+
+export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
+  const weapons: OwnedWeapon[] = []
+  for (const id of config.startWeapons) giveWeapon(weapons, id)
+  const tokens = createXpTokens()
+  const passives: OwnedPassive[] = []
+  const stats = statsFor({ config, passives })
+  return {
+    seed,
+    config,
+    rng: createRng(seed),
+    hagy: createHagy(stats.hagy),
+    enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
+    grid: createGrid(ENEMY_POOL_SIZE),
+    spawner: createSpawner(config.crowd.kinds.length),
+    wave: waveAt(config.crowd.waves, 0),
+    boss: createBossState(),
+    choir: createChoirState(),
+    weapons,
+    projectiles: createProjectilePool(),
+    waves: createWhistleWaves(),
+    kills: 0,
+    stepKills: createKillsEvent(),
+    stepXp: { type: 'xp', amount: 0 },
+    tokens,
+    level: 1,
+    xp: 0,
+    passives,
+    stats,
+    rage: 0,
+    rageLeft: 0,
+    pickups: createHagiPickups(seed),
+    hagiLeft: 0,
+    choice: null,
+    move: { x: 0, y: 0 },
+    elapsed: 0,
+    result: null,
+    events: [],
+  }
+}
+
+/**
+ * Advances `run` in place by `dt` ms (clamped to 0..MAX_FRAME_STEP), after applying `input` in
+ * order. Returns the run's event list, refilled for this step. A 0 ms step only applies the input.
+ * Once the run is over (`run.result` set) a step changes nothing and returns no events.
+ *
+ * The Choir going down wins the run in that step, before anything else can hurt Hagy
+ * (`bossDown`, then `runOver`).
+ *
+ * While a level-up choice is open (`run.choice`), a step only applies the input and advances
+ * nothing. A `choose` picks a card; at most one counts per step, so a second one can't pick from
+ * a choice that the first one's pick opened. If the pick leaves no choice open, the step goes on
+ * with its time as usual.
+ */
+export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): readonly GameEvent[] {
+  run.events.length = 0
+  if (run.result !== null) return run.events
+  let picked = false
+  for (const action of input) {
+    if (action.type !== 'choose') applyAction(run, action)
+    else if (!picked && run.choice !== null) picked = chooseOffer(run, action.index)
+  }
+  if (run.choice !== null) return run.events
+
+  const ms = Math.min(MAX_FRAME_STEP, Math.max(0, dt))
+  if (ms > 0) {
+    const { hagy, config, stats } = run
+    stepHagy(hagy, run.move.x, run.move.y, ms, stats.hagy)
+    run.elapsed += ms
+    // The crowd's table by minute: this step spawns from the row its end falls in. Once The Choir
+    // has come, only it brings shouters (its spat groups).
+    const wave = stepWave(run)
+    if (!choirCame(run)) {
+      spawnCrowd(run.spawner, run.enemies, run.rng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
+    }
+    // During the "חגי" calm the crowd stands still (bosses walk, slowed).
+    moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0)
+    rebuildGrid(run.grid, run.enemies, hagy.x, hagy.y)
+    hitCrowd(run, ms)
+    // The Choir down: the run is won, right there (a touch this step can't take it back).
+    if (choirBeaten(run)) {
+      // Its freed slot still holds where it fell (stepBosses won't see it: the run ends here).
+      const slot = run.choir.slot
+      run.events.push({ type: 'bossDown', boss: 'choir', x: run.enemies.x[slot], y: run.enemies.y[slot] })
+      run.choir.slot = -1
+      run.result = runResult(run, true)
+      run.events.push({ type: 'runOver', result: run.result })
+      return run.events
+    }
+    // After the hits, so a boss that just went down is noticed before its slot is reused.
+    const arrived = stepBosses(run)
+    stepChoir(run, ms, arrived)
+    pickUpXp(run, ms)
+    // A level-up freezes the street right there: the rest of the step waits for the pick.
+    if (run.choice === null) hurtHagy(run, ms)
+  }
+  return run.events
+}
+
+/**
+ * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, ready
+ * weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
+ * back to Hagy where he stands now), whistle rings grow. Then rage (rage.ts): the weapons' kills
+ * fill the meter, a full one starts Hagy Mode and its clear, and in Hagy Mode whatever touches him
+ * is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
+ * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
+ * it's on, every token flies to him. Every kill goes through `damageEnemy` into `run.stepKills`;
+ * when any fell, the total grows and one `kills` event is sent (after `rageStart` and `hagiStart`,
+ * holding their kills too). A shouter silenced here can no longer touch Hagy this step.
+ */
+function hitCrowd(run: Run, ms: Ms): void {
+  const kills = run.stepKills
+  clearKills(kills)
+  fadeFlashes(run.enemies, ms)
+  stepWeapons(run, ms)
+  const { kinds } = run.config.crowd
+  stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, run.hagy)
+  stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills)
+  rollHagiDrop(run.pickups, kills, run.config.pickups)
+  stepRage(run, ms, kills)
+  stepHagi(run, ms, kills)
+  if (kills.count > 0) {
+    run.kills += kills.count
+    run.events.push(kills)
+  }
+}
+
+/**
+ * The tokens' turn, after this step's kills dropped theirs: those near Hagy fly at him, and what
+ * reaches him raises his XP (one `xp` event with the step's total). Past the curve's mark he goes up one level and its choice opens
+ * (`levelUp`); XP that covers more levels waits for the next choice, right after the pick.
+ */
+function pickUpXp(run: Run, ms: Ms): void {
+  const { hagy, config } = run
+  const got = stepXpTokens(run.tokens, hagy.x, hagy.y, run.stats.hagy.radius, ms, config.xp)
+  if (got > 0) {
+    run.xp += got
+    run.stepXp.amount = got
+    run.events.push(run.stepXp)
+    openChoice(run)
+  }
+}
+
+/**
+ * Counts down Hagy's protection. The Choir's letters touching him burst whatever happens. In Hagy
+ * Mode nothing hurts him. Otherwise, once the protection is gone, the hardest hit touching him
+ * (a shouter's, or a letter's) costs its damage (one hit per protection window, however many
+ * press on him), starts the protection again and sends `hurt`. At health 0 the run is over:
+ * `run.result` is set and `runOver` sent.
+ */
+function hurtHagy(run: Run, ms: Ms): void {
+  const { hagy, config } = run
+  hagy.protection = Math.max(0, hagy.protection - ms)
+  const letters = burstLetters(run)
+  if (hagy.protection > 0 || run.rageLeft > 0) return
+  const damage = Math.max(touchDamage(run, config.crowd.kinds), letters)
+  if (damage <= 0) return
+  hagy.health = Math.max(0, hagy.health - damage)
+  hagy.protection = run.stats.hagy.protection
+  run.events.push({ type: 'hurt', damage, health: hagy.health })
+  if (hagy.health === 0) {
+    run.result = runResult(run, false)
+    run.events.push({ type: 'runOver', result: run.result })
+  }
+}
+
+/**
+ * The most damage any one shouter touching Hagy deals, or 0 when none does. Touching: the
+ * centres are closer than the two radii (the crowd stops pressing in at the radii less
+ * ENEMY_TOUCH_OVERLAP, so everyone pressing on him counts). During the "חגי" calm only a boss
+ * hurts. Reads the grid as rebuilt this step.
+ */
+export function touchDamage(run: Run, kinds: readonly EnemyKindTuning[] = run.config.crowd.kinds): number {
+  const { hagy, enemies, grid } = run
+  const radius = run.stats.hagy.radius
+  const bossesOnly = run.hagiLeft > 0
+  let widest = 0
+  for (const k of kinds) widest = Math.max(widest, k.radius)
+  let most = 0
+  forEachNear(grid, enemies, hagy.x, hagy.y, radius + widest, (i) => {
+    const stats = kinds[enemies.kind[i]]
+    if (bossesOnly && !stats.boss) return
+    const reach = radius + stats.radius
+    const dx = enemies.x[i] - hagy.x
+    const dy = enemies.y[i] - hagy.y
+    if (dx * dx + dy * dy < reach * reach && stats.damage > most) most = stats.damage
+  })
+  return most
+}
+
+/** The run's result as it stands now. */
+export function runResult(run: Run, won: boolean): RunResult {
+  return {
+    won,
+    elapsed: run.elapsed,
+    level: run.level,
+    kills: run.kills,
+    weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
+  }
+}
+
+/** Applies a `move` or `releaseAll` (a `choose` goes through `step`, which allows one per step). */
+function applyAction(run: Run, action: InputAction): void {
+  switch (action.type) {
+    case 'move': {
+      // Longer than 1 counts as full stick.
+      const len = Math.hypot(action.vector.x, action.vector.y)
+      const k = len > 1 ? 1 / len : 1
+      run.move.x = action.vector.x * k
+      run.move.y = action.vector.y * k
+      break
+    }
+    case 'releaseAll':
+      run.move.x = 0
+      run.move.y = 0
+      break
+    case 'choose':
+      break
+  }
+}
+
+/**
+ * A string that is equal for two runs in the same state, for replay tests. Numbers are written in
+ * full, so any drift shows. Later tasks add their parts of the run.
+ */
+export function runDigest(run: Run): string {
+  const h = run.hagy
+  const parts: (number | string)[] = [
+    run.seed, run.elapsed, run.move.x, run.move.y, h.x, h.y, h.vx, h.vy, h.faceX, h.faceY, h.health,
+    h.protection, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
+    run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, '|',
+  ]
+  const e = run.enemies
+  for (let i = 0; i < e.capacity; i++) {
+    if (e.alive[i] === 1) parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i])
+  }
+  parts.push('|', run.kills)
+  for (const w of run.weapons) parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
+  const p = run.projectiles
+  parts.push('|', p.carry)
+  for (let i = 0; i < p.capacity; i++) {
+    if (p.alive[i] === 1) {
+      parts.push(i, p.kind[i], p.x[i], p.y[i], p.vx[i], p.vy[i], p.travel[i], p.hitsLeft[i], p.hitCount[i], p.back[i])
+      parts.push(p.bounceRange[i], p.target[i])
+    }
+  }
+  const wv = run.waves
+  parts.push('|')
+  for (let w = 0; w < wv.capacity; w++) {
+    if (wv.alive[w] === 1) {
+      let hit = 0
+      let pushed = 0
+      for (let e = 0; e < wv.enemySlots; e++) {
+        hit += wv.hit[w * wv.enemySlots + e]
+        pushed += wv.pushed[w * wv.enemySlots + e]
+      }
+      parts.push(w, wv.x[w], wv.y[w], wv.radius[w], wv.maxRadius[w], wv.speed[w], wv.damage[w], hit)
+      parts.push(wv.band[w], wv.push[w], pushed)
+    }
+  }
+  const t = run.tokens
+  parts.push('|', run.level, run.xp, t.drops)
+  for (let i = 0; i < t.capacity; i++) {
+    if (t.alive[i] === 1) parts.push(i, t.x[i], t.y[i], t.value[i], t.speed[i], t.order[i])
+  }
+  const ch = run.choir
+  parts.push('|', ch.since, ch.slot, ch.ringIn, ch.spitIn, ch.rings, ch.spits, ch.gathered.count)
+  const cl = ch.letters
+  for (let i = 0; i < cl.capacity; i++) {
+    if (cl.alive[i] === 1) parts.push(i, cl.x[i], cl.y[i], cl.vx[i], cl.vy[i], cl.life[i], cl.glyph[i])
+  }
+  parts.push('|', run.rage, run.rageLeft, run.hagiLeft)
+  const hp = run.pickups
+  for (let i = 0; i < hp.capacity; i++) {
+    if (hp.alive[i] === 1) parts.push(i, hp.x[i], hp.y[i], hp.life[i])
+  }
+  for (const p of run.passives) parts.push(p.id, p.level)
+  const st = run.stats
+  parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.hagy.maxSpeed)
+  if (run.choice === null) parts.push('|', 'no choice')
+  else parts.push('|', 'choice', run.choice.level, ...run.choice.offers.map(offerKey))
+  return parts.join(' ')
+}

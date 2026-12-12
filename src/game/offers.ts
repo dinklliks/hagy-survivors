@@ -1,0 +1,239 @@
+// The level-up: which 3 cards a level offers, opening the choice, and applying the card picked.
+//
+// The cards are drawn with the run's seeded generator, so a seed and the same picks replay. A
+// ready evolution (a weapon at its top level whose partner passive he holds) always gets a slot.
+// The other slots go, at random, to real choices: a new weapon (under the weapon cap), a new
+// passive (under the passive cap), or the next level of something he holds (below its top level).
+// When fewer than 3 real choices are left, small rewards (fillers) fill the rest, so the cards are
+// always 3 and never repeat. While a choice is open the run advances nothing; after a pick, XP that
+// already covers the next level opens the next choice in the same step, before any time passes.
+//
+// Before a pair is complete, a card whose other half he already holds says so (`pairHint`): a
+// weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
+// evolved) that it is the partner of.
+
+import { PASSIVE_IDS, givePassive, passiveLevel, statsFor } from './passives.ts'
+import type { Run } from './run.ts'
+import {
+  FILLER_HEALTH,
+  FILLER_RAGE,
+  MAX_PASSIVES,
+  MAX_WEAPONS,
+  OFFER_COUNT,
+  PASSIVE_LEVELS,
+} from './tuning.ts'
+import type { EvolvedWeaponId, FillerId, Offer, PassiveId, WeaponId } from './types.ts'
+import { WEAPON_IDS, giveWeapon, topLevel } from './weapons.ts'
+import { levelUp, vacuumXp } from './xp.ts'
+
+/** The offer numbers a run reads (`RunConfig.offers`), so places and upgrades can pass changed copies. */
+export interface OfferTuning {
+  /** Most weapons he holds; at it, no new weapon is offered. */
+  readonly maxWeapons: number
+  /** Most passives he holds; at it, no new passive is offered. */
+  readonly maxPassives: number
+  /** A passive's top level. */
+  readonly passiveLevels: number
+  /** Health the health filler gives back (never above max). */
+  readonly fillerHealth: number
+  /** Share of a full rage meter the rage filler adds (capped at full). */
+  readonly fillerRage: number
+}
+
+export const OFFER_TUNING: OfferTuning = {
+  maxWeapons: MAX_WEAPONS,
+  maxPassives: MAX_PASSIVES,
+  passiveLevels: PASSIVE_LEVELS,
+  fillerHealth: FILLER_HEALTH,
+  fillerRage: FILLER_RAGE,
+}
+
+/** The fillers, in a fixed order (the draw among them is seeded). */
+export const FILLER_IDS: readonly FillerId[] = ['health', 'rage', 'vacuum']
+
+/** A short stable key for an offer, equal for equal offers (tests, the replay digest, UI keys). */
+export function offerKey(offer: Offer): string {
+  switch (offer.kind) {
+    case 'weapon':
+    case 'passive':
+      return `${offer.kind}:${offer.id}:${offer.level}`
+    case 'evolve':
+    case 'filler':
+      return `${offer.kind}:${offer.id}`
+  }
+}
+
+/**
+ * Evolutions ready now, in the order he got the weapons: top level, not evolved, partner held. A
+ * weapon with no evolution yet (`partner` or `evolved` null) is never ready.
+ */
+export function readyEvolutions(run: Run): Offer[] {
+  const ready: Offer[] = []
+  for (const weapon of run.weapons) {
+    const def = run.config.weapons[weapon.id]
+    if (weapon.evolved || weapon.level < topLevel(def)) continue
+    if (def.partner === null || def.evolved === null) continue
+    if (passiveLevel(run.passives, def.partner) > 0) ready.push({ kind: 'evolve', id: weapon.id })
+  }
+  return ready
+}
+
+/**
+ * The real choices other than evolutions, in a fixed order (weapons by registry, then passives):
+ * for each one he holds below its top level, its next level; for each one he doesn't hold, a new
+ * one while he holds fewer than the cap. An evolved weapon levels no further.
+ */
+export function realOffers(run: Run): Offer[] {
+  const tuning = run.config.offers
+  const offers: Offer[] = []
+  for (const id of WEAPON_IDS) {
+    const held = run.weapons.find((w) => w.id === id)
+    if (held === undefined) {
+      if (run.weapons.length < tuning.maxWeapons) offers.push({ kind: 'weapon', id, level: 1 })
+    } else if (!held.evolved && held.level < topLevel(run.config.weapons[id])) {
+      offers.push({ kind: 'weapon', id, level: held.level + 1 })
+    }
+  }
+  for (const id of PASSIVE_IDS) {
+    const level = passiveLevel(run.passives, id)
+    if (level === 0) {
+      if (run.passives.length < tuning.maxPassives) offers.push({ kind: 'passive', id, level: 1 })
+    } else if (level < tuning.passiveLevels) {
+      offers.push({ kind: 'passive', id, level: level + 1 })
+    }
+  }
+  return offers
+}
+
+/** Moves `count` entries drawn at random (seeded) from `from` onto `to`, while any are left. */
+function drawInto(run: Run, from: Offer[], to: Offer[], count: number): void {
+  for (let k = 0; k < count && from.length > 0; k++) {
+    to.push(from.splice(run.rng.int(0, from.length - 1), 1)[0])
+  }
+}
+
+/**
+ * The 3 cards for a level-up, all different: ready evolutions first (each gets a slot), then real
+ * choices drawn at random, then fillers drawn at random for what's left. Uses the run's generator.
+ */
+export function rollOffers(run: Run): Offer[] {
+  const offers = readyEvolutions(run).slice(0, OFFER_COUNT)
+  drawInto(run, realOffers(run), offers, OFFER_COUNT - offers.length)
+  const fillers: Offer[] = FILLER_IDS.map((id) => ({ kind: 'filler', id }))
+  drawInto(run, fillers, offers, OFFER_COUNT - offers.length)
+  return offers
+}
+
+/** The half of a pair Hagy already holds, and what the pair evolves into (`pairHint`). */
+export interface PairHint {
+  /** The passive on a weapon's card, the weapon on a passive's card. */
+  readonly held: { readonly kind: 'weapon'; readonly id: WeaponId } | { readonly kind: 'passive'; readonly id: PassiveId }
+  readonly evolved: EvolvedWeaponId
+}
+
+/**
+ * The pair hint for `offer`'s card, or `null`: for a weapon whose partner passive he holds, that
+ * passive; for a passive that is the partner of a weapon he holds (not yet evolved), the first such
+ * weapon. Evolutions and fillers have none, and so does a weapon with no evolution yet.
+ */
+export function pairHint(
+  run: Pick<Run, 'config' | 'weapons' | 'passives'>,
+  offer: Offer,
+): PairHint | null {
+  const registry = run.config.weapons
+  switch (offer.kind) {
+    case 'weapon': {
+      const def = registry[offer.id]
+      if (def.partner === null || def.evolved === null) return null
+      if (passiveLevel(run.passives, def.partner) === 0) return null
+      return { held: { kind: 'passive', id: def.partner }, evolved: def.evolved }
+    }
+    case 'passive': {
+      for (const weapon of run.weapons) {
+        const def = registry[weapon.id]
+        if (weapon.evolved || def.partner !== offer.id || def.evolved === null) continue
+        return { held: { kind: 'weapon', id: weapon.id }, evolved: def.evolved }
+      }
+      return null
+    }
+    case 'evolve':
+    case 'filler':
+      return null
+  }
+}
+
+/** Gives Hagy what `offer` says. An evolution sends `evolve`. */
+export function applyOffer(run: Run, offer: Offer): void {
+  switch (offer.kind) {
+    case 'weapon': {
+      const had = run.weapons.find((w) => w.id === offer.id)
+      if (had === undefined) giveWeapon(run.weapons, offer.id)
+      else had.level = Math.min(topLevel(run.config.weapons[offer.id]), had.level + 1)
+      break
+    }
+    case 'passive': {
+      const had = run.passives.find((p) => p.id === offer.id)
+      if (had === undefined) givePassive(run.passives, offer.id)
+      else had.level = Math.min(run.config.offers.passiveLevels, had.level + 1)
+      break
+    }
+    case 'evolve': {
+      const weapon = run.weapons.find((w) => w.id === offer.id)
+      const evolved = run.config.weapons[offer.id].evolved
+      if (weapon === undefined || weapon.evolved || evolved === null) break
+      weapon.evolved = true
+      // The new form goes at once: the pick is the big moment, so it shows right away.
+      weapon.cooldown = 0
+      run.events.push({ type: 'evolve', weapon: weapon.id, evolved })
+      break
+    }
+    case 'filler':
+      applyFiller(run, offer.id)
+      break
+  }
+}
+
+function applyFiller(run: Run, id: FillerId): void {
+  const { hagy, config } = run
+  switch (id) {
+    case 'health':
+      hagy.health = Math.min(run.stats.hagy.maxHealth, hagy.health + config.offers.fillerHealth)
+      break
+    case 'rage':
+      run.rage = Math.min(1, run.rage + config.offers.fillerRage)
+      break
+    case 'vacuum':
+      vacuumXp(run.tokens, config.xp)
+      break
+  }
+}
+
+/**
+ * If the XP gathered covers the next level: goes up one level, rolls its cards, opens the choice
+ * (`run.choice`) and sends `levelUp`. Returns whether a choice opened.
+ */
+export function openChoice(run: Run): boolean {
+  if (run.choice !== null || !levelUp(run, run.config.xp)) return false
+  const offers = rollOffers(run)
+  run.choice = { level: run.level, offers }
+  run.events.push({ type: 'levelUp', level: run.level, offers })
+  return true
+}
+
+/**
+ * Picks card `index` of the open choice: applies it, recomputes the run's numbers (`run.stats`),
+ * closes the choice, and opens the next one at once if the XP already covers another level. Returns false (and changes nothing) when no choice
+ * is open or there is no such card.
+ */
+export function chooseOffer(run: Run, index: number): boolean {
+  const choice = run.choice
+  if (choice === null) return false
+  const offer = choice.offers[index]
+  if (offer === undefined) return false
+  applyOffer(run, offer)
+  // The only place the run's numbers change: once per pick, never per frame.
+  run.stats = statsFor(run)
+  run.choice = null
+  openChoice(run)
+  return true
+}

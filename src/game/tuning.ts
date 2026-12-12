@@ -1,0 +1,665 @@
+// Every tuning number in one place, so balancing the game is edits here.
+// All times are in ms, all distances in metres. Later tasks add their numbers to this file.
+
+import type {
+  BossSpec,
+  CardLevel,
+  EnemyKindTuning,
+  Ms,
+  ShouterKindId,
+  SlipperLevel,
+  SteamLevel,
+  Wave,
+  WhistleLevel,
+} from './types.ts'
+
+// ---------- Frame loop and pause ----------
+
+/** Longest time one frame may advance the run, so a stall or background tab never jumps the clock. */
+export const MAX_FRAME_STEP: Ms = 50
+/** Resume countdown after a pause (3-2-1). */
+export const RESUME_COUNTDOWN: Ms = 3000
+
+// ---------- Simulation ----------
+
+/**
+ * One fixed sub-step (1/120 s). Only projectiles move in sub-steps (the crowd moves once per
+ * frame), so a 50 ms frame (MAX_FRAME_STEP) runs at most 6 of them.
+ */
+export const SUBSTEP: Ms = 1000 / 120
+
+// ---------- Camera and canvas ----------
+
+/** World width the play column always shows, in metres; the height follows the screen. */
+export const VIEW_WIDTH = 12
+/** Width over height of the play column on a window wider than tall (a laptop): 9:16. */
+export const COLUMN_ASPECT = 9 / 16
+/** Canvas pixels per CSS pixel at most: sharper than 2x costs fill rate on cheap phones for little gain. */
+export const MAX_DPR = 2
+
+// ---------- Floor ----------
+
+/**
+ * The street's repeating tile, in metres: a 12 m road (two lanes each way) with a pavement and a
+ * kerb on each side, so walking sideways crosses a pavement every 16 m. 8 m tall holds two of the
+ * centre line's dashes. The world's origin sits on the road's centre line.
+ */
+export const FLOOR_TILE_WIDTH = 16
+export const FLOOR_TILE_HEIGHT = 8
+
+// ---------- Hagy ----------
+
+/** Hagy's top speed at full stick, in m/s: the 12 m view (VIEW_WIDTH) in under 3 s. */
+export const HAGY_MAX_SPEED = 4.5
+/** m/s² while speeding up toward the stick: full speed in about 0.1 s, so steering feels instant. */
+export const HAGY_ACCEL = 40
+/** m/s² while slowing down, stopping or turning: a stop in under 0.1 s. */
+export const HAGY_DECEL = 60
+/** His body's radius on the ground, in metres. */
+export const HAGY_RADIUS = 0.45
+/** Health at the start of a run. */
+export const HAGY_MAX_HEALTH = 100
+/** After a shouter's touch hurts him, ms in which no touch hurts again (he blinks meanwhile). */
+export const HAGY_HURT_PROTECTION: Ms = 500
+/** One off-and-on cycle of his blink while protected, in ms. */
+export const HURT_BLINK_PERIOD: Ms = 120
+
+// ---------- Hagy's face ----------
+
+/**
+ * The level from which his face shows each angrier mood (render/hagy-face.ts): annoyed brows,
+ * then a red face, then steam. With a level every 20–25 s early on, about 0:45, 2:00 and 4:00
+ * into a run. Hagy Mode shows the rage face at any level.
+ */
+export const HAGY_MOOD_LEVELS: Readonly<{ annoyed: number; angry: number; furious: number }> = {
+  annoyed: 3,
+  angry: 6,
+  furious: 10,
+}
+
+// ---------- Crowd ----------
+
+/** Most shouters alive at once at full quality; lower quality steps pass a smaller cap (ENEMY_CAP_STEPS). */
+export const ENEMY_CAP = 300
+/**
+ * Slots in the enemy pool, allocated once per run and never grown. Above ENEMY_CAP so bosses and
+ * the Choir's spat-out groups still find a slot with the regular crowd at the cap.
+ */
+export const ENEMY_POOL_SIZE = 320
+
+/**
+ * The crowd's kinds; a kind's place in this list is the number the pool stores. Hagy walks at
+ * HAGY_MAX_SPEED (4.5 m/s) with HAGY_MAX_HEALTH (100) health. The wave table (STREET_WAVES)
+ * raises the ordinary kinds' health by the minute; a boss always comes with its own.
+ */
+export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
+  /** The basic shouter: slower than Hagy, dies to a card or two. */
+  { id: 'kid', radius: 0.35, speed: 1.6, health: 10, damage: 8, xp: 1, boss: false },
+  /** Fast and weak: nearly Hagy's speed, so they catch a careless walk. */
+  { id: 'scooter', radius: 0.4, speed: 3.4, health: 6, damage: 6, xp: 1, boss: false },
+  /** Slow and tough, worth more. */
+  { id: 'megaphone', radius: 0.5, speed: 1.1, health: 35, damage: 14, xp: 4, boss: false },
+  /**
+   * The mini-boss (2:30, MINI_BOSS_AT): a huge, tough shouter, a little faster than the megaphone
+   * people so walking away only buys time. At 2:30 Hagy's weapons deal very roughly 40–60 a
+   * second, not all of it at the boss, so the fight lasts about half a minute; Hagy Mode or a
+   * "חגי" bubble takes 10% (RAGE_BOSS_SHARE). Its token is worth about a whole level then.
+   */
+  { id: 'mini-boss', radius: 0.9, speed: 1.35, health: 800, damage: 25, xp: 60, boss: true },
+  /**
+   * The Choir (7:00, CHOIR_AT): the crowd merged into one giant chanting head. It only drifts at
+   * Hagy (a fifth of his speed), so the danger is its letter rings and the groups it spits, not
+   * its touch. By 7:00 Hagy's weapons deal very roughly 150–300 a second, and its body is too big
+   * to miss, so the fight lasts about half a minute; Hagy Mode or a "חגי" bubble takes 10%
+   * (RAGE_BOSS_SHARE). No token: beating it ends the run.
+   */
+  { id: 'choir', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true },
+]
+
+// ---------- Spawning and the crowd's walk ----------
+
+/**
+ * The rectangle new shouters appear on, centred on Hagy, in metres: just outside the tallest phone
+ * view (12 m across, about 26 m tall on a 19.5:9 screen), so the sim doesn't depend on the screen
+ * and nobody pops in on screen.
+ */
+export const SPAWN_WIDTH = 15
+export const SPAWN_HEIGHT = 31
+/**
+ * A shouter this far outside the spawn rectangle (on either axis) counts as left far behind and is
+ * moved to the rectangle's far side, ahead of Hagy. Kept inside the grid's window (GRID_WIDTH x
+ * GRID_HEIGHT).
+ */
+export const STRAGGLER_MARGIN = 6
+/**
+ * The street's crowd by the minute, rates in ENEMY_KINDS order (kid, scooter, megaphone; the
+ * mini-boss comes by STREET_BOSSES, never from here). Kids alone at first, scooter riders from
+ * 1:00, megaphone people from 2:00, then every minute more of everyone and tougher. Against the XP
+ * curve: about 1.8 XP a second in the first minute and 2.1 in the second if Hagy silences what
+ * arrives, so the first five levels come 20–25 s apart (tests/xp.test.ts). About 1.8 a second
+ * at first fills ENEMY_CAP in under 3 minutes if nothing dies; 4.5 a second by 6:00. The Choir
+ * (CHOIR_AT, choir.ts) takes over at 7:00: regular spawns stop.
+ */
+export const STREET_WAVES: readonly Wave[] = [
+  { from: 0, rates: [1.8, 0, 0], health: 1 },
+  { from: 60_000, rates: [1.5, 0.6, 0], health: 1 },
+  { from: 120_000, rates: [1.5, 0.6, 0.2], health: 1.1 },
+  { from: 180_000, rates: [1.8, 0.8, 0.3], health: 1.25 },
+  { from: 240_000, rates: [2.0, 1.0, 0.4], health: 1.4 },
+  { from: 300_000, rates: [2.2, 1.2, 0.5], health: 1.6 },
+  { from: 360_000, rates: [2.5, 1.4, 0.6], health: 1.8 },
+]
+/** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
+export const CROWD_PUSH_RATE = 8
+/**
+ * Most neighbours after it in its grid cell a shouter is pushed against per frame, so a packed cell
+ * costs a bounded amount (pairs per frame at most this times the live count).
+ */
+export const CROWD_PUSH_NEIGHBOURS = 12
+/**
+ * How far a shouter presses into Hagy: it stops walking at the sum of the two radii less this, so a
+ * touch test with `<` the sum of radii (task 11) sees everyone pressing on him.
+ */
+export const ENEMY_TOUCH_OVERLAP = 0.05
+
+// ---------- Bosses ----------
+
+/** When the street's mini-boss arrives: 2:30. */
+export const MINI_BOSS_AT: Ms = 150_000
+/** When The Choir arrives: 7:00, the run's fixed length. */
+export const CHOIR_AT: Ms = 420_000
+/**
+ * The Choir forms this far straight up the street from Hagy, in metres: in sight on a portrait
+ * phone (the top of the crowd round its head, about 8.6 m up, just reaches under the HUD's bottom
+ * edge on a 390 x 844 phone, and it drifts down from there), and far enough that its rings have
+ * gaps he can slip through by the time they reach him.
+ */
+export const CHOIR_AHEAD = 4.5
+/**
+ * The street's bosses in order of arrival: the mini-boss, then The Choir (task 31 adds a second
+ * mini-boss at 5:00).
+ */
+export const STREET_BOSSES: readonly BossSpec[] = [
+  { kind: 'mini-boss', at: MINI_BOSS_AT },
+  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+]
+/** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
+export const BOSS_WARNING: Ms = 3000
+/** As drawn: one step of a boss's heavy stomp, in ms (reduced motion: it glides). */
+export const BOSS_STEP_PERIOD: Ms = 380
+
+// ---------- The Choir ----------
+// At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
+// (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.
+
+/**
+ * The letters its rings spell, one per letter, right to left across the top of each ring (the
+ * game's chant; not a placeholder name).
+ */
+export const CHOIR_CHANT = 'חאגאי'
+/** The crowd flies in and the head forms for this long: no rings and no spitting yet. */
+export const CHOIR_GATHER: Ms = 1600
+/** A ring of letters every this long once it has formed (the first right then). */
+export const CHOIR_RING_EVERY: Ms = 2600
+/**
+ * Letters per ring, evenly round it (the chant three times). Two letters' centres must be more
+ * than 1.6 m apart (two letter radii and Hagy's body) for him to slip between: about 4 m out from
+ * its centre. Each ring is turned half a gap from the last, so standing in one gap doesn't work.
+ */
+export const CHOIR_RING_LETTERS = 15
+/** m/s outward: slow, a third of Hagy's top speed, so a ring can be read and walked through. */
+export const CHOIR_LETTER_SPEED = 3
+/** A letter's hit radius on the ground, in metres (drawn about 1 m tall). */
+export const CHOIR_LETTER_RADIUS = 0.35
+/** Health a letter costs Hagy (then his usual protection); it bursts on him either way. */
+export const CHOIR_LETTER_DAMAGE = 12
+/** A letter is gone after this long (about 13.5 m out at CHOIR_LETTER_SPEED, past the view's sides). */
+export const CHOIR_LETTER_LIFE: Ms = 4500
+/** A ring starts at this share of its body's radius, so the letters come out of the head. */
+export const CHOIR_RING_START = 0.8
+/** Slots in the letter pool (two rings live at once at most); a letter with no free slot is dropped. */
+export const CHOIR_LETTER_POOL = 64
+/** A group of shouters spat out every this long once it has formed (the first half that after the first ring). */
+export const CHOIR_SPIT_EVERY: Ms = 4500
+/** Shouters per group, in a short line across its mouth toward Hagy. */
+export const CHOIR_SPIT_GROUP = 5
+/** Metres between two shouters of a group. */
+export const CHOIR_SPIT_SPREAD = 0.8
+/** The groups' kinds, in turn (each with the last row's health, like the crowd at 6:00). */
+export const CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['kid', 'scooter', 'kid', 'megaphone']
+/** As drawn: one beat of its chant (the mouth opening and closing, the crowd round it bobbing); calm: still. */
+export const CHOIR_CHANT_PERIOD: Ms = 640
+/** As drawn: its mouth stays wide open this long after each ring (the shout). */
+export const CHOIR_SHOUT: Ms = 450
+
+// ---------- Spatial grid ----------
+
+/**
+ * The grid that hits and neighbour pushes query, rebuilt once per frame over a window centred on
+ * Hagy. The window covers the spawn rectangle (15 x 31 m) with room to spare; a shouter outside it
+ * goes into the nearest edge cell, so queries stay correct, only slower out there.
+ */
+export const GRID_CELL = 2
+export const GRID_WIDTH = 32
+export const GRID_HEIGHT = 48
+
+// ---------- Hits and kills ----------
+
+/** ms a shouter shows its white hit-flash frame after any damage. */
+export const ENEMY_HIT_FLASH: Ms = 90
+/**
+ * Most kill places a step reports for effects (the `kills` event); the count is always the full
+ * number. A Hagy Mode clear of 300 shouters still reports 300, with this many places.
+ */
+export const KILL_PLACES_MAX = 24
+
+// ---------- Weapons ----------
+
+/** Levels every weapon has (level 1 is what you get with it). */
+export const WEAPON_LEVELS = 5
+/** Slots in the projectile pool, allocated once per run; a throw with no free slot drops its card. */
+export const PROJECTILE_POOL_SIZE = 128
+/**
+ * Most shouters one projectile remembers having hit, so a piercing card hits each one once. A card
+ * hits at most `pierce + 1` shouters, so `pierce` is held below this.
+ */
+export const PROJECTILE_HIT_MEMORY = 6
+
+// ---------- The yellow card ----------
+
+/**
+ * The yellow card's 5 levels. A kid (health 10) goes down to one card from level 1, a megaphone
+ * person (35) to four. The pocket passive (POCKET_CARDS) adds cards per throw on top of `count`.
+ */
+export const CARD_LEVELS: readonly CardLevel[] = [
+  { damage: 10, cooldown: 800, count: 1, pierce: 0, speed: 12, range: 10 },
+  { damage: 12, cooldown: 750, count: 1, pierce: 1, speed: 12, range: 10 },
+  { damage: 12, cooldown: 700, count: 2, pierce: 1, speed: 13, range: 11 },
+  { damage: 16, cooldown: 650, count: 2, pierce: 2, speed: 13, range: 11 },
+  { damage: 18, cooldown: 550, count: 3, pierce: 2, speed: 14, range: 12 },
+]
+/** A card is thrown only at a shouter this close to Hagy, in metres (about the view's half-height on a phone). */
+export const CARD_TARGET_RANGE = 9
+/** Radians between two cards of one throw, fanned around the aim. */
+export const CARD_SPREAD = 0.22
+/** A card's hit radius on the ground, in metres (a hit: closer than this plus the shouter's radius). */
+export const CARD_RADIUS = 0.3
+/** ms for one full turn of a flying card as drawn (reduced motion: no spin, it flies edge first). */
+export const CARD_SPIN_PERIOD: Ms = 320
+
+// ---------- The whistle ----------
+
+/**
+ * The whistle's 5 levels: a ring wave that grows from where Hagy blew it to `radius` and hits each
+ * shouter it reaches once. Slow to come back, but it hits everyone around him at once. The lungs
+ * passive (LUNGS_RADIUS) makes `radius` bigger.
+ */
+export const WHISTLE_LEVELS: readonly WhistleLevel[] = [
+  { damage: 8, cooldown: 2400, radius: 3.0, speed: 8 },
+  { damage: 10, cooldown: 2200, radius: 3.3, speed: 8.5 },
+  { damage: 12, cooldown: 2000, radius: 3.6, speed: 9 },
+  { damage: 14, cooldown: 1800, radius: 4.0, speed: 9.5 },
+  { damage: 18, cooldown: 1500, radius: 4.5, speed: 10 },
+]
+/**
+ * The ring's thickness as a hit, in metres: a shouter whose body overlaps the band from the front
+ * back this far is hit. Thick enough that neither the front (up to 0.5 m a 50 ms frame) nor a
+ * shouter walking in (0.17 m) can jump over it.
+ */
+export const WHISTLE_BAND = 0.6
+/** Rings growing at once at most (a blow with none free waits for one). */
+export const WHISTLE_WAVE_POOL = 4
+
+// ---------- Steam ----------
+
+/**
+ * The steam aura's 5 levels: every `cooldown` ms, every shouter whose body reaches into `radius`
+ * around Hagy loses `damage`. Weak per tick, but it never misses what presses on him. The lungs
+ * passive (LUNGS_RADIUS) makes `radius` bigger.
+ */
+export const STEAM_LEVELS: readonly SteamLevel[] = [
+  { damage: 3, cooldown: 500, radius: 1.5 },
+  { damage: 4, cooldown: 480, radius: 1.65 },
+  { damage: 5, cooldown: 450, radius: 1.8 },
+  { damage: 6, cooldown: 420, radius: 2.0 },
+  { damage: 8, cooldown: 380, radius: 2.2 },
+]
+/** One slow turn of the aura's puffy rim as drawn, in ms (reduced motion: it stands still). */
+export const STEAM_SPIN_PERIOD: Ms = 9000
+/** After a tick the aura's rim swells and fades back over this long, as drawn (reduced motion: no swell). */
+export const STEAM_PULSE: Ms = 220
+
+// ---------- Mom's slipper ----------
+
+/**
+ * The slipper's 5 levels: thrown along Hagy's facing, it flies `range` out, turns and flies back to
+ * him, hitting up to `pierce + 1` shouters on each leg (so one shouter can be hit going and coming).
+ */
+export const SLIPPER_LEVELS: readonly SlipperLevel[] = [
+  { damage: 14, cooldown: 1700, count: 1, pierce: 2, speed: 9, range: 4.5 },
+  { damage: 16, cooldown: 1600, count: 1, pierce: 2, speed: 9.5, range: 5 },
+  { damage: 20, cooldown: 1500, count: 1, pierce: 3, speed: 10, range: 5 },
+  { damage: 22, cooldown: 1400, count: 2, pierce: 3, speed: 10.5, range: 5.5 },
+  { damage: 26, cooldown: 1250, count: 2, pierce: 4, speed: 11, range: 6 },
+]
+/** A slipper's hit radius on the ground, in metres. */
+export const SLIPPER_RADIUS = 0.35
+/** It's thrown only while some shouter is this close to Hagy, in metres (else it waits, ready). */
+export const SLIPPER_TARGET_RANGE = 7
+/**
+ * The longest a slipper flies, out and back, in ms. It returns faster than Hagy walks, so it always
+ * gets back sooner; this only bounds a slot's life.
+ */
+export const SLIPPER_MAX_FLIGHT: Ms = 4000
+/** ms for one full turn of a flying slipper as drawn (reduced motion: no spin, toe first). */
+export const SLIPPER_SPIN_PERIOD: Ms = 260
+
+// ---------- Evolutions ----------
+// A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
+// The evolved form keeps the weapon's top level for what isn't listed here, read through
+// `run.stats`, so the passives still feed it.
+
+/**
+ * The red card (yellow card + pocket): thrown like the top yellow card (its `count` with the
+ * pocket's extra cards, its cooldown and range), but harder and faster, and after each hit it
+ * turns and homes on the nearest shouter it hasn't hit within RED_CARD_BOUNCE_RANGE, up to
+ * RED_CARD_BOUNCES times (so it hits `bounces + 1` shouters; held below PROJECTILE_HIT_MEMORY).
+ */
+export const RED_CARD_DAMAGE = 24
+/** m/s. */
+export const RED_CARD_SPEED = 15
+export const RED_CARD_BOUNCES = 4
+/** A bounce looks for its next shouter this far from where the card hit, in metres. */
+export const RED_CARD_BOUNCE_RANGE = 5
+/**
+ * "שריקת סיום" (whistle + lungs): a ring like the top whistle's, but wider (its radius, lungs
+ * included, times FINAL_WHISTLE_RADIUS_SCALE, and a thicker band), harder, faster to come back,
+ * and every shouter it hits is carried on its front, pushed out up to FINAL_WHISTLE_PUSH metres.
+ */
+export const FINAL_WHISTLE_DAMAGE = 28
+export const FINAL_WHISTLE_COOLDOWN: Ms = 1300
+export const FINAL_WHISTLE_RADIUS_SCALE = 1.3
+/** m/s the ring grows at. */
+export const FINAL_WHISTLE_SPEED = 11
+/**
+ * The ring's thickness as a hit, in metres: more than its front moves in a 50 ms frame (0.55 m)
+ * plus a scooter walking in (0.17 m), so a pushed shouter stays on the front frame after frame.
+ */
+export const FINAL_WHISTLE_BAND = 1.0
+/** The most one ring pushes one shouter back, in metres. */
+export const FINAL_WHISTLE_PUSH = 2.5
+
+// ---------- XP and levels ----------
+
+/**
+ * Slots in the "שקט" token pool, allocated once per run. When it's full, a new drop folds its XP
+ * into the oldest token (which grows), so XP is never lost.
+ */
+export const XP_TOKEN_POOL_SIZE = 160
+/** A token starts flying at Hagy once he is this close, in metres (centre to centre). */
+export const XP_PICKUP_RADIUS = 1.6
+/** A token's speed when it starts flying, in m/s... */
+export const XP_FLY_SPEED = 5
+/** ...speeding up by this much per second (m/s²)... */
+export const XP_FLY_ACCEL = 40
+/** ...to this, about 4x Hagy's top speed, so it catches him however he runs. */
+export const XP_FLY_MAX_SPEED = 18
+/**
+ * The level curve (xp.ts `xpToNext`): level 1 to 2 costs XP_FIRST_LEVEL, each level up to
+ * XP_EARLY_LEVELS adds XP_EARLY_STEP, each one after adds XP_LATE_STEP. Against the first
+ * minutes' spawns (STREET_WAVES by the kinds' XP: about 1.8 then 2.1 XP a second if Hagy silences
+ * what arrives), levels 1 to 5 cost 40–48 XP, about 21–24 s each (level 6 at about 1:53); after
+ * that 56, 64, 72, ..., while the rising waves bring more XP a second, so levels keep coming.
+ */
+export const XP_FIRST_LEVEL = 40
+export const XP_EARLY_STEP = 2
+export const XP_EARLY_LEVELS = 5
+export const XP_LATE_STEP = 8
+/** A token worth at least this much XP is drawn bigger (a megaphone person's drop)... */
+export const XP_TOKEN_MID = 4
+/** ...and at least this much, bigger still and white (drops folded into an old token). */
+export const XP_TOKEN_BIG = 12
+/** One rise-and-fall of a resting token's bob, in ms (reduced motion: no bob). */
+export const XP_TOKEN_BOB_PERIOD: Ms = 1400
+
+// ---------- Offers and the choice ----------
+
+/** Cards a level-up shows. */
+export const OFFER_COUNT = 3
+/** Most weapons Hagy holds; past it no new weapon is offered (an evolved one keeps its slot). */
+export const MAX_WEAPONS = 4
+/** Most passives Hagy holds; past it no new passive is offered. */
+export const MAX_PASSIVES = 4
+/** Levels every passive has (each level's numbers are the tables under "Passives"). */
+export const PASSIVE_LEVELS = 5
+/** The health filler card heals this much (never above max health). */
+export const FILLER_HEALTH = 30
+/** The rage filler card adds this share of a full meter (capped at full). */
+export const FILLER_RAGE = 0.35
+
+// ---------- Rage and Hagy Mode ----------
+
+/**
+ * Share of a full rage meter each kill adds outside Hagy Mode: full after 100 kills, about a
+ * minute of the first minutes' spawns (STREET_WAVES, about 1.8 a second), sooner as the crowd
+ * thickens. Kills during Hagy Mode (its own clear included) add nothing.
+ */
+export const RAGE_PER_KILL = 0.01
+/** How long Hagy Mode lasts after the clear: no damage, and whatever touches him is carded. */
+export const RAGE_DURATION: Ms = 4000
+/**
+ * The "view" Hagy Mode clears, in metres, centred on Hagy: the camera's width (VIEW_WIDTH) by the
+ * tallest phone view (about 26 m on a 19.5:9 screen), so the sim doesn't depend on the screen. A
+ * shorter screen loses a few shouters just past its top and bottom edges too. Inside the spawn
+ * rectangle (15 x 31 m), so a shouter appearing that frame isn't cleared.
+ */
+export const RAGE_CLEAR_WIDTH = 12
+export const RAGE_CLEAR_HEIGHT = 26
+/** A boss in view at the start of Hagy Mode loses this share of its full health (a fixed chunk)... */
+export const RAGE_BOSS_SHARE = 0.1
+/** ...and is slowed for this long (to SLOWED_SPEED of its speed). */
+export const RAGE_BOSS_SLOW: Ms = 2000
+/** A slowed shouter (a boss after Hagy Mode or "חגי") walks at this share of its speed. */
+export const SLOWED_SPEED = 0.4
+/** As drawn: one beat of Hagy Mode's pulsing glow, in ms (reduced motion: a steady glow). */
+export const RAGE_PULSE_PERIOD: Ms = 480
+/** As drawn: the clear's shockwave grows from Hagy past the screen's corners in this long (reduced motion: none). */
+export const RAGE_BURST: Ms = 420
+/** As drawn: the glow fades in over this long at the start of Hagy Mode, and out over RAGE_FADE_OUT at its end. */
+export const RAGE_FADE_IN: Ms = 200
+export const RAGE_FADE_OUT: Ms = 600
+
+// ---------- The "חגי" pickup ----------
+
+/**
+ * Chance that one shouter silenced by a weapon drops a "חגי" bubble (Hagy Mode's clear and its
+ * contact carding never do). Against the first minutes' ~1.8 kills a second, about one every
+ * 100 s; more often as the crowd thickens. One draw per step with kills, from the pickups' own
+ * seeded stream (pickups.ts).
+ */
+export const HAGI_DROP_CHANCE = 0.006
+/** Most "חגי" bubbles lying on the street at once; while it's full, no new one drops. */
+export const HAGI_POOL_SIZE = 2
+/** How long a bubble lies there before it's gone, in ms. */
+export const HAGI_LIFE: Ms = 20000
+/** Hagy picks a bubble up once its centre is this much past his body's radius from his centre, in metres. */
+export const HAGI_RADIUS = 0.55
+/**
+ * How long the calm lasts once he picks one up: shouters stand still and don't hurt him, and every
+ * "שקט" token flies to him. Bosses aren't frozen: they lose Hagy Mode's chunk (RAGE_BOSS_SHARE) and
+ * walk slowed for RAGE_BOSS_SLOW instead.
+ */
+export const HAGI_DURATION: Ms = 3000
+/** As drawn: a bubble blinks (reduced motion: fades) for this long before it's gone. */
+export const HAGI_BLINK: Ms = 3000
+/** As drawn: one off-and-on cycle of that blink, in ms. */
+export const HAGI_BLINK_PERIOD: Ms = 320
+/** As drawn: one rise-and-fall of a bubble's float, in ms (reduced motion: still). */
+export const HAGI_BOB_PERIOD: Ms = 1600
+/** As drawn: the calm's soft blue tint fades in over this long, and out over HAGI_FADE_OUT at its end. */
+export const HAGI_FADE_IN: Ms = 250
+export const HAGI_FADE_OUT: Ms = 700
+/** As drawn: the calm's soft ripple spreads from Hagy past the screen's corners in this long (reduced motion: none). */
+export const HAGI_RIPPLE: Ms = 1100
+
+// ---------- Passives ----------
+// Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts
+// `statsFor` folds them into the numbers the weapons and Hagy read, once per pick.
+
+/**
+ * The bigger card pocket: extra cards per throw of the yellow card (on top of the card level's
+ * `count`, fanned CARD_SPREAD apart). A top card (3) with a full pocket throws a fan of 8.
+ */
+export const POCKET_CARDS: readonly number[] = [1, 2, 3, 4, 5]
+/**
+ * Stronger lungs: the whistle's ring radius and the steam aura's radius are multiplied by this.
+ * At the top, a full whistle ring reaches 6.75 m (past the 12 m view's sides) and steam 3.3 m.
+ */
+export const LUNGS_RADIUS: readonly number[] = [1.1, 1.2, 1.3, 1.4, 1.5]
+/**
+ * Faster legs: Hagy's top speed is multiplied by this (4.5 m/s becomes 5.85 m/s at the top; the
+ * acceleration stays, so he still reaches it in a blink).
+ */
+export const LEGS_SPEED: readonly number[] = [1.06, 1.12, 1.18, 1.24, 1.3]
+
+// ---------- Sprites ----------
+
+/**
+ * Most device pixels per metre the shouters' sprites are painted at. A phone at 2x paints about
+ * 65; a bigger window stretches the sprites a little instead of painting huge ones.
+ */
+export const MAX_SPRITE_PPM = 160
+/**
+ * ms each of a shouter's two walk frames shows, by kind: kids trot, scooter riders kick fast,
+ * megaphone people stomp slowly.
+ */
+export const WALK_FRAME_MS: Readonly<Record<ShouterKindId, Ms>> = { kid: 170, scooter: 120, megaphone: 240 }
+/**
+ * A shouter turns to face Hagy only once he is this far to its other side, in metres, so one
+ * walking straight up or down at him doesn't flip back and forth every frame.
+ */
+export const FACING_DEAD_BAND = 0.15
+
+// ---------- Render quality (ms, frames) ----------
+// A frame-time monitor (render/quality.ts) cuts the eye candy first, then the crowd, one step at a
+// time when frames run slow, and never climbs back in that page load (no flicker on a phone on the
+// edge). The crowd's cap has its own, lower bar: an iPhone in Low Power Mode draws 30 frames a
+// second, past the particles' line, and should lose particles, not half the crowd.
+
+/** Frames averaged for each judgement (about a second at 60 frames a second). */
+export const QUALITY_WINDOW = 60
+/** A window whose frames average longer than this (below about 45 frames a second) drops the particles one level. */
+export const QUALITY_SLOW_FRAME: Ms = 22
+/**
+ * Once the particles are off, a window whose frames average longer than this (below 25 frames a
+ * second) lowers the crowd's cap one step.
+ */
+export const QUALITY_CAP_SLOW_FRAME: Ms = 40
+/** Frames ignored first after the page loads (start-up and decoding hitches). */
+export const QUALITY_WARMUP = 30
+/** The crowd's cap at each quality step, best first (the first is ENEMY_CAP). */
+export const ENEMY_CAP_STEPS: readonly number[] = [ENEMY_CAP, 220, 150]
+
+// ---------- Particles (render/particles.ts) ----------
+
+/**
+ * Particles in the fixed pool, made once per page. A big burst (a boss going down, an evolution)
+ * with a Hagy Mode clear's kill bursts still in the air fits.
+ */
+export const PARTICLE_POOL = 384
+/**
+ * Kill bursts (dozens a step in a thick crowd) leave this many slots free, so the bursts that
+ * matter (a level-up, an evolution, Hagy Mode, a boss going down) always find room.
+ */
+export const PARTICLE_KILL_RESERVE = 120
+/** Kill places a step bursts at, at most (the `kills` event reports up to KILL_PLACES_MAX). */
+export const PARTICLE_KILL_BURSTS = 12
+/** How long a burst's tint over the street takes to fade, in ms. */
+export const PARTICLE_FLASH_TIME: Ms = 450
+/** A screen shake dies away over this long, in ms (reduced motion: no shake). */
+export const SHAKE_TIME: Ms = 320
+
+// ---------- Debug (?debug, ?stress) ----------
+
+/** The `?debug` panel's frames-per-second reading is the average over this long. */
+export const DEBUG_FPS_WINDOW: Ms = 500
+/** `?stress` places its shouters no closer to Hagy than this, in metres, so the run doesn't end at once. */
+export const STRESS_CLEAR_RADIUS = 2.5
+
+// ---------- Sound (audio.ts) ----------
+
+/**
+ * At most this many copies of one slot's sound play at once; a request above it is dropped, so a
+ * screen full of hits is a few overlapping thuds, not a wall of noise. Every one-shot slot has one.
+ */
+export const SOUND_LIMITS = {
+  hit: 3,
+  hurt: 1,
+  xp: 2,
+  'level-up': 1,
+  evolve: 1,
+  whistle: 1,
+  rage: 1,
+  hagi: 1,
+  'boss-warning': 1,
+  win: 1,
+  lose: 1,
+} as const satisfies Readonly<Record<string, number>>
+/**
+ * A sound asked for while its clip is still loading plays late, but only this late; after that
+ * it's dropped. Generous because the first tap waits on decoding, and maybe on the download too.
+ */
+export const SOUND_LATE_PLAY: Ms = 1000
+/** The chant loop's volume (0..1) with no crowd on the street... */
+export const CHANT_GAIN_MIN = 0.15
+/** ...rising with the crowd to this at CHANT_FULL_CROWD shouters or more. */
+export const CHANT_GAIN_MAX = 0.6
+export const CHANT_FULL_CROWD = 150
+/** The chant's volume eases toward a new crowd size over about this long (and fades in as it starts). */
+export const CHANT_GAIN_EASE: Ms = 400
+/** A change in the chant's volume smaller than this isn't sent to the audio graph (it's asked every frame). */
+export const CHANT_GAIN_STEP = 0.01
+
+// ---------- HUD and screens ----------
+
+/** The health bar turns yellow at or below this share of max health... */
+export const HEALTH_MID = 0.6
+/** ...and red, with a beating heart, at or below this one. */
+export const HEALTH_LOW = 0.3
+/** The rage meter glows and its flame flickers from this share up: Hagy Mode is close. */
+export const RAGE_HOT = 0.8
+/** How long a `wave` banner stays up, in run time (a boss warning stays until the boss arrives). */
+export const WAVE_BANNER: Ms = 2200
+/** A banner fades out over its last this-long (reduced motion too: a fade isn't motion). */
+export const BANNER_FADE: Ms = 350
+/** The boss's health bar shows its health in steps of this share, so a frame rewrites it only when that changes. */
+export const BOSS_BAR_STEP = 0.005
+/**
+ * The result screen's button ignores presses for this long after the screen appears, so a tap
+ * meant for the run (a thumb still tapping as Hagy goes down) doesn't start the next one.
+ */
+export const RESULT_TAP_DELAY: Ms = 600
+/**
+ * A level-up card (a tap, a click or the keys 1 / 2 / 3) counts only for a press that began at
+ * least this long after the cards appeared, so a thumb or key already busy steering never picks
+ * one by accident. The cards' entrance takes the same time (style.css).
+ */
+export const LEVEL_UP_TAP_DELAY: Ms = 400
+
+// ---------- Touch controls (CSS px) ----------
+
+/** A stick thumb this close to where it landed counts as standing still. */
+export const STICK_DEAD_ZONE = 8
+/** A stick thumb this far from where it landed (or further) is full speed. The drawn ring's radius. */
+export const STICK_MAX_RADIUS = 56
+/**
+ * Where a stick can't start, measured inward from the safe area (the camera's `safe` rect, already
+ * clear of the notch and the home indicator). The bottom strip keeps clear of the system's swipe-up
+ * gesture (Android's gesture bar reports no inset), the top one is the HUD (a 44 px row with the
+ * pause button, the clock and the health bar, then the level and the XP bar under it, then the
+ * rage meter, then the boss's health bar while a boss is on, ending 120 px below the safe top),
+ * and the side strips are the back-swipe edges.
+ */
+export const STICK_EDGE_BOTTOM = 32
+export const STICK_EDGE_TOP = 132
+export const STICK_EDGE_SIDE = 20
