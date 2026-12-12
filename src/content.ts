@@ -61,10 +61,11 @@ export interface CardContent {
 
 export interface Content {
   /**
-   * Hagy's face photo, a path under `public/` such as `'img/hagy.png'`, or `null` for the drawn
-   * face. Crop it square to the face (chin to top of the head, ears at the edges); it is shown in
-   * an oval and the angry eyebrows, squint, red and steam are drawn on top of it. If the file is
-   * missing or won't load, the drawn face is shown instead.
+   * Hagy's face photo, a path under `public/` such as `'img/hagy.jpg'`, or `null` for the drawn
+   * face. Crop it to the head alone, hair to chin, in the shape of `PHOTO_OVAL` in
+   * `render/hagy-face.ts` (30 wide to 43 tall), with the sunglasses (or eyes) level and about
+   * halfway down; it is shown in that oval and the angry eyebrows, squint, red and steam are drawn
+   * on top of it. If the file is missing or won't load, the drawn face is shown instead.
    */
   hagyPhoto: string | null
   /**
@@ -97,7 +98,7 @@ export interface Content {
 }
 
 export const CONTENT: Content = {
-  hagyPhoto: null,
+  hagyPhoto: 'img/hagy.jpg',
   voices: {},
   bosses: [
     { id: 'mini-boss', name: 'ראש הצועקים', photo: null },

@@ -61,7 +61,9 @@ Everything saved lives in `localStorage` under keys starting with `survivors:`, 
 
 ## Faces and consent
 
-`hagyPhoto` and each boss's `photo` in `src/content.ts` name a picture under `public/` (such as `img/hagy.png`). Without one (as now), the game draws Hagy's face and a silhouette for each boss, and is complete that way. A photo of a real person is committed only once that person has agreed: everything in `public/` ships with the site, and stays in the public repo and its history even after it's deleted. The same goes for voice clips (see below).
+`hagyPhoto` and each boss's `photo` in `src/content.ts` name a picture under `public/` (such as `img/hagy.jpg`). Without one, the game draws Hagy's face and a silhouette for each boss, and is complete that way. A photo of a real person is committed only once that person has agreed: everything in `public/` ships with the site, and stays in the public repo and its history even after it's deleted. The same goes for voice clips (see below).
+
+Hagy's face is his photo: Hagy agreed to it being in the repo and on the site. `public/img/hagy.jpg` is only his head, hair to chin (138 × 198 px, about 5 KB), cut from a larger photo that is kept outside this repo, in the planning folder (`plans/assets/hagy-source.webp`), and never committed here. The cut: turned 5° clockwise so the sunglasses sit level, the box x 527–665, y 199–421 of the turned photo, its height squeezed to 198 px (the face a little wider), and everything outside the oval painted dark. It is shown in its own oval (`PHOTO_OVAL` in `src/render/hagy-face.ts`, narrower than the drawn face's) with the angry brows, squint, red and steam drawn on top; if it won't load, the drawn face is shown. The bosses still have no photos.
 
 ## Sounds
 

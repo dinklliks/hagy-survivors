@@ -98,6 +98,33 @@ describe('content.ts', () => {
     expect(isPath(CONTENT.hagyPhoto)).toBe(true)
   })
 
+  /** Every picture under public/, as a data URL (keyed `../public/<path>`), so a test can see its size. */
+  const pictures = import.meta.glob<string>('../public/**/*.{jpg,jpeg,png,webp,avif,gif}', {
+    query: '?inline',
+    import: 'default',
+    eager: true,
+  })
+  const named = [CONTENT.hagyPhoto, ...CONTENT.bosses.map((b) => b.photo)]
+    .map((p) => p?.trim().replace(/^\/+/, '') ?? '')
+    .filter((p) => p !== '' && !/^(?:[a-z]+:)?\/\//i.test(p) && !p.startsWith('data:'))
+  const bytes = (dataUrl: string) => {
+    const b64 = dataUrl.slice(dataUrl.indexOf(',') + 1)
+    return (b64.length * 3) / 4 - (b64.endsWith('==') ? 2 : b64.endsWith('=') ? 1 : 0)
+  }
+
+  it('names only face photos that are in public/', () => {
+    for (const path of named) expect(Object.keys(pictures)).toContain(`../public/${path}`)
+  })
+
+  it('keeps each face photo under 60 KB', () => {
+    for (const path of named) {
+      const picture = pictures[`../public/${path}`]
+      expect(picture).toBeDefined()
+      expect(bytes(picture)).toBeGreaterThan(0)
+      expect(bytes(picture)).toBeLessThan(60 * 1024)
+    }
+  })
+
   it('has the mini-boss and The Choir, each with a name, a unique id and no photo or a relative path', () => {
     const ids = CONTENT.bosses.map((b) => b.id)
     expect(ids).toEqual(expect.arrayContaining(['mini-boss', 'choir']))

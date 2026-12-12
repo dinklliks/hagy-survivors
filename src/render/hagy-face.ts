@@ -186,6 +186,14 @@ function getShapes(): Shapes {
   return shapes
 }
 
+/**
+ * The photo's oval in the face's box. Narrower than the drawn face's 40 × 43: his head in the photo
+ * is about 0.7 as wide as it is tall (hair to chin), so a wider oval would show the street beside
+ * it. `public/img/hagy.jpg` is cut to this shape (30:43, its face widened a little in the file),
+ * so the brows and the squint land on his forehead and his sunglasses.
+ */
+export const PHOTO_OVAL = { cx: 50, cy: 53, rx: 30, ry: 43 } as const
+
 /** Steam puffs out of each ear: three circles each (cx, cy, r), left ear then right. */
 const PUFFS: readonly (readonly (readonly [number, number, number])[])[] = [
   [
@@ -214,7 +222,7 @@ export function hagyHeadPath(ctx: Ctx, head: ScreenPoint, radius: number, photo:
     ctx.ellipse(x, y, rx * k, ry * k, 0, 0, Math.PI * 2)
   }
   if (photo) {
-    at(50, 53, 40, 43)
+    at(PHOTO_OVAL.cx, PHOTO_OVAL.cy, PHOTO_OVAL.rx, PHOTO_OVAL.ry)
     return
   }
   at(50, 52, 40.5, 44)
@@ -232,7 +240,7 @@ export function hagyHead(look: () => HagyLook): DrawHead {
 
 /**
  * His face with its centre at `head` and `radius` (CSS px) to the edge of the 100×100 box: the
- * photo in the drawn head's oval (with a red wash) or the drawing (its calm brows, open eyes and
+ * photo in its own oval (`PHOTO_OVAL`, with a red wash) or the drawing (its calm brows, open eyes and
  * smile give way to the layers that replace them), then the effects, then steam over everything.
  */
 export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: HagyLook): void {
@@ -245,14 +253,15 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
   const s = getShapes()
 
   if (look.photo !== null) {
-    // The photo fills the face oval (cx 50, cy 53, 40 × 43 in the box).
-    const cx = head.x
-    const cy = head.y + 3 * k
-    drawPhotoOval(ctx, look.photo, cx, cy, 40 * k, 43 * k)
+    const cx = head.x + (PHOTO_OVAL.cx - 50) * k
+    const cy = head.y + (PHOTO_OVAL.cy - 50) * k
+    const rx = PHOTO_OVAL.rx * k
+    const ry = PHOTO_OVAL.ry * k
+    drawPhotoOval(ctx, look.photo, cx, cy, rx, ry)
     if (red) {
       ctx.save()
       ctx.beginPath()
-      ctx.ellipse(cx, cy, 40 * k, 43 * k, 0, 0, Math.PI * 2)
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
       ctx.globalCompositeOperation = 'multiply'
       ctx.globalAlpha = 0.45
       ctx.fillStyle = COLORS.red
@@ -311,7 +320,11 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
     ctx.lineWidth = LINE.squint
     ctx.stroke(s.squint)
   }
-  if (fx.includes('steam')) drawSteam(ctx, look.time, look.calm ?? false)
+  if (fx.includes('steam')) {
+    // Beside the photo's narrower oval, the puffs move in by as much as its sides do.
+    const inset = look.photo === null ? 0 : 40 - PHOTO_OVAL.rx
+    drawSteam(ctx, look.time, look.calm ?? false, inset)
+  }
 
   ctx.restore()
 }
@@ -320,8 +333,9 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
  * In the face's box: each puff rises from its ear, growing and fading, over `STEAM_PERIOD`
  * (chagai2's `steam-rise`: up 18 units, scale 0.6 → 1.15 from its bottom middle, opacity 0.95 → 0.2).
  * `calm`: both puffs stand still at `STEAM_CALM_PHASE` (chagai2 drops the animation under reduced motion too).
+ * `inset`: how far (box units) each puff moves in towards the middle.
  */
-function drawSteam(ctx: Ctx, time: Ms, calm: boolean) {
+function drawSteam(ctx: Ctx, time: Ms, calm: boolean, inset: number) {
   ctx.fillStyle = COLORS.steam
   ctx.strokeStyle = COLORS.steamEdge
   ctx.lineWidth = LINE.steam
@@ -341,7 +355,7 @@ function drawSteam(ctx: Ctx, time: Ms, calm: boolean) {
     const grow = 0.6 + 0.55 * t
     ctx.save()
     ctx.globalAlpha *= 0.85 * (0.95 - 0.75 * t)
-    ctx.translate(ox, bottom + 8 - 18 * t)
+    ctx.translate(ox + (i === 0 ? inset : -inset), bottom + 8 - 18 * t)
     ctx.scale(grow, grow)
     ctx.translate(-ox, -bottom)
     ctx.beginPath()
