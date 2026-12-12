@@ -942,6 +942,191 @@ function paintBalloons(ctx: Ctx): void {
   finish(ctx, WEIGHT)
 }
 
+// The army base's sandbags: khaki bags piled three high (three, two, one), each tied at one end.
+const SANDBAG = '#a8946a'
+const SANDBAG_SHADE = '#8a774f'
+const SANDBAG_TIE = '#5e5034'
+
+function paintSandbags(ctx: Ctx): void {
+  const bag = (cx: number, top: number): void => {
+    box(ctx, cx - 0.3, top, 0.6, 0.3, 0.13, SANDBAG)
+    // A crease along its belly and the tied end.
+    stroke(ctx, 0.018, SANDBAG_SHADE, () => {
+      ctx.moveTo(cx - 0.18, top + 0.2)
+      ctx.quadraticCurveTo(cx, top + 0.24, cx + 0.16, top + 0.2)
+    })
+    stroke(ctx, 0.03, SANDBAG_TIE, () => {
+      ctx.moveTo(cx + 0.22, top + 0.08)
+      ctx.lineTo(cx + 0.22, top + 0.22)
+    })
+  }
+  for (const cx of [-0.58, 0, 0.58]) bag(cx, -0.32)
+  for (const cx of [-0.29, 0.29]) bag(cx, -0.6)
+  bag(0, -0.88)
+}
+
+// The supply crate: plain pine planks between darker battens, a black stencil on its side, a
+// smaller crate on top, set back a little to the left.
+const PINE = '#b58a4c'
+const PINE_DARK = '#8a6534'
+const STENCIL = '#2a2620'
+
+function paintCrate(ctx: Ctx): void {
+  const crate = (x: number, top: number, w: number, h: number): void => {
+    box(ctx, x, top, w, h, 0.04, PINE)
+    stroke(ctx, 0.016, PINE_DARK, () => {
+      for (let k = 1; k < 3; k++) {
+        ctx.moveTo(x + 0.08, top + (h * k) / 3)
+        ctx.lineTo(x + w - 0.08, top + (h * k) / 3)
+      }
+    })
+    box(ctx, x, top, 0.09, h, 0.02, PINE_DARK)
+    box(ctx, x + w - 0.09, top, 0.09, h, 0.02, PINE_DARK)
+  }
+  crate(-0.55, -0.72, 1.1, 0.7)
+  // The stencil: a ring and three bars, like a unit's mark and a number.
+  ctx.strokeStyle = STENCIL
+  ctx.lineWidth = 0.04
+  ctx.beginPath()
+  ctx.arc(-0.22, -0.37, 0.1, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.fillStyle = STENCIL
+  for (let k = 0; k < 3; k++) ctx.fillRect(0.0 + k * 0.11, -0.46, 0.06, 0.18)
+  crate(-0.36, -1.18, 0.6, 0.46)
+}
+
+// The jerrycans: three olive cans side by side, each with the X pressed into its side, a handle
+// and a spout on top.
+const JERRYCAN = '#5b6b2e'
+const JERRYCAN_DARK = '#3f4b1f'
+const JERRYCAN_CAP = '#c9b98a'
+
+function paintJerrycans(ctx: Ctx): void {
+  for (const cx of [-0.36, 0, 0.36]) {
+    stroke(ctx, 0.05, JERRYCAN_DARK, () => {
+      ctx.moveTo(cx - 0.1, -0.62)
+      ctx.lineTo(cx - 0.1, -0.73)
+      ctx.lineTo(cx + 0.02, -0.73)
+      ctx.lineTo(cx + 0.02, -0.62)
+    })
+    box(ctx, cx + 0.05, -0.72, 0.07, 0.1, 0.02, JERRYCAN_CAP)
+    box(ctx, cx - 0.15, -0.62, 0.3, 0.6, 0.05, JERRYCAN)
+    stroke(ctx, 0.022, JERRYCAN_DARK, () => {
+      ctx.moveTo(cx - 0.09, -0.52)
+      ctx.lineTo(cx + 0.09, -0.12)
+      ctx.moveTo(cx + 0.09, -0.52)
+      ctx.lineTo(cx - 0.09, -0.12)
+    })
+  }
+}
+
+// The beach umbrella: a domed canopy in red and white panels with a scalloped hem, on a pole
+// stuck in the sand at a slight lean.
+const UMBRELLA_RED = '#e0453a'
+const UMBRELLA_WHITE = '#f7f3ea'
+const UMBRELLA_POLE = '#d8d2c4'
+/** The canopy's hem height, its width either side, and how many scallops. */
+const CANOPY_HEM = -1.45
+const CANOPY_HALF = 1.1
+const CANOPY_PANELS = 6
+
+function canopyPath(ctx: Ctx): void {
+  ctx.beginPath()
+  ctx.moveTo(-CANOPY_HALF, CANOPY_HEM)
+  ctx.quadraticCurveTo(0, -2.35, CANOPY_HALF, CANOPY_HEM)
+  const step = (2 * CANOPY_HALF) / CANOPY_PANELS
+  for (let k = 0; k < CANOPY_PANELS; k++) {
+    const x = CANOPY_HALF - k * step
+    ctx.quadraticCurveTo(x - step / 2, CANOPY_HEM + 0.13, x - step, CANOPY_HEM)
+  }
+  ctx.closePath()
+}
+
+function paintUmbrella(ctx: Ctx): void {
+  capsule(ctx, 0, -0.02, 0.05, -1.88, 0.06, UMBRELLA_POLE)
+  canopyPath(ctx)
+  finish(ctx, UMBRELLA_WHITE, false)
+  // Every other panel red: wedges from above the top down through the hem, cut to the canopy.
+  ctx.save()
+  canopyPath(ctx)
+  ctx.clip()
+  ctx.fillStyle = UMBRELLA_RED
+  const step = (2 * CANOPY_HALF) / CANOPY_PANELS
+  for (let k = 0; k < CANOPY_PANELS; k += 2) {
+    const a = -CANOPY_HALF + k * step
+    ctx.beginPath()
+    ctx.moveTo(0, -2.3)
+    ctx.lineTo(a * 1.25, CANOPY_HEM + 0.3)
+    ctx.lineTo((a + step) * 1.25, CANOPY_HEM + 0.3)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+  canopyPath(ctx)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  disc(ctx, 0, -1.94, 0.055, UMBRELLA_POLE)
+}
+
+// The cooler: a sky-blue box with a white lid, a white latch and a handle folded on top.
+const COOLER = '#2f8fd8'
+const COOLER_LID = '#f4f4f0'
+const COOLER_SHADE = '#2470ab'
+
+function paintCooler(ctx: Ctx): void {
+  stroke(ctx, 0.045, COOLER_SHADE, () => {
+    ctx.moveTo(-0.3, -0.7)
+    ctx.lineTo(-0.26, -0.79)
+    ctx.lineTo(0.26, -0.79)
+    ctx.lineTo(0.3, -0.7)
+  })
+  box(ctx, -0.45, -0.6, 0.9, 0.58, 0.07, COOLER)
+  box(ctx, -0.45, -0.24, 0.9, 0.1, 0.03, COOLER_SHADE, false)
+  box(ctx, -0.48, -0.72, 0.96, 0.16, 0.05, COOLER_LID)
+  box(ctx, -0.07, -0.6, 0.14, 0.14, 0.03, COOLER_LID)
+}
+
+// The deckchair: a wooden frame with a sagging cloth seat in yellow and teal stripes, front legs
+// splayed.
+const DECK_WOOD = '#b07a43'
+const DECK_YELLOW = '#f2c14e'
+const DECK_TEAL = '#2a9d8f'
+
+function deckClothPath(ctx: Ctx): void {
+  ctx.beginPath()
+  ctx.moveTo(-0.42, -1.06)
+  ctx.lineTo(0.42, -1.06)
+  ctx.lineTo(0.5, -0.47)
+  ctx.quadraticCurveTo(0, -0.3, -0.5, -0.47)
+  ctx.closePath()
+}
+
+function paintDeckchair(ctx: Ctx): void {
+  // The back legs, behind the cloth.
+  capsule(ctx, -0.4, -1.06, -0.34, -0.06, 0.06, DECK_WOOD)
+  capsule(ctx, 0.4, -1.06, 0.34, -0.06, 0.06, DECK_WOOD)
+  deckClothPath(ctx)
+  finish(ctx, DECK_YELLOW, false)
+  ctx.save()
+  deckClothPath(ctx)
+  ctx.clip()
+  ctx.fillStyle = DECK_TEAL
+  for (let k = 0; k < 5; k++) ctx.fillRect(-0.5 + 0.1 + k * 0.2, -1.1, 0.1, 0.8)
+  ctx.restore()
+  deckClothPath(ctx)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  // The frame round it: the top bar, the seat's front bar, the front legs.
+  capsule(ctx, -0.45, -1.07, 0.45, -1.07, 0.06, DECK_WOOD)
+  capsule(ctx, -0.52, -0.46, -0.58, -0.04, 0.06, DECK_WOOD)
+  capsule(ctx, 0.52, -0.46, 0.58, -0.04, 0.06, DECK_WOOD)
+  capsule(ctx, -0.54, -0.46, 0.54, -0.46, 0.06, DECK_WOOD)
+}
+
 const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   bin: { box: { halfWidth: 0.5, top: 1.16, bottom: 0.14 }, shadowX: 0.44, shadowY: 0.13, body: paintBin },
   kiosk: { box: { halfWidth: 1.06, top: 2.04, bottom: 0.2 }, shadowX: 0.95, shadowY: 0.18, body: paintKiosk },
@@ -949,6 +1134,12 @@ const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   'round-table': { box: { halfWidth: 0.92, top: 1.48, bottom: 0.2 }, shadowX: 0.9, shadowY: 0.18, body: paintRoundTable },
   speaker: { box: { halfWidth: 0.44, top: 1.96, bottom: 0.14 }, shadowX: 0.42, shadowY: 0.12, body: paintSpeaker },
   balloons: { box: { halfWidth: 0.5, top: 2.06, bottom: 0.12 }, shadowX: 0.24, shadowY: 0.08, body: paintBalloons },
+  sandbags: { box: { halfWidth: 0.94, top: 0.94, bottom: 0.16 }, shadowX: 0.92, shadowY: 0.14, body: paintSandbags },
+  crate: { box: { halfWidth: 0.62, top: 1.24, bottom: 0.16 }, shadowX: 0.6, shadowY: 0.14, body: paintCrate },
+  jerrycans: { box: { halfWidth: 0.56, top: 0.8, bottom: 0.14 }, shadowX: 0.54, shadowY: 0.12, body: paintJerrycans },
+  umbrella: { box: { halfWidth: 1.15, top: 2.04, bottom: 0.22 }, shadowX: 0.95, shadowY: 0.2, body: paintUmbrella },
+  cooler: { box: { halfWidth: 0.52, top: 0.84, bottom: 0.14 }, shadowX: 0.5, shadowY: 0.12, body: paintCooler },
+  deckchair: { box: { halfWidth: 0.66, top: 1.14, bottom: 0.14 }, shadowX: 0.6, shadowY: 0.13, body: paintDeckchair },
 }
 
 /** Each kind's main colours, for the flecks it breaks into (particles.ts). */
@@ -959,6 +1150,12 @@ export const OBJECT_COLORS: Readonly<Record<ObjectKindId, readonly string[]>> = 
   'round-table': [CLOTH, TABLE_GOLD, FLOWER],
   speaker: [SPEAKER, CONE, SPEAKER_LIGHT],
   balloons: [BALLOONS[1], BALLOONS[2], BALLOONS[3], BALLOONS[0]],
+  sandbags: [SANDBAG, SANDBAG_SHADE],
+  crate: [PINE, PINE_DARK],
+  jerrycans: [JERRYCAN, JERRYCAN_DARK, JERRYCAN_CAP],
+  umbrella: [UMBRELLA_RED, UMBRELLA_WHITE, UMBRELLA_POLE],
+  cooler: [COOLER, COOLER_LID],
+  deckchair: [DECK_YELLOW, DECK_TEAL, DECK_WOOD],
 }
 
 /** Each kind's extent around its ground point, in metres (for culling and the size limit). */
@@ -969,6 +1166,12 @@ export const OBJECT_BOXES: Readonly<Record<ObjectKindId, SpriteBox>> = {
   'round-table': OBJECT_ART['round-table'].box,
   speaker: OBJECT_ART.speaker.box,
   balloons: OBJECT_ART.balloons.box,
+  sandbags: OBJECT_ART.sandbags.box,
+  crate: OBJECT_ART.crate.box,
+  jerrycans: OBJECT_ART.jerrycans.box,
+  umbrella: OBJECT_ART.umbrella.box,
+  cooler: OBJECT_ART.cooler.box,
+  deckchair: OBJECT_ART.deckchair.box,
 }
 
 const OBJECT_KIND_IDS = Object.keys(OBJECT_ART) as ObjectKindId[]
@@ -1238,6 +1441,157 @@ function paintBourekas(ctx: Ctx): void {
   }
 }
 
+// The army base's food. A schnitzel: a golden breaded cutlet, its crumbs a darker gold, with a
+// lemon wedge on it.
+const SCHNITZEL = '#d99a3a'
+const CRUMB = '#b8772a'
+const LEMON = '#ffe14d'
+const LEMON_PITH = '#fff6c2'
+
+function paintSchnitzel(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.beginPath()
+  ctx.moveTo(-0.44, cy + 0.06)
+  ctx.bezierCurveTo(-0.46, cy - 0.26, -0.06, cy - 0.32, 0.12, cy - 0.22)
+  ctx.bezierCurveTo(0.34, cy - 0.3, 0.5, cy - 0.12, 0.44, cy + 0.08)
+  ctx.bezierCurveTo(0.38, cy + 0.3, -0.4, cy + 0.32, -0.44, cy + 0.06)
+  ctx.closePath()
+  finish(ctx, SCHNITZEL)
+  for (const [sx, sy] of [[-0.26, -0.06], [-0.1, 0.12], [0.08, -0.08], [0.24, 0.1], [-0.3, 0.14], [0.3, -0.1]] as const) {
+    disc(ctx, sx, cy + sy, 0.03, CRUMB, false)
+  }
+  // The lemon wedge: a half-disc, rind down.
+  ctx.beginPath()
+  ctx.arc(0.12, cy - 0.12, 0.15, 0, Math.PI)
+  ctx.closePath()
+  finish(ctx, LEMON)
+  ctx.beginPath()
+  ctx.arc(0.12, cy - 0.12, 0.1, 0, Math.PI)
+  ctx.closePath()
+  finish(ctx, LEMON_PITH, false)
+}
+
+// Loof: an olive tin, its lid peeled back, the pink meat showing.
+const TIN = '#6b7a3a'
+const TIN_RIM = '#b9bfa8'
+const LOOF = '#d98a8a'
+
+function paintLoof(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  // The lid, peeled up behind, then the body and the open top seen from a little above.
+  ctx.beginPath()
+  ctx.ellipse(0.12, cy - 0.28, 0.26, 0.09, -0.5, 0, Math.PI * 2)
+  finish(ctx, TIN_RIM)
+  box(ctx, -0.3, cy - 0.12, 0.6, 0.42, 0.06, TIN)
+  stroke(ctx, 0.02, TIN_RIM, () => {
+    ctx.moveTo(-0.28, cy + 0.08)
+    ctx.lineTo(0.28, cy + 0.08)
+  })
+  oval(ctx, 0, cy - 0.12, 0.3, 0.1, TIN_RIM)
+  oval(ctx, 0, cy - 0.12, 0.24, 0.07, LOOF, false)
+}
+
+// A wafer bar: a light biscuit with its square grid, a pink cream layer through the middle.
+const WAFER = '#e8c27a'
+const WAFER_LINE = '#c99a48'
+const WAFER_CREAM = '#f4a6b8'
+
+function paintWafer(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.save()
+  ctx.translate(0, cy)
+  ctx.rotate(-0.25)
+  box(ctx, -0.42, -0.18, 0.84, 0.36, 0.04, WAFER)
+  box(ctx, -0.42, -0.03, 0.84, 0.06, 0.01, WAFER_CREAM, false)
+  stroke(ctx, 0.012, WAFER_LINE, () => {
+    for (let x = -0.3; x < 0.4; x += 0.12) {
+      ctx.moveTo(x, -0.16)
+      ctx.lineTo(x, -0.05)
+      ctx.moveTo(x, 0.05)
+      ctx.lineTo(x, 0.16)
+    }
+  })
+  ctx.restore()
+}
+
+// The beach's food. Corn on the cob: yellow kernels in rows, two green husk leaves at its end,
+// lying at a slant.
+const CORN = '#f6c843'
+const KERNEL = '#e0a82a'
+const HUSK = '#7cb342'
+
+function paintCorn(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.save()
+  ctx.translate(0, cy)
+  ctx.rotate(-0.4)
+  // The husk behind the cob's end.
+  for (const tilt of [-0.18, 0.18]) {
+    ctx.beginPath()
+    ctx.moveTo(-0.2, 0)
+    ctx.quadraticCurveTo(-0.38, tilt * 1.4, -0.52, tilt)
+    ctx.quadraticCurveTo(-0.36, tilt * 0.4, -0.2, 0)
+    ctx.closePath()
+    finish(ctx, HUSK)
+  }
+  oval(ctx, 0.06, 0, 0.36, 0.15, CORN)
+  for (let x = -0.2; x <= 0.32; x += 0.09) {
+    for (const y of [-0.07, 0, 0.07]) disc(ctx, x, y, 0.022, KERNEL, false)
+  }
+  ctx.restore()
+}
+
+// A beigele: the long Jerusalem bagel, a golden ring thick with sesame.
+const BEIGELE = '#c9873a'
+const BEIGELE_LIGHT = '#e0a65a'
+
+function paintBeigele(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.beginPath()
+  ctx.ellipse(0, cy, 0.44, 0.26, 0, 0, Math.PI * 2)
+  ctx.moveTo(0.26, cy)
+  ctx.ellipse(0, cy, 0.26, 0.1, 0, 0, Math.PI * 2, true)
+  finish(ctx, BEIGELE)
+  stroke(ctx, 0.03, BEIGELE_LIGHT, () => {
+    ctx.ellipse(0, cy - 0.04, 0.35, 0.17, 0, Math.PI * 1.1, Math.PI * 1.9)
+  })
+  for (let k = 0; k < 14; k++) {
+    const a = (k / 14) * Math.PI * 2
+    oval(ctx, Math.cos(a) * 0.36, cy + Math.sin(a) * 0.19, 0.02, 0.011, SESAME, false)
+  }
+}
+
+// Limonana: a clear cup of pale green lemonade with mint, a lemon slice on the rim and a straw.
+const CUP = 'rgba(230, 245, 245, 0.9)'
+const LIMONANA = '#c6e36b'
+const MINT = '#3fae5a'
+const STRAW = '#ff5d8f'
+
+function paintLimonana(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  capsule(ctx, 0.06, cy - 0.05, 0.18, cy - 0.4, 0.05, STRAW)
+  // The cup, a little wider at the top, and the drink in it.
+  ctx.beginPath()
+  ctx.moveTo(-0.22, cy - 0.26)
+  ctx.lineTo(0.22, cy - 0.26)
+  ctx.lineTo(0.16, cy + 0.32)
+  ctx.lineTo(-0.16, cy + 0.32)
+  ctx.closePath()
+  finish(ctx, CUP)
+  ctx.beginPath()
+  ctx.moveTo(-0.2, cy - 0.16)
+  ctx.lineTo(0.2, cy - 0.16)
+  ctx.lineTo(0.155, cy + 0.28)
+  ctx.lineTo(-0.155, cy + 0.28)
+  ctx.closePath()
+  finish(ctx, LIMONANA, false)
+  oval(ctx, -0.06, cy - 0.14, 0.07, 0.035, MINT, false)
+  oval(ctx, 0.05, cy - 0.12, 0.06, 0.03, MINT, false)
+  // The lemon slice on the rim.
+  disc(ctx, -0.2, cy - 0.27, 0.11, LEMON)
+  disc(ctx, -0.2, cy - 0.27, 0.07, LEMON_PITH, false)
+}
+
 // The magnet: a thick red horseshoe, open side up, with silver tips.
 const MAGNET_RED = '#e5332a'
 const MAGNET_TIP = '#d9dde6'
@@ -1268,6 +1622,12 @@ const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
   skewer: { glow: FOOD_GLOW, body: paintSkewer },
   cake: { glow: FOOD_GLOW, body: paintCake },
   bourekas: { glow: FOOD_GLOW, body: paintBourekas },
+  schnitzel: { glow: FOOD_GLOW, body: paintSchnitzel },
+  loof: { glow: FOOD_GLOW, body: paintLoof },
+  wafer: { glow: FOOD_GLOW, body: paintWafer },
+  corn: { glow: FOOD_GLOW, body: paintCorn },
+  beigele: { glow: FOOD_GLOW, body: paintBeigele },
+  limonana: { glow: FOOD_GLOW, body: paintLimonana },
 }
 
 const FOOD_LOOK_IDS = Object.keys(FOOD_ART) as FoodLook[]

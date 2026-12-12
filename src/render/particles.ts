@@ -293,6 +293,10 @@ const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = {
   'mini-boss-2': 2.6,
   uncle: 2.6,
   dj: 2.6,
+  sergeant: 2.6,
+  commander: 2.6,
+  lifeguard: 2.6,
+  matkot: 2.6,
   choir: CHOIR_HEAD_LIFT,
 }
 /** The Choir's two bursts start on its head's rim. */

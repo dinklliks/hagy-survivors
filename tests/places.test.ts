@@ -5,10 +5,12 @@ import { CHOIR_TUNING, liveLetters } from '../src/game/choir.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { FOOD_LOOKS, LOOT_FOOD } from '../src/game/loot.ts'
 import { OBJECT_TUNING, leaveDrop } from '../src/game/objects.ts'
-import { HALL, PLACES, PLACE_IDS, STREET, placeById, placeConfig, type Place } from '../src/game/places.ts'
+import { BASE, BEACH, HALL, PLACES, PLACE_IDS, STREET, placeById, placeConfig, type Place } from '../src/game/places.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
+  BASE_FOODS,
+  BEACH_FOODS,
   CHOIR_AT,
   CHOIR_CHANT,
   CHOIR_LETTER_POOL,
@@ -53,9 +55,9 @@ function secondsToGather(place: Place, xp: number, from: number): number {
 }
 
 describe('the places', () => {
-  it('are the street, then the wedding hall, each with its words', () => {
-    expect(PLACE_IDS).toEqual(['street', 'hall'])
-    expect(PLACES).toEqual([STREET, HALL])
+  it('are the street, the wedding hall, the army base, then the beach, each with its words', () => {
+    expect(PLACE_IDS).toEqual(['street', 'hall', 'base', 'beach'])
+    expect(PLACES).toEqual([STREET, HALL, BASE, BEACH])
     expect(Object.keys(CONTENT.places)).toEqual(PLACE_IDS)
     for (const id of PLACE_IDS) {
       const words = CONTENT.places[id]
@@ -70,8 +72,23 @@ describe('the places', () => {
     expect(new Set(PLACES.map((p) => p.floor)).size).toBe(PLACES.length)
   })
 
+  it('each has its own mini-bosses, Choir, objects and food', () => {
+    const minis = PLACES.flatMap((p) => p.bosses.schedule.slice(0, -1).map((b) => b.kind))
+    expect(new Set(minis).size).toBe(minis.length)
+    expect(new Set(PLACES.map((p) => JSON.stringify(p.choir))).size).toBe(PLACES.length)
+    expect(new Set(PLACES.map((p) => JSON.stringify(p.waves))).size).toBe(PLACES.length)
+    const kinds = PLACES.flatMap((p) => p.objects.kinds.map((k) => k.id))
+    expect(new Set(kinds).size).toBe(kinds.length)
+    const foods = PLACES.flatMap((p) => p.objects.foods)
+    expect(new Set(foods).size).toBe(foods.length)
+    // Every food look belongs to a place.
+    expect([...foods].sort()).toEqual([...FOOD_LOOKS].sort())
+  })
+
   it('finds a place by id, the street for one it does not know', () => {
     expect(placeById('hall')).toBe(HALL)
+    expect(placeById('base')).toBe(BASE)
+    expect(placeById('beach')).toBe(BEACH)
     expect(placeById('street')).toBe(STREET)
     expect(placeById('the-moon')).toBe(STREET)
   })
@@ -176,6 +193,51 @@ describe('the wedding hall', () => {
   })
 })
 
+describe('the army base', () => {
+  it('has its own crowd, bosses, Choir and objects', () => {
+    expect(BASE.floor).toBe('base')
+    expect(BASE.bosses.schedule.slice(0, 2).map((b) => b.kind)).toEqual(['sergeant', 'commander'])
+    expect(BASE.objects.kinds.map((k) => k.id)).toEqual(['sandbags', 'crate', 'jerrycans'])
+    expect(BASE.objects.foods).toEqual(BASE_FOODS)
+    // The drill: full rings, faster and further apart than the street's.
+    expect(BASE.choir.ringLetters).toBe(STREET.choir.ringLetters)
+    expect(BASE.choir.letterSpeed).toBeGreaterThan(STREET.choir.letterSpeed)
+    expect(BASE.choir.ringEvery).toBeGreaterThan(STREET.choir.ringEvery)
+    // Megaphone officers from the first minute, the army bus a minute before the street's.
+    const megaphone = ENEMY_KINDS.findIndex((k) => k.id === 'megaphone')
+    const bus = ENEMY_KINDS.findIndex((k) => k.id === 'bus')
+    expect(BASE.waves[0].rates[megaphone]).toBeGreaterThan(0)
+    const firstBus = (place: Place) => place.waves.find((row) => (row.rates[bus] ?? 0) > 0)?.from ?? Infinity
+    expect(firstBus(BASE)).toBeLessThan(firstBus(STREET))
+  })
+})
+
+describe('the beach', () => {
+  it('has its own crowd, bosses, Choir and objects', () => {
+    expect(BEACH.floor).toBe('beach')
+    expect(BEACH.bosses.schedule.slice(0, 2).map((b) => b.kind)).toEqual(['lifeguard', 'matkot'])
+    expect(BEACH.objects.kinds.map((k) => k.id)).toEqual(['umbrella', 'cooler', 'deckchair'])
+    expect(BEACH.objects.foods).toEqual(BEACH_FOODS)
+    // The waves: thin, slow rings, one after another.
+    expect(BEACH.choir.ringLetters).toBeLessThan(HALL.choir.ringLetters)
+    expect(BEACH.choir.letterSpeed).toBeLessThan(STREET.choir.letterSpeed)
+    expect(BEACH.choir.ringEvery).toBeLessThan(HALL.choir.ringEvery)
+    // Bike riders from the start, no bus.
+    const scooter = ENEMY_KINDS.findIndex((k) => k.id === 'scooter')
+    const bus = ENEMY_KINDS.findIndex((k) => k.id === 'bus')
+    expect(BEACH.waves[0].rates[scooter]).toBeGreaterThan(0)
+    for (const row of BEACH.waves) expect(row.rates[bus] ?? 0).toBe(0)
+  })
+
+  it('is the toughest crowd, row by row', () => {
+    for (let w = 0; w < STREET.waves.length; w++) {
+      expect(HALL.waves[w].health).toBeGreaterThan(STREET.waves[w].health)
+      expect(BASE.waves[w].health).toBeGreaterThan(HALL.waves[w].health)
+      expect(BEACH.waves[w].health).toBeGreaterThan(BASE.waves[w].health)
+    }
+  })
+})
+
 describe('placeConfig', () => {
   it('the street’s is the base config', () => {
     expect(placeConfig('street')).toEqual(RUN_CONFIG)
@@ -219,11 +281,11 @@ function playTo(run: Run, until: Ms): void {
   while (run.elapsed < until) step(run, 50, [], FULL_LIMITS)
 }
 
-describe('a run in the wedding hall', () => {
+describe.each([HALL, BASE, BEACH].map((p) => [p.id, p] as const))('a run in %s', (_, place) => {
   it('spawns only its own crowd and puts up its own objects', () => {
-    const run = createRun(7, { ...placeConfig('hall'), hagy: { ...HAGY_TUNING, maxHealth: 1e9 }, startWeapons: [] })
+    const run = createRun(7, { ...placeConfig(place), hagy: { ...HAGY_TUNING, maxHealth: 1e9 }, startWeapons: [] })
     playTo(run, 20_000)
-    const row = HALL.waves[0]
+    const row = place.waves[0]
     let live = 0
     for (let i = 0; i < run.enemies.capacity; i++) {
       if (run.enemies.alive[i] === 0) continue
@@ -235,14 +297,14 @@ describe('a run in the wedding hall', () => {
     for (let i = 0; i < run.objects.capacity; i++) {
       if (run.objects.alive[i] === 0) continue
       standing++
-      expect(HALL.objects.kinds[run.objects.kind[i]]).toBeDefined()
+      expect(place.objects.kinds[run.objects.kind[i]]).toBeDefined()
     }
     expect(standing).toBeGreaterThan(0)
   })
 
   it('its objects leave only its own food', () => {
-    for (const [place, foods] of [[HALL, HALL_FOODS], [STREET, STREET_FOODS]] as const) {
-      const run = createRun(11, placeConfig(place))
+    for (const p of [place, STREET]) {
+      const run = createRun(11, placeConfig(p))
       const seen = new Set<string>()
       for (let k = 0; k < 200; k++) {
         if (leaveDrop(run, 0, 0) !== 'food') continue
@@ -250,39 +312,42 @@ describe('a run in the wedding hall', () => {
           if (run.loot.alive[i] === 1 && run.loot.kind[i] === LOOT_FOOD) seen.add(FOOD_LOOKS[run.loot.look[i]])
         }
       }
-      expect([...seen].sort()).toEqual([...foods].sort())
+      expect([...seen].sort()).toEqual([...p.objects.foods].sort())
     }
+    expect(STREET.objects.foods).toEqual(STREET_FOODS)
   })
 
   it('brings its own mini-boss, named in the HUD', () => {
+    const first = place.bosses.schedule[0].kind
     const config: RunConfig = {
-      ...placeConfig('hall'),
+      ...placeConfig(place),
       hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
       crowd: { ...CROWD_TUNING, waves: [] },
-      bosses: { ...HALL.bosses, schedule: [{ kind: HALL.bosses.schedule[0].kind, at: 4000 }] },
+      bosses: { ...place.bosses, schedule: [{ kind: first, at: 4000 }] },
       startWeapons: [],
     }
     const run = createRun(3, config)
     playTo(run, 4100)
-    expect(shownBoss(run)).toBe('uncle')
+    expect(shownBoss(run)).toBe(first)
+    expect(first).not.toBe(STREET.bosses.schedule[0].kind)
   })
 
-  it('its Choir chants its own thinner rings and spits its guests', () => {
+  it('its Choir chants its own rings and spits its own groups', () => {
     const config: RunConfig = {
-      ...placeConfig('hall'),
+      ...placeConfig(place),
       hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
       crowd: { ...CROWD_TUNING, waves: [] },
-      bosses: { ...HALL.bosses, schedule: [{ kind: 'choir', at: 1000, ahead: 6 }] },
+      bosses: { ...place.bosses, schedule: [{ kind: 'choir', at: 1000, ahead: 6 }] },
       startWeapons: [],
     }
     const run = createRun(5, config)
-    playTo(run, 1000 + HALL.choir.gather + 100)
-    expect(liveLetters(run.choir.letters)).toBe(HALL.choir.ringLetters)
-    playTo(run, 1000 + HALL.choir.gather + HALL.choir.spitEvery * 1.5)
+    playTo(run, 1000 + place.choir.gather + 100)
+    expect(liveLetters(run.choir.letters)).toBe(place.choir.ringLetters)
+    playTo(run, 1000 + place.choir.gather + place.choir.spitEvery * 1.5)
     expect(run.choir.spits).toBeGreaterThan(0)
-    const fan = ENEMY_KINDS.findIndex((k) => k.id === HALL.choir.spitKinds[0])
-    let fans = 0
-    for (let i = 0; i < run.enemies.capacity; i++) if (run.enemies.alive[i] === 1 && run.enemies.kind[i] === fan) fans++
-    expect(fans).toBeGreaterThan(0)
+    const first = ENEMY_KINDS.findIndex((k) => k.id === place.choir.spitKinds[0])
+    let spat = 0
+    for (let i = 0; i < run.enemies.capacity; i++) if (run.enemies.alive[i] === 1 && run.enemies.kind[i] === first) spat++
+    expect(spat).toBeGreaterThan(0)
   })
 })

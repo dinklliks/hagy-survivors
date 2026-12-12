@@ -162,6 +162,20 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * little tougher, so walking away buys less time.
    */
   { id: 'dj', radius: 1.0, speed: 1.65, health: 2700, damage: 30, xp: 120, boss: true },
+  /**
+   * The army base's first mini-boss (2:30, BASE_BOSSES): the sergeant major, tougher again and a
+   * little quicker than the uncle (the third place).
+   */
+  { id: 'sergeant', radius: 0.95, speed: 1.3, health: 1200, damage: 27, xp: 70, boss: true },
+  /** The army base's second mini-boss (5:00): the commander, faster and tougher than the DJ. */
+  { id: 'commander', radius: 1.0, speed: 1.75, health: 3000, damage: 32, xp: 130, boss: true },
+  /** The beach's first mini-boss (2:30, BEACH_BOSSES): the lifeguard, the quickest first boss. */
+  { id: 'lifeguard', radius: 0.95, speed: 1.45, health: 1400, damage: 28, xp: 75, boss: true },
+  /**
+   * The beach's second mini-boss (5:00): the matkot champion, the fastest and toughest of the
+   * mini-bosses (the last place).
+   */
+  { id: 'matkot', radius: 1.0, speed: 1.85, health: 3300, damage: 33, xp: 140, boss: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -214,6 +228,37 @@ export const HALL_WAVES: readonly Wave[] = [
   { from: 300_000, rates: [1.8, 1.0, 0.6, 1.4, 0], health: 1.85 },
   { from: 360_000, rates: [2.0, 1.2, 0.7, 1.6, 0], health: 2.1 },
 ]
+/**
+ * The army base's crowd by the minute (same kinds order): recruits (kids) and the officers with
+ * megaphones from the start, the jeeps (scooters) from 1:00, the army bus (it splits into soldiers
+ * on leave, the fans) from 2:00, a minute earlier than on the street; tougher again than the hall
+ * (the third place). About 1.8 XP a second in the first minute and 2.3 in the second, so the level
+ * pace holds (tests/places.test.ts).
+ */
+export const BASE_WAVES: readonly Wave[] = [
+  { from: 0, rates: [1.0, 0, 0.2, 0, 0], health: 1.3 },
+  { from: 60_000, rates: [1.0, 0.3, 0.25, 0, 0], health: 1.35 },
+  { from: 120_000, rates: [1.2, 0.5, 0.3, 0, 0.04], health: 1.45 },
+  { from: 180_000, rates: [1.4, 0.6, 0.4, 0, 0.06], health: 1.6 },
+  { from: 240_000, rates: [1.6, 0.8, 0.5, 0, 0.07], health: 1.8 },
+  { from: 300_000, rates: [1.8, 1.0, 0.6, 0, 0.09], health: 2.0 },
+  { from: 360_000, rates: [2.0, 1.2, 0.7, 0, 0.1], health: 2.3 },
+]
+/**
+ * The beach's crowd by the minute (same kinds order): kids and the bike riders (scooters, quick)
+ * from the start, the sunbathers (fans) from 1:00, the lifeguards' megaphones from 2:00, never a
+ * bus; the toughest crowd (the last place). About 1.8 XP a second in the first minute and 2.2 in
+ * the second, so the level pace holds (tests/places.test.ts).
+ */
+export const BEACH_WAVES: readonly Wave[] = [
+  { from: 0, rates: [0.9, 0.9, 0, 0, 0], health: 1.45 },
+  { from: 60_000, rates: [0.9, 0.8, 0, 0.5, 0], health: 1.5 },
+  { from: 120_000, rates: [1.0, 1.0, 0.25, 0.8, 0], health: 1.6 },
+  { from: 180_000, rates: [1.2, 1.2, 0.35, 1.0, 0], health: 1.75 },
+  { from: 240_000, rates: [1.4, 1.4, 0.45, 1.2, 0], health: 1.95 },
+  { from: 300_000, rates: [1.6, 1.6, 0.55, 1.3, 0], health: 2.2 },
+  { from: 360_000, rates: [1.8, 1.8, 0.65, 1.5, 0], health: 2.5 },
+]
 /** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
 export const CROWD_PUSH_RATE = 8
 /**
@@ -252,6 +297,18 @@ export const STREET_BOSSES: readonly BossSpec[] = [
 export const HALL_BOSSES: readonly BossSpec[] = [
   { kind: 'uncle', at: MINI_BOSS_AT },
   { kind: 'dj', at: MINI_BOSS_2_AT },
+  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+]
+/** The army base's bosses: the sergeant major and the commander, then The Choir. */
+export const BASE_BOSSES: readonly BossSpec[] = [
+  { kind: 'sergeant', at: MINI_BOSS_AT },
+  { kind: 'commander', at: MINI_BOSS_2_AT },
+  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+]
+/** The beach's bosses: the lifeguard and the matkot champion, then The Choir. */
+export const BEACH_BOSSES: readonly BossSpec[] = [
+  { kind: 'lifeguard', at: MINI_BOSS_AT },
+  { kind: 'matkot', at: MINI_BOSS_2_AT },
   { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
 /** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
@@ -311,6 +368,33 @@ export const HALL_CHOIR_LETTER_SPEED = 2.6
 export const HALL_CHOIR_SPIT_EVERY: Ms = 3600
 export const HALL_CHOIR_SPIT_GROUP = 7
 export const HALL_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['fan', 'fan', 'kid', 'megaphone']
+/**
+ * The army base's twist on The Choir, the drill: full rings (the street's 15 letters) marching out
+ * fast, at a steady beat further apart, so each ring is a wall to find the gap in quickly; and it
+ * spits tight squads led by megaphone officers. Two rings live at once at most (life / every), 30
+ * letters. A letter's life is shorter, so it still ends about 13.5 m out.
+ */
+export const BASE_CHOIR_RING_EVERY: Ms = 3000
+export const BASE_CHOIR_RING_LETTERS = 15
+export const BASE_CHOIR_LETTER_SPEED = 3.8
+export const BASE_CHOIR_LETTER_LIFE: Ms = 3600
+export const BASE_CHOIR_SPIT_EVERY: Ms = 4000
+export const BASE_CHOIR_SPIT_GROUP = 6
+export const BASE_CHOIR_SPIT_SPREAD = 0.6
+export const BASE_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['megaphone', 'kid', 'kid', 'megaphone']
+/**
+ * The beach's twist on The Choir, the waves: a steady stream of thin, slow rings (5 letters each,
+ * every 0.8 s, each turned half a gap from the last), rolling out like waves to step between; and
+ * it spits groups of bike riders and sunbathers. A letter lives longer, so it still ends about
+ * 13.6 m out; nine rings live at once at most, 45 letters, inside CHOIR_LETTER_POOL.
+ */
+export const BEACH_CHOIR_RING_EVERY: Ms = 800
+export const BEACH_CHOIR_RING_LETTERS = 5
+export const BEACH_CHOIR_LETTER_SPEED = 2
+export const BEACH_CHOIR_LETTER_LIFE: Ms = 6800
+export const BEACH_CHOIR_SPIT_EVERY: Ms = 4000
+export const BEACH_CHOIR_SPIT_GROUP = 6
+export const BEACH_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['scooter', 'fan', 'kid', 'fan']
 /** As drawn: one beat of its chant (the mouth opening and closing, the crowd round it bobbing); calm: still. */
 export const CHOIR_CHANT_PERIOD: Ms = 640
 /** As drawn: its mouth stays wide open this long after each ring (the shout). */
@@ -712,10 +796,35 @@ export const HALL_OBJECT_KINDS: readonly ObjectKindTuning[] = [
   /** Balloons on strings, tied to a little weight. */
   { id: 'balloons', radius: 0.4 },
 ]
+/**
+ * The army base's objects: a low wall of sandbags, a wooden supply crate and a row of olive water
+ * jerrycans.
+ */
+export const BASE_OBJECT_KINDS: readonly ObjectKindTuning[] = [
+  /** Sandbags piled three high. */
+  { id: 'sandbags', radius: 0.7 },
+  /** A pine supply crate with a stencilled lid, a smaller one on top. */
+  { id: 'crate', radius: 0.55 },
+  /** Three olive jerrycans side by side. */
+  { id: 'jerrycans', radius: 0.5 },
+]
+/** The beach's objects: a striped umbrella, a cooler box and a folding deckchair. */
+export const BEACH_OBJECT_KINDS: readonly ObjectKindTuning[] = [
+  /** A beach umbrella stuck in the sand (its pole's footprint and a bit). */
+  { id: 'umbrella', radius: 0.5 },
+  /** A blue-and-white cooler box. */
+  { id: 'cooler', radius: 0.45 },
+  /** A wooden deckchair with a striped cloth seat. */
+  { id: 'deckchair', radius: 0.55 },
+]
 /** The food the street's objects leave, picked by the drop's draw (loot.ts FOOD_LOOKS holds every look). */
 export const STREET_FOODS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop']
 /** The food the wedding hall's objects leave. */
 export const HALL_FOODS: readonly FoodLook[] = ['skewer', 'cake', 'bourekas']
+/** The food the army base's objects leave. */
+export const BASE_FOODS: readonly FoodLook[] = ['schnitzel', 'loof', 'wafer']
+/** The food the beach's objects leave. */
+export const BEACH_FOODS: readonly FoodLook[] = ['corn', 'beigele', 'limonana']
 /**
  * How many objects stand around Hagy. They appear on the crowd's spawn rectangle (off every
  * phone's screen) and, like a straggler, one left behind moves to the far side at a new spot, so a

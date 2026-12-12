@@ -1,5 +1,5 @@
-// The places a run can be in, in the order they open: the street, then the wedding hall (task 37
-// adds the army base and the beach). A place is its crowd's table by minute, its bosses (its own
+// The places a run can be in, in the order they open: the street, the wedding hall, the army base,
+// the beach. A place is its crowd's table by minute, its bosses (its own
 // two mini-bosses, then The Choir at 7:00), its twist on The Choir (its own `ChoirTuning`), the
 // floor it's drawn on and its objects (their kinds and the food they leave; same rules as the
 // street's). Everything else (Hagy, the weapons, the XP curve, the upgrades bought) is the same
@@ -14,6 +14,29 @@ import { CHOIR_TUNING, type ChoirTuning } from './choir.ts'
 import { OBJECT_TUNING, type ObjectTuning } from './objects.ts'
 import { RUN_CONFIG, type RunConfig } from './run.ts'
 import {
+  BASE_BOSSES,
+  BASE_CHOIR_LETTER_LIFE,
+  BASE_CHOIR_LETTER_SPEED,
+  BASE_CHOIR_RING_EVERY,
+  BASE_CHOIR_RING_LETTERS,
+  BASE_CHOIR_SPIT_EVERY,
+  BASE_CHOIR_SPIT_GROUP,
+  BASE_CHOIR_SPIT_KINDS,
+  BASE_CHOIR_SPIT_SPREAD,
+  BASE_FOODS,
+  BASE_OBJECT_KINDS,
+  BASE_WAVES,
+  BEACH_BOSSES,
+  BEACH_CHOIR_LETTER_LIFE,
+  BEACH_CHOIR_LETTER_SPEED,
+  BEACH_CHOIR_RING_EVERY,
+  BEACH_CHOIR_RING_LETTERS,
+  BEACH_CHOIR_SPIT_EVERY,
+  BEACH_CHOIR_SPIT_GROUP,
+  BEACH_CHOIR_SPIT_KINDS,
+  BEACH_FOODS,
+  BEACH_OBJECT_KINDS,
+  BEACH_WAVES,
   BOSS_WARNING,
   HALL_BOSSES,
   HALL_CHOIR_LETTER_SPEED,
@@ -76,8 +99,57 @@ export const HALL: Place = {
   objects: { ...OBJECT_TUNING, kinds: HALL_OBJECT_KINDS, foods: HALL_FOODS },
 }
 
+/**
+ * The army base: recruits and megaphone officers from the start, the army bus from 2:00 (BASE_WAVES),
+ * the sergeant major and the commander, The Choir's drill (full rings marching out fast, at a
+ * steady beat, and tight squads led by officers), a parade ground between whitewashed stones, and
+ * sandbags, crates and jerrycans that leave schnitzel, loof and wafers.
+ */
+export const BASE: Place = {
+  id: 'base',
+  floor: 'base',
+  waves: BASE_WAVES,
+  bosses: { schedule: BASE_BOSSES, warning: BOSS_WARNING },
+  choir: {
+    ...CHOIR_TUNING,
+    ringEvery: BASE_CHOIR_RING_EVERY,
+    ringLetters: BASE_CHOIR_RING_LETTERS,
+    letterSpeed: BASE_CHOIR_LETTER_SPEED,
+    letterLife: BASE_CHOIR_LETTER_LIFE,
+    spitEvery: BASE_CHOIR_SPIT_EVERY,
+    spitGroup: BASE_CHOIR_SPIT_GROUP,
+    spitSpread: BASE_CHOIR_SPIT_SPREAD,
+    spitKinds: BASE_CHOIR_SPIT_KINDS,
+  },
+  objects: { ...OBJECT_TUNING, kinds: BASE_OBJECT_KINDS, foods: BASE_FOODS },
+}
+
+/**
+ * The beach: kids and quick bike riders from the start, sunbathers and lifeguards' megaphones
+ * later, no bus (BEACH_WAVES), the lifeguard and the matkot champion, The Choir's waves (a steady
+ * stream of thin, slow rings and groups of riders and sunbathers), sand with a boardwalk, and
+ * umbrellas, coolers and deckchairs that leave corn, beigele and limonana.
+ */
+export const BEACH: Place = {
+  id: 'beach',
+  floor: 'beach',
+  waves: BEACH_WAVES,
+  bosses: { schedule: BEACH_BOSSES, warning: BOSS_WARNING },
+  choir: {
+    ...CHOIR_TUNING,
+    ringEvery: BEACH_CHOIR_RING_EVERY,
+    ringLetters: BEACH_CHOIR_RING_LETTERS,
+    letterSpeed: BEACH_CHOIR_LETTER_SPEED,
+    letterLife: BEACH_CHOIR_LETTER_LIFE,
+    spitEvery: BEACH_CHOIR_SPIT_EVERY,
+    spitGroup: BEACH_CHOIR_SPIT_GROUP,
+    spitKinds: BEACH_CHOIR_SPIT_KINDS,
+  },
+  objects: { ...OBJECT_TUNING, kinds: BEACH_OBJECT_KINDS, foods: BEACH_FOODS },
+}
+
 /** Every place, in the order they open: each is opened by winning the one before. */
-export const PLACES: readonly Place[] = [STREET, HALL]
+export const PLACES: readonly Place[] = [STREET, HALL, BASE, BEACH]
 
 /** The places' ids, in the order they open. */
 export const PLACE_IDS: readonly PlaceId[] = PLACES.map((p) => p.id)

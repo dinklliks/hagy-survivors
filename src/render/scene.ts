@@ -2,7 +2,7 @@
 // floor.ts), the "שקט" tokens, the
 // "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
 // (on the ground, so it never covers a shouter), the shouters, the place's objects (the street's
-// bin, kiosk and chairs, the hall's tables, speakers and balloons: stamped from their sheets in
+// bin, kiosk and chairs, the hall's tables, speakers and balloons, the base's and the beach's own: stamped from their sheets in
 // sprites.ts, each shadow then each body, culled by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
 // it), the crowd flying into The Choir as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
@@ -15,13 +15,14 @@
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
 // some 130 CSS px tall on a 390 px phone, its head about 90 px across) in its own dark shirt
-// (BOSS_KITS: the street's crimson and purple, the hall's green and midnight blue), its
-// face from content.ts (the photo in a circle, or the drawn silhouette), with a thick dark outline
-// and a red glowing halo that swells on each heavy step, over a red danger ring on the ground the
-// size of its body. A hit turns the halo white for a moment. Calm (reduced motion): no stomp and
-// a steady halo. The Choir, the final boss, is no bobblehead but one giant chanting head with its
-// rings of letters (render/choir-head.ts). As it forms, every shouter left on the street flies
-// into it, from where it stood, speeding up and shrinking (calm: they fade where they stood).
+// (BOSS_KITS: the street's crimson and purple, the hall's green and midnight blue, the base's olive
+// and brown, the beach's brick red and teal), its face from content.ts (the photo in a circle, or
+// the drawn silhouette), with a thick dark outline and a red glowing halo that swells on each heavy
+// step, over a red danger ring on the ground the size of its body. A hit turns the halo white for a
+// moment. Calm (reduced motion): no stomp and a steady halo. The Choir, the final boss, is no
+// bobblehead but one giant chanting head with its rings of letters (render/choir-head.ts). As it
+// forms, every shouter left on the street flies into it, from where it stood, speeding up and
+// shrinking (calm: they fade where they stood).
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -1334,6 +1335,13 @@ const BOSS_KITS: Readonly<Record<Exclude<BossKindId, 'choir'>, string>> = {
   // dark against the hall's mid-tone floor, and neither a guest's (the fans') colour.
   uncle: '#1f5a3a',
   dj: '#1b2a6b',
+  // The army base's: the sergeant major in dark olive, the commander in dark khaki brown; both
+  // darker than the base's earth and concrete.
+  sergeant: '#3d4719',
+  commander: '#5a3c12',
+  // The beach's: the lifeguard in brick red, the matkot champion in deep teal; dark against the sand.
+  lifeguard: '#9e2f17',
+  matkot: '#0e4f5a',
 }
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'

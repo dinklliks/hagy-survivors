@@ -1,7 +1,9 @@
 // The floor under everything: one tile painted once into an offscreen canvas at the screen's
 // pixels per metre, then stamped across the view through the camera. Each place names its floor
-// (game/places.ts): the street (asphalt, lane marks, kerbs, pavements) or the wedding hall (a
-// parquet dance floor between stone-tiled sides). The tile is repainted only when the floor, the
+// (game/places.ts): the street (asphalt, lane marks, kerbs, pavements), the wedding hall (a
+// parquet dance floor between stone-tiled sides), the army base (a concrete parade ground lined
+// with whitewashed stones, packed earth either side) or the beach (sand with a wooden boardwalk
+// down the middle). The tile is repainted only when the floor, the
 // scale or the pixel ratio changes (a new place, a rotation, a laptop window resized), never per
 // frame; the iOS address bar changes only the height, which keeps the scale.
 //
@@ -119,7 +121,7 @@ const FLECKS = 520
 /** A floor's painter: draws one tile, in metres (FLOOR_TILE_WIDTH by FLOOR_TILE_HEIGHT). */
 type Painter = (ctx: CanvasRenderingContext2D) => void
 
-const PAINTERS: Readonly<Record<FloorId, Painter>> = { street: paintStreet, hall: paintHall }
+const PAINTERS: Readonly<Record<FloorId, Painter>> = { street: paintStreet, hall: paintHall, base: paintBase, beach: paintBeach }
 
 function paintTile(ppm: number, floor: FloorId): HTMLCanvasElement {
   const el = document.createElement('canvas')
@@ -262,4 +264,158 @@ function paintHall(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = BRASS
   ctx.fillRect(HALL_STONE, 0, HALL_STRIP, H)
   ctx.fillRect(PARQUET_RIGHT, 0, HALL_STRIP, H)
+}
+
+// ---------- The army base's floor ----------
+
+// Across the tile, in metres from its left edge: packed earth, a row of whitewashed stones, the
+// concrete parade ground, stones, earth. Two tiles side by side make one wide strip of earth
+// between parade grounds.
+const BASE_EARTH = 3.5
+const BASE_STONE_ROW = 0.4
+const PARADE_LEFT = BASE_EARTH + BASE_STONE_ROW
+const PARADE_RIGHT = FLOOR_TILE_WIDTH - PARADE_LEFT
+/** Concrete slabs: four across the parade ground, 2 m along (the tile's height holds four). */
+const SLAB_COLUMNS = 4
+const PARADE_SLAB = 2
+/** The whitewashed stones' spacing along the row, in metres (the tile's height holds ten). */
+const STONE_EVERY = 0.8
+
+// Muted earth and concrete, so the olive and khaki of the base's things still show on them.
+const EARTH = '#857556'
+const EARTH_FLECKS = ['#7a6b4e', '#917f5f', '#6f6247'] as const
+const CONCRETE = ['#7f8078', '#7a7b73', '#84857d'] as const
+const CONCRETE_JOINT = '#66675f'
+const CONCRETE_STAIN = 'rgba(0, 0, 0, 0.06)'
+const WHITEWASH = '#d9d5c9'
+const WHITEWASH_SHADE = '#aaa699'
+
+/** Fixed, so the base looks the same every time. */
+const BASE_SEED = 0xba5e
+
+function paintBase(ctx: CanvasRenderingContext2D): void {
+  const H = FLOOR_TILE_HEIGHT
+  const rng = createRng(BASE_SEED)
+
+  // The earth on both sides, with gravel flecks.
+  ctx.fillStyle = EARTH
+  ctx.fillRect(0, 0, PARADE_LEFT, H)
+  ctx.fillRect(PARADE_RIGHT, 0, PARADE_LEFT, H)
+  for (const left of [0, PARADE_RIGHT + BASE_STONE_ROW]) {
+    for (let i = 0; i < 180; i++) {
+      const s = rng.range(0.04, 0.1)
+      ctx.fillStyle = rng.pick(EARTH_FLECKS)
+      ctx.fillRect(rng.range(left, left + BASE_EARTH - s), rng.range(0, H - s), s, s)
+    }
+  }
+
+  // The parade ground: concrete slabs in slightly different greys, joints, a few faint stains.
+  const width = (PARADE_RIGHT - PARADE_LEFT) / SLAB_COLUMNS
+  for (let c = 0; c < SLAB_COLUMNS; c++) {
+    for (let r = 0; r * PARADE_SLAB < H; r++) {
+      ctx.fillStyle = CONCRETE[(c + 2 * r) % CONCRETE.length]
+      ctx.fillRect(PARADE_LEFT + c * width, r * PARADE_SLAB, width, PARADE_SLAB)
+      if (rng.next() < 0.4) {
+        ctx.fillStyle = CONCRETE_STAIN
+        ctx.beginPath()
+        ctx.ellipse(
+          PARADE_LEFT + c * width + rng.range(0.5, width - 0.5),
+          r * PARADE_SLAB + rng.range(0.5, PARADE_SLAB - 0.5),
+          rng.range(0.2, 0.45),
+          rng.range(0.12, 0.3),
+          0,
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+      }
+    }
+  }
+  ctx.fillStyle = CONCRETE_JOINT
+  for (let c = 0; c <= SLAB_COLUMNS; c++) ctx.fillRect(PARADE_LEFT + c * width - 0.02, 0, 0.04, H)
+  for (let y = 0; y < H; y += PARADE_SLAB) ctx.fillRect(PARADE_LEFT, y - 0.02, PARADE_RIGHT - PARADE_LEFT, 0.04)
+
+  // The whitewashed stones lining the parade ground, each with a shaded underside.
+  for (const centre of [BASE_EARTH + BASE_STONE_ROW / 2, PARADE_RIGHT + BASE_STONE_ROW / 2]) {
+    for (let y = STONE_EVERY / 2; y < H; y += STONE_EVERY) {
+      ctx.fillStyle = WHITEWASH_SHADE
+      ctx.beginPath()
+      ctx.ellipse(centre, y + 0.04, 0.17, 0.14, 0, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.fillStyle = WHITEWASH
+      ctx.beginPath()
+      ctx.ellipse(centre, y, 0.16, 0.13, 0, 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+}
+
+// ---------- The beach's floor ----------
+
+// Across the tile, in metres from its left edge: sand, a wooden boardwalk, sand. Two tiles side by
+// side make one wide stretch of sand between boardwalks.
+const BOARDWALK_LEFT = 6
+const BOARDWALK_RIGHT = FLOOR_TILE_WIDTH - BOARDWALK_LEFT
+/** The boardwalk's planks run across it, this deep along (the tile's height holds twenty). */
+const PLANK_DEPTH = 0.4
+
+// A mid-tone sand (a bright one would swallow the white tokens and the cooler's lid).
+const SAND = '#b39d70'
+const SAND_FLECKS = ['#a68f61', '#c0aa7e', '#9c8759'] as const
+const SAND_RIPPLE = 'rgba(0, 0, 0, 0.07)'
+const SHELL = '#e9e0cf'
+const BOARD = ['#7a5a3c', '#735437', '#80603f'] as const
+const BOARD_GAP = '#4f3a26'
+const BOARD_NAIL = '#3a3530'
+
+/** Fixed, so the beach looks the same every time. */
+const BEACH_SEED = 0xbeac
+
+function paintBeach(ctx: CanvasRenderingContext2D): void {
+  const H = FLOOR_TILE_HEIGHT
+  const rng = createRng(BEACH_SEED)
+
+  // The sand on both sides, with grains, ripples the wind left and a few shells.
+  ctx.fillStyle = SAND
+  ctx.fillRect(0, 0, BOARDWALK_LEFT, H)
+  ctx.fillRect(BOARDWALK_RIGHT, 0, BOARDWALK_LEFT, H)
+  for (const left of [0, BOARDWALK_RIGHT]) {
+    for (let i = 0; i < 260; i++) {
+      const s = rng.range(0.03, 0.08)
+      ctx.fillStyle = rng.pick(SAND_FLECKS)
+      ctx.fillRect(rng.range(left, left + BOARDWALK_LEFT - s), rng.range(0, H - s), s, s)
+    }
+    ctx.strokeStyle = SAND_RIPPLE
+    ctx.lineWidth = 0.05
+    for (let i = 0; i < 14; i++) {
+      const x = rng.range(left + 0.3, left + BOARDWALK_LEFT - 1.5)
+      const y = rng.range(0.3, H - 0.3)
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.quadraticCurveTo(x + 0.6, y - 0.18, x + 1.2, y)
+      ctx.stroke()
+    }
+    ctx.fillStyle = SHELL
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath()
+      ctx.ellipse(rng.range(left + 0.3, left + BOARDWALK_LEFT - 0.3), rng.range(0.3, H - 0.3), 0.07, 0.05, rng.range(0, Math.PI), 0, Math.PI * 2)
+      ctx.fill()
+    }
+  }
+
+  // The boardwalk: planks across, a dark gap between each and a nail at either end.
+  for (let k = 0; k * PLANK_DEPTH < H; k++) {
+    const y = k * PLANK_DEPTH
+    ctx.fillStyle = BOARD[k % BOARD.length]
+    ctx.fillRect(BOARDWALK_LEFT, y, BOARDWALK_RIGHT - BOARDWALK_LEFT, PLANK_DEPTH)
+    ctx.fillStyle = BOARD_GAP
+    ctx.fillRect(BOARDWALK_LEFT, y - 0.02, BOARDWALK_RIGHT - BOARDWALK_LEFT, 0.04)
+    ctx.fillStyle = BOARD_NAIL
+    ctx.fillRect(BOARDWALK_LEFT + 0.2, y + PLANK_DEPTH / 2 - 0.03, 0.06, 0.06)
+    ctx.fillRect(BOARDWALK_RIGHT - 0.26, y + PLANK_DEPTH / 2 - 0.03, 0.06, 0.06)
+  }
+  // Its edges, a darker beam each side.
+  ctx.fillStyle = BOARD_GAP
+  ctx.fillRect(BOARDWALK_LEFT, 0, 0.1, H)
+  ctx.fillRect(BOARDWALK_RIGHT - 0.1, 0, 0.1, H)
 }
