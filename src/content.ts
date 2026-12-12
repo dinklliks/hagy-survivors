@@ -104,6 +104,7 @@ export const CONTENT: Content = {
       pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
       lungs: { name: 'ריאות חזקות', text: 'שריקות ואדים על שטח גדול יותר' },
       legs: { name: 'רגליים מהירות', text: 'חאגאי הולך מהר יותר' },
+      'second-wind': { name: 'נשימה שנייה', text: 'הבריאות חוזרת לאט עם הזמן' },
     },
     evolved: {
       'red-card': { name: 'כרטיס אדום', text: 'קופץ מצועק לצועק' },

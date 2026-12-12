@@ -5,17 +5,19 @@
 // - Bigger card pocket: more cards per yellow-card throw.
 // - Stronger lungs: a bigger whistle ring and steam aura.
 // - Faster legs: a higher top speed for Hagy.
+// - "נשימה שנייה" (second wind): health creeps back while run time advances (run.ts applies it). It
+//   is no weapon's partner, so it never evolves anything.
 //
 // Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
 
 import type { HagyTuning } from './hagy.ts'
 import type { RunConfig } from './run.ts'
-import { LEGS_SPEED, LUNGS_RADIUS, POCKET_CARDS } from './tuning.ts'
+import { LEGS_SPEED, LUNGS_RADIUS, POCKET_CARDS, SECOND_WIND_REGEN } from './tuning.ts'
 import type { PassiveId } from './types.ts'
 import type { WeaponRegistry } from './weapons.ts'
 
 /** Every passive id, in the order offers list them. */
-export const PASSIVE_IDS: readonly PassiveId[] = ['pocket', 'lungs', 'legs']
+export const PASSIVE_IDS: readonly PassiveId[] = ['pocket', 'lungs', 'legs', 'second-wind']
 
 /** A passive a run holds. */
 export interface OwnedPassive {
@@ -52,12 +54,15 @@ export interface PassiveTuning {
   readonly lungsRadius: readonly number[]
   /** Legs: Hagy's top speed times this. */
   readonly legsSpeed: readonly number[]
+  /** Second wind: health back per second of run time. */
+  readonly secondWindRegen: readonly number[]
 }
 
 export const PASSIVE_TUNING: PassiveTuning = {
   pocketCards: POCKET_CARDS,
   lungsRadius: LUNGS_RADIUS,
   legsSpeed: LEGS_SPEED,
+  secondWindRegen: SECOND_WIND_REGEN,
 }
 
 /**
@@ -81,6 +86,8 @@ export interface RunStats {
   readonly areaScale: number
   /** Hagy's top-speed scale (legs), 1 without it. */
   readonly speedScale: number
+  /** Health back per second of run time (second wind), 0 without it. */
+  readonly regen: number
   /** Hagy's numbers, top speed included. */
   readonly hagy: HagyTuning
   /** Every weapon's numbers: the config's registry with each level's count and radii folded in. */
@@ -100,11 +107,13 @@ export function statsFor(run: {
   const extraCards = passiveValue(tuning.pocketCards, passiveLevel(passives, 'pocket'), 0)
   const areaScale = passiveValue(tuning.lungsRadius, passiveLevel(passives, 'lungs'), 1)
   const speedScale = passiveValue(tuning.legsSpeed, passiveLevel(passives, 'legs'), 1)
+  const regen = passiveValue(tuning.secondWindRegen, passiveLevel(passives, 'second-wind'), 0)
   const { card, whistle, steam } = config.weapons
   return {
     extraCards,
     areaScale,
     speedScale,
+    regen,
     hagy: { ...config.hagy, maxSpeed: config.hagy.maxSpeed * speedScale },
     weapons: {
       ...config.weapons,

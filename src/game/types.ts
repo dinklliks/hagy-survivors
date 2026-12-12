@@ -106,7 +106,7 @@ export type HealSource = 'food' | 'filler'
 export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper'
 
 /** The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them. */
-export type PassiveId = 'pocket' | 'lungs' | 'legs'
+export type PassiveId = 'pocket' | 'lungs' | 'legs' | 'second-wind'
 
 /**
  * A weapon's evolved form: the red card (bounces between shouters) and "שריקת סיום" (a wider ring

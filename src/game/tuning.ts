@@ -597,6 +597,12 @@ export const LUNGS_RADIUS: readonly number[] = [1.1, 1.2, 1.3, 1.4, 1.5]
  * acceleration stays, so he still reaches it in a blink).
  */
 export const LEGS_SPEED: readonly number[] = [1.06, 1.12, 1.18, 1.24, 1.3]
+/**
+ * "נשימה שנייה" (second wind): health Hagy gets back each second while run time advances (not under
+ * the cards or a pause), never past max health. 1.5 a second at the top: food (FOOD_HEAL) stays the
+ * main way back.
+ */
+export const SECOND_WIND_REGEN: readonly number[] = [0.3, 0.6, 0.9, 1.2, 1.5]
 
 // ---------- Sprites ----------
 

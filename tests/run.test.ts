@@ -6,17 +6,19 @@ import {
   RUN_CONFIG,
   createRun,
   runDigest,
+  runResult,
   step,
   touchDamage,
   type Run,
   type RunConfig,
 } from '../src/game/run.ts'
 import { OFFER_TUNING, offerKey } from '../src/game/offers.ts'
+import { givePassive, statsFor } from '../src/game/passives.ts'
 import { RAGE_TUNING } from '../src/game/rage.ts'
 import { PROJECTILE_SLIPPER, spawnProjectile } from '../src/game/projectiles.ts'
 import { createRng } from '../src/game/rng.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
-import { ENEMY_KINDS, MAX_FRAME_STEP } from '../src/game/tuning.ts'
+import { ENEMY_KINDS, MAX_FRAME_STEP, SECOND_WIND_REGEN } from '../src/game/tuning.ts'
 import type { GameEvent, InputAction, Ms, StepInput } from '../src/game/types.ts'
 import { startWave } from '../src/game/weapons/whistle.ts'
 import { XP_TUNING, dropXp, liveTokens, xpToNext } from '../src/game/xp.ts'
@@ -602,5 +604,77 @@ describe('the level-up choice in a run', () => {
     const a = choosing()
     const b = choosing()
     expect(a.choice!.offers.map(offerKey)).toEqual(b.choice!.offers.map(offerKey))
+  })
+})
+
+describe('second wind (נשימה שנייה)', () => {
+  /** A quiet run holding second wind at `level`, its numbers recomputed as a pick would, hurt to `health`. */
+  function breathing(level: number, health: number): Run {
+    const run = createRun(1, QUIET)
+    givePassive(run.passives, 'second-wind').level = level
+    run.stats = statsFor(run)
+    run.hagy.health = health
+    return run
+  }
+
+  it('a level-3 holder gets 0.9 health back over one second of steps', () => {
+    const run = breathing(3, 50)
+    expect(run.stats.regen).toBe(SECOND_WIND_REGEN[2])
+    expect(SECOND_WIND_REGEN[2]).toBeCloseTo(0.9, 10)
+    frames(run, 50, 20)
+    expect(run.elapsed).toBe(1000)
+    expect(run.hagy.health).toBeCloseTo(50.9, 9)
+  })
+
+  it('never past max health, and nothing at full health', () => {
+    const max = HAGY_TUNING.maxHealth
+    const near = breathing(5, max - 0.1)
+    frames(near, 50, 20)
+    expect(near.hagy.health).toBe(max)
+    const full = breathing(5, max)
+    frames(full, 50, 20)
+    expect(full.hagy.health).toBe(max)
+  })
+
+  it('nothing under the cards', () => {
+    const run = breathing(3, 50)
+    run.choice = {
+      level: run.level,
+      offers: [{ kind: 'filler', id: 'health' }, { kind: 'filler', id: 'rage' }, { kind: 'filler', id: 'vacuum' }],
+    }
+    frames(run, 50, 20)
+    expect(run.elapsed).toBe(0)
+    expect(run.hagy.health).toBe(50)
+  })
+
+  it('nothing once the run is over', () => {
+    const run = breathing(3, 50)
+    run.result = runResult(run, false)
+    frames(run, 50, 20)
+    expect(run.hagy.health).toBe(50)
+  })
+
+  it('without it, health doesn’t come back', () => {
+    const run = createRun(1, QUIET)
+    run.hagy.health = 50
+    expect(run.stats.regen).toBe(0)
+    frames(run, 50, 20)
+    expect(run.hagy.health).toBe(50)
+  })
+
+  it('sends no `heal` event', () => {
+    const run = breathing(5, 50)
+    const events = collect(run, 50, 20)
+    expect(events.filter((e) => e.type === 'heal')).toEqual([])
+    expect(run.hagy.health).toBeGreaterThan(50)
+  })
+
+  it('the digest differs with and without it', () => {
+    const a = createRun(1, QUIET)
+    const b = createRun(1, QUIET)
+    expect(runDigest(a)).toBe(runDigest(b))
+    // Only the numbers: no passive in the list, so the regen itself is what the digest must see.
+    b.stats = statsFor({ config: QUIET, passives: [{ id: 'second-wind', level: 1 }] })
+    expect(runDigest(a)).not.toBe(runDigest(b))
   })
 })

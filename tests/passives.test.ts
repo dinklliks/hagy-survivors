@@ -20,6 +20,7 @@ import {
   LUNGS_RADIUS,
   PASSIVE_LEVELS,
   POCKET_CARDS,
+  SECOND_WIND_REGEN,
   SLIPPER_LEVELS,
   STEAM_LEVELS,
   WHISTLE_LEVELS,
@@ -62,9 +63,9 @@ function pick(run: Run, ...offers: Offer[]): void {
 
 describe('the passive tables', () => {
   it('every passive has a value for each of its 5 levels, rising', () => {
-    expect(PASSIVE_IDS).toEqual(['pocket', 'lungs', 'legs'])
+    expect(PASSIVE_IDS).toEqual(['pocket', 'lungs', 'legs', 'second-wind'])
     expect(RUN_CONFIG.passives).toBe(PASSIVE_TUNING)
-    for (const table of [POCKET_CARDS, LUNGS_RADIUS, LEGS_SPEED]) {
+    for (const table of [POCKET_CARDS, LUNGS_RADIUS, LEGS_SPEED, SECOND_WIND_REGEN]) {
       expect(table.length).toBe(PASSIVE_LEVELS)
       for (let k = 1; k < table.length; k++) expect(table[k]).toBeGreaterThan(table[k - 1])
     }
@@ -72,6 +73,13 @@ describe('the passive tables', () => {
     for (const n of POCKET_CARDS) expect(Number.isInteger(n)).toBe(true)
     expect(LUNGS_RADIUS[0]).toBeGreaterThan(1)
     expect(LEGS_SPEED[0]).toBeGreaterThan(1)
+  })
+
+  it('second wind: 5 rising levels, 0.3 to 1.5 health a second', () => {
+    expect(PASSIVE_TUNING.secondWindRegen).toBe(SECOND_WIND_REGEN)
+    expect(SECOND_WIND_REGEN).toHaveLength(5)
+    const expected = [0.3, 0.6, 0.9, 1.2, 1.5]
+    SECOND_WIND_REGEN.forEach((v, k) => expect(v).toBeCloseTo(expected[k], 10))
   })
 
   it('passiveValue: none when not held, the level’s entry, the last one past the table', () => {
@@ -86,7 +94,7 @@ describe('the passive tables', () => {
 describe('statsFor', () => {
   it('with no passives, the config’s numbers as they are', () => {
     const stats = statsFor({ config: RUN_CONFIG, passives: [] })
-    expect([stats.extraCards, stats.areaScale, stats.speedScale]).toEqual([0, 1, 1])
+    expect([stats.extraCards, stats.areaScale, stats.speedScale, stats.regen]).toEqual([0, 1, 1, 0])
     expect(stats.hagy).toEqual(HAGY_TUNING)
     expect(stats.weapons).toEqual(RUN_CONFIG.weapons)
   })
@@ -127,6 +135,19 @@ describe('statsFor', () => {
     expect(stats.speedScale).toBe(LEGS_SPEED[4])
     expect(stats.hagy).toEqual({ ...HAGY_TUNING, maxSpeed: HAGY_TUNING.maxSpeed * LEGS_SPEED[4] })
     expect(stats.weapons).toEqual(RUN_CONFIG.weapons)
+  })
+
+  it('second wind: only the regen; every other number left alone', () => {
+    const none = statsFor({ config: RUN_CONFIG, passives: [] })
+    for (let level = 1; level <= PASSIVE_LEVELS; level++) {
+      const stats = statsFor({ config: RUN_CONFIG, passives: held(['second-wind', level]) })
+      expect(stats.regen).toBe(SECOND_WIND_REGEN[level - 1])
+      expect({ ...stats, regen: 0 }).toEqual(none)
+    }
+    // Beside the others, each keeps its own numbers.
+    const mixed = statsFor({ config: RUN_CONFIG, passives: held(['legs', 2], ['second-wind', 4]) })
+    expect(mixed.speedScale).toBe(LEGS_SPEED[1])
+    expect(mixed.regen).toBe(SECOND_WIND_REGEN[3])
   })
 
   it('folds into the config it is given (upgrades and places), and the passives’ tuning from it', () => {

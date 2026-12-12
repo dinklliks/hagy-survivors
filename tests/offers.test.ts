@@ -6,6 +6,7 @@ import {
   chooseOffer,
   offerKey,
   openChoice,
+  pairHint,
   readyEvolutions,
   realOffers,
   rollOffers,
@@ -121,6 +122,31 @@ describe('realOffers', () => {
     const run = createRun(1, QUIET)
     maxedOut(run)
     expect(realOffers(run)).toEqual([])
+  })
+})
+
+describe('second wind (נשימה שנייה)', () => {
+  it('a fresh run is offered it, new, at level 1', () => {
+    expect(PASSIVE_IDS).toContain('second-wind')
+    expect(keys(realOffers(createRun(1, QUIET)))).toContain('passive:second-wind:1')
+  })
+
+  it('holding all 4 passives: no new passive offered, only their next levels', () => {
+    const run = createRun(1, QUIET)
+    for (const id of PASSIVE_IDS) givePassive(run.passives, id)
+    expect(run.passives).toHaveLength(MAX_PASSIVES)
+    const passives = realOffers(run).filter((o) => o.kind === 'passive')
+    expect(passives.some((o) => o.kind === 'passive' && o.level === 1)).toBe(false)
+    expect(keys(passives)).toEqual(PASSIVE_IDS.map((id) => `passive:${id}:2`))
+  })
+
+  it('is no weapon’s partner: no pair hint, and it makes no evolution ready', () => {
+    const run = createRun(1, UNARMED)
+    for (const id of WEAPON_IDS) giveWeapon(run.weapons, id).level = WEAPON_LEVELS
+    givePassive(run.passives, 'second-wind').level = PASSIVE_LEVELS
+    for (const id of WEAPON_IDS) expect(WEAPONS[id].partner).not.toBe('second-wind')
+    expect(pairHint(run, { kind: 'passive', id: 'second-wind', level: 1 })).toBeNull()
+    expect(readyEvolutions(run)).toEqual([])
   })
 })
 

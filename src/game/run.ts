@@ -7,7 +7,9 @@
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so does a letter of The Choir's rings. At health 0
 // the run is lost; The Choir going down wins it. Either way nothing moves again. Reaching a level
-// opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step advances nothing.
+// opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step advances nothing. With
+// "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
+// and with no event.
 
 import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
 import {
@@ -281,6 +283,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
   if (ms > 0) {
     const { hagy, config, stats } = run
     stepHagy(hagy, run.move.x, run.move.y, ms, stats.hagy)
+    // Second wind: health back for the step's time, capped at max (no event: the bar just creeps up).
+    if (stats.regen > 0) hagy.health = Math.min(stats.hagy.maxHealth, hagy.health + (stats.regen * ms) / 1000)
     run.elapsed += ms
     // The crowd's table by minute: this step spawns from the row its end falls in. Once The Choir
     // has come, only it brings shouters (its spat groups).
@@ -508,7 +512,7 @@ export function runDigest(run: Run): string {
   parts.push('|')
   for (const p of run.passives) parts.push(p.id, p.level)
   const st = run.stats
-  parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.hagy.maxSpeed)
+  parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.regen, st.hagy.maxSpeed)
   if (run.choice === null) parts.push('|', 'no choice')
   else parts.push('|', 'choice', run.choice.level, ...run.choice.offers.map(offerKey))
   return parts.join(' ')

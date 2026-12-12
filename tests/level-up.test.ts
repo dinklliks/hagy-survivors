@@ -83,6 +83,22 @@ describe('cardView', () => {
     expect(cardView({ kind: 'passive', id: 'pocket', level: 3 }, fewer).pips).toEqual({ level: 3, top: 3 })
   })
 
+  it('second wind: a mint passive card with its own words and icon, no pair hint', () => {
+    const view = cardView({ kind: 'passive', id: 'second-wind', level: 1 }, RUN_CONFIG)
+    expect(view).toEqual({
+      key: 'passive:second-wind:1',
+      tone: 'passive',
+      icon: 'second-wind',
+      badge: 'חדש',
+      name: CONTENT.cards.passives['second-wind'].name,
+      text: CONTENT.cards.passives['second-wind'].text,
+      pips: { level: 1, top: PASSIVE_LEVELS },
+      hint: null,
+    })
+    expect(view.name).toBe('נשימה שנייה')
+    expect(view.text.length).toBeLessThan(40)
+  })
+
   it("an evolution shows the evolved form's words and art, no pips", () => {
     const view = cardView({ kind: 'evolve', id: 'card' }, RUN_CONFIG)
     expect(view.tone).toBe('evolve')

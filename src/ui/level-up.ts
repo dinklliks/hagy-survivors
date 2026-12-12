@@ -222,6 +222,12 @@ const ICONS: Record<CardIcon, string> = {
     <path d="M14 36h31" stroke="${INK}" stroke-width="2.2" stroke-linecap="round" />
     <path d="M14 36c0 2 1 3 3 3h25c2 0 3-1 3-3" fill="#fff" stroke="${INK}" stroke-width="2.2" />
     <path d="M27 24h5M26 28h6" stroke="#fff" stroke-width="2" stroke-linecap="round" />`,
+  // A mint heart with a breath of wind curling past it and a small plus: health creeping back.
+  'second-wind': `
+    <path d="M2 14c6-3 11 2 16-1M1 22c5-2 8 1 12 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.7" />
+    <path d="M27 43s-14-8.5-17.2-17.4C7.4 19.2 11.4 12.6 18 12.6c3.7 0 6.6 2 9 5.2 2.4-3.2 5.3-5.2 9-5.2 6.6 0 10.6 6.6 8.2 13C41 34.5 27 43 27 43z" fill="#66e8c2" stroke="${INK}" stroke-width="2.4" />
+    <path d="M15 20c1-2.6 2.8-3.6 4.6-3.6" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.4" stroke-linecap="round" fill="none" />
+    <path d="M39 3v10M34 8h10" stroke="#fff" stroke-width="3" stroke-linecap="round" />`,
   health: `
     <path d="M24 41s-15-9.2-18.6-18.8C2.8 15.2 7.2 8 14.4 8c4 0 7.2 2.2 9.6 5.6C26.4 10.2 29.6 8 33.6 8c7.2 0 11.6 7.2 9 14.2C39 31.8 24 41 24 41z" fill="#ff5a5f" stroke="${INK}" stroke-width="2.4" />
     <path d="M12 16c1-3 3-4 5-4" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.6" stroke-linecap="round" fill="none" />
