@@ -453,8 +453,11 @@ export function runDigest(run: Run): string {
   const parts: (number | string)[] = [
     run.seed, run.elapsed, run.move.x, run.move.y, h.x, h.y, h.vx, h.vy, h.faceX, h.faceY, h.health,
     h.protection, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
-    run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, '|',
+    run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, run.boss.tracked, '|',
   ]
+  const tracked = run.boss.arrival
+  for (let i = 0; i < tracked.length; i++) if (tracked[i] > 0) parts.push(i, tracked[i])
+  parts.push('|')
   const e = run.enemies
   for (let i = 0; i < e.capacity; i++) {
     if (e.alive[i] === 1) parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i])

@@ -123,7 +123,8 @@ describe('the arrival', () => {
     expect(run.enemies.x[i]).toBeCloseTo(run.hagy.x, 9)
     expect(run.enemies.y[i]).toBeCloseTo(run.hagy.y - SPAWN_HEIGHT / 2, 9)
     expect(run.enemies.health[i]).toBe(boss.health)
-    expect(run.boss).toEqual({ next: 1, warned: false, slot: i })
+    expect(run.boss).toMatchObject({ next: 1, warned: false, slot: i, tracked: 1 })
+    expect(run.boss.arrival[i]).toBe(1)
     expect(shownBoss(run)).toBe('mini-boss')
     expect(bossHealthShare(run)).toBe(1)
   })
@@ -219,6 +220,121 @@ describe('the drop', () => {
   })
 })
 
+/** Two mini-bosses 10 s apart (5 s and 15 s), each announced 3 s ahead. */
+const TWO: BossTuning = {
+  schedule: [
+    { kind: 'mini-boss', at: 5000 },
+    { kind: 'mini-boss', at: 15_000 },
+  ],
+  warning: 3000,
+}
+
+/** A run with both of TWO's mini-bosses up: their slots, first arrival first. */
+function twoUp(seed: number): { run: Run; first: number; second: number } {
+  const run = createRun(seed, config(TWO))
+  playTo(run, 5000)
+  const first = run.boss.slot
+  playTo(run, 15_000)
+  const second = run.boss.slot
+  return { run, first, second }
+}
+
+/** Puts boss `i` far from Hagy (so its token isn't picked up) and knocks it down. */
+function fell(run: Run, i: number, x: number, y: number): void {
+  run.enemies.x[i] = x
+  run.enemies.y[i] = y
+  damageEnemy(run.enemies, i, boss.health, createKillsEvent())
+}
+
+describe('more than one boss up', () => {
+  it('tracks both, and the bar shows the latest arrival', () => {
+    const { run, first, second } = twoUp(20)
+    expect(bossSlots(run).sort((a, b) => a - b)).toEqual([first, second].sort((a, b) => a - b))
+    expect(first).not.toBe(second)
+    expect(run.boss.tracked).toBe(2)
+    expect(run.boss.arrival[first]).toBe(1)
+    expect(run.boss.arrival[second]).toBe(2)
+    expect(run.boss.slot).toBe(second)
+    expect(shownBoss(run)).toBe('mini-boss')
+  })
+
+  it('the first one’s fall after the second arrived sends its `bossDown` at its own place', () => {
+    const { run, first, second } = twoUp(21)
+    fell(run, first, 14, -12)
+    const events = step(run, 50, [], FULL_LIMITS)
+    expect(events.filter((e) => e.type === 'bossDown')).toEqual([{ type: 'bossDown', boss: 'mini-boss', x: 14, y: -12 }])
+    // The bar stays on the second, which still stands.
+    expect(run.boss.slot).toBe(second)
+    expect(run.boss.tracked).toBe(1)
+    expect(run.boss.arrival[first]).toBe(0)
+    expect(shownBoss(run)).toBe('mini-boss')
+    expect(playTo(run, 18_000).filter((e) => e.type === 'bossDown')).toEqual([])
+  })
+
+  it('both falling in one step send two, in slot order, and the bar goes', () => {
+    const { run, first, second } = twoUp(22)
+    fell(run, first, 14, -12)
+    fell(run, second, -13, -15)
+    const downs = step(run, 50, [], FULL_LIMITS).filter((e) => e.type === 'bossDown')
+    const at = (i: number) => (i === first ? { x: 14, y: -12 } : { x: -13, y: -15 })
+    const [lo, hi] = [first, second].sort((a, b) => a - b)
+    expect(downs).toEqual([
+      { type: 'bossDown', boss: 'mini-boss', ...at(lo) },
+      { type: 'bossDown', boss: 'mini-boss', ...at(hi) },
+    ])
+    expect(run.boss.slot).toBe(-1)
+    expect(run.boss.tracked).toBe(0)
+    expect(shownBoss(run)).toBeNull()
+    expect(bossHealthShare(run)).toBe(0)
+  })
+
+  it('when the shown boss falls, the bar moves to the boss still alive', () => {
+    const { run, first, second } = twoUp(23)
+    damageEnemy(run.enemies, first, boss.health / 2, createKillsEvent())
+    fell(run, second, -13, -15)
+    const downs = step(run, 50, [], FULL_LIMITS).filter((e) => e.type === 'bossDown')
+    expect(downs).toEqual([{ type: 'bossDown', boss: 'mini-boss', x: -13, y: -15 }])
+    expect(run.boss.slot).toBe(first)
+    expect(shownBoss(run)).toBe('mini-boss')
+    expect(bossHealthShare(run)).toBeCloseTo(0.5, 9)
+    // And when that one falls too, its own `bossDown` comes and the bar goes.
+    fell(run, first, 14, -12)
+    const last = step(run, 50, [], FULL_LIMITS).filter((e) => e.type === 'bossDown')
+    expect(last).toEqual([{ type: 'bossDown', boss: 'mini-boss', x: 14, y: -12 }])
+    expect(run.boss.slot).toBe(-1)
+  })
+
+  it('a slot reused by a shouter isn’t mistaken for a boss', () => {
+    const { run, first, second } = twoUp(24)
+    fell(run, first, 14, -12)
+    step(run, 50, [], FULL_LIMITS)
+    // The freed slot goes to the next spawn; that shouter's fall is no boss's.
+    expect(spawnEnemy(run.enemies, 0, 12, -12, run.config.crowd.kinds)).toBe(first)
+    expect(run.boss.arrival[first]).toBe(0)
+    damageEnemy(run.enemies, first, 1e9, createKillsEvent())
+    expect(step(run, 50, [], FULL_LIMITS).filter((e) => e.type === 'bossDown')).toEqual([])
+    expect(run.boss.slot).toBe(second)
+
+    // Even taken before the bosses' turn noticed the fall, the slot is forgotten, not reported.
+    const other = twoUp(25)
+    fell(other.run, other.first, 14, -12)
+    expect(spawnEnemy(other.run.enemies, 0, 12, -12, other.run.config.crowd.kinds)).toBe(other.first)
+    expect(step(other.run, 50, [], FULL_LIMITS).filter((e) => e.type === 'bossDown')).toEqual([])
+    expect(other.run.boss.arrival[other.first]).toBe(0)
+    expect(other.run.boss.tracked).toBe(1)
+    expect(other.run.boss.slot).toBe(other.second)
+  })
+
+  it('the digest covers the tracking', () => {
+    const a = twoUp(26).run
+    const b = twoUp(26).run
+    expect(runDigest(a)).toBe(runDigest(b))
+    const i = a.boss.slot
+    b.boss.arrival[i] = 7
+    expect(runDigest(b)).not.toBe(runDigest(a))
+  })
+})
+
 describe('replay', () => {
   it('two runs through the warning and the arrival end equal', () => {
     const a = createRun(12, config(SOON))
@@ -227,5 +343,17 @@ describe('replay', () => {
     playTo(b, 7000, 33)
     expect(runDigest(a)).toBe(runDigest(b))
     expect(liveCount(a.enemies)).toBe(1)
+  })
+
+  it('two runs through two mini-bosses and both falls end equal', () => {
+    const runs = [twoUp(27), twoUp(27)]
+    for (const { run, first, second } of runs) {
+      fell(run, second, -13, -15)
+      playTo(run, 16_000, 33)
+      fell(run, first, 14, -12)
+      playTo(run, 17_000, 33)
+    }
+    expect(runDigest(runs[0].run)).toBe(runDigest(runs[1].run))
+    expect(runs[0].run.boss.tracked).toBe(0)
   })
 })

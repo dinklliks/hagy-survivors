@@ -4,13 +4,14 @@
 // `ahead`, The Choir forming in sight), and walks in: a boss kind in the same pool
 // as the crowd (its `boss` flag keeps Hagy Mode, the "חגי" calm and "שריקת סיום" from skipping
 // the fight). It is hurt like anyone, through `damageEnemy`, and drops its kind's big XP token
-// when it goes down. The run remembers the slot of the last boss to arrive while it lives, for
-// its health bar in the HUD, and reports its fall (`bossDown`, The Choir's from run.ts).
-// Nothing here allocates per frame (an event is made once per boss).
+// when it goes down. The run tracks every live boss by its pool slot (one arrival number per
+// slot), reports each one's fall (`bossDown`, The Choir's from run.ts), and shows one bar in the
+// HUD: the latest arrival still alive. Nothing here allocates per frame (an event is made once
+// per boss).
 
 import { spawnEnemy } from './enemies.ts'
 import type { Run } from './run.ts'
-import { BOSS_WARNING, STREET_BOSSES } from './tuning.ts'
+import { BOSS_WARNING, ENEMY_POOL_SIZE, STREET_BOSSES } from './tuning.ts'
 import type { BossKindId, BossSpec, GameEvent, Ms } from './types.ts'
 
 /** A place's bosses and their warning (`RunConfig.bosses`), so places can pass their own. */
@@ -32,18 +33,38 @@ export interface BossState {
   next: number
   /** Whether that next boss's warning has gone out. */
   warned: boolean
-  /** The pool slot of the last boss to arrive while it lives (its bar shows in the HUD), or -1. */
+  /**
+   * The boss whose bar shows in the HUD: the pool slot of the latest arrival still alive, or -1.
+   */
   slot: number
+  /**
+   * One entry per pool slot: 0 when no boss is tracked there, otherwise the boss's arrival number
+   * (its place in the schedule plus one, so a later arrival has a bigger number).
+   */
+  readonly arrival: Int32Array
+  /** How many slots of `arrival` are not 0 (so a run with no boss up skips the scan). */
+  tracked: number
 }
 
-export function createBossState(): BossState {
-  return { next: 0, warned: false, slot: -1 }
+/** `capacity`: the enemy pool's slot count. */
+export function createBossState(capacity: number = ENEMY_POOL_SIZE): BossState {
+  return { next: 0, warned: false, slot: -1, arrival: new Int32Array(capacity), tracked: 0 }
+}
+
+/** The tracked slot with the biggest arrival number (the latest arrival still up), or -1. */
+function latestBoss(state: BossState): number {
+  let best = -1
+  for (let i = 0; i < state.arrival.length; i++) {
+    if (state.arrival[i] > 0 && (best < 0 || state.arrival[i] > state.arrival[best])) best = i
+  }
+  return best
 }
 
 /**
  * The bosses' turn, after this step's hits (so a boss that went down is noticed before its slot
- * can be handed to a new shouter): a fallen boss is forgotten, with a `bossDown` event where it
- * fell; the next one's warning goes out `warning` ms before its time; at its time it appears
+ * can be handed to a new shouter): every tracked boss found dead is forgotten, with a `bossDown`
+ * event where it fell, in slot order; if the shown one went, the bar moves to the latest arrival
+ * still up. The next one's warning goes out `warning` ms before its time; at its time it appears
  * straight up the street from Hagy, on the
  * spawn rectangle's top edge (or its spec's `ahead` metres up), with its kind's full health. It
  * comes whatever the cap (the pool keeps slots above ENEMY_CAP for bosses); a pool with no free
@@ -54,19 +75,24 @@ export function stepBosses(run: Run): number {
   const state = run.boss
   const pool = run.enemies
   const { kinds } = run.config.crowd
-  if (state.slot >= 0 && (pool.alive[state.slot] === 0 || !kinds[pool.kind[state.slot]].boss)) {
-    // A freed slot keeps its place and kind, so the fall is reported where it happened.
-    const kind = kinds[pool.kind[state.slot]]
-    if (pool.alive[state.slot] === 0 && kind.boss) {
-      const event: GameEvent = {
-        type: 'bossDown',
-        boss: kind.id as BossKindId,
-        x: pool.x[state.slot],
-        y: pool.y[state.slot],
+  if (state.tracked > 0) {
+    let gone = false
+    for (let i = 0; i < state.arrival.length; i++) {
+      if (state.arrival[i] === 0) continue
+      const kind = kinds[pool.kind[i]]
+      if (pool.alive[i] === 1 && kind.boss) continue
+      // A freed slot keeps its place and kind, so the fall is reported where it happened. A slot
+      // that already holds a shouter is only forgotten (stepBosses runs before this step's spawn,
+      // so in a run that only happens when something else spawned into it first).
+      if (pool.alive[i] === 0 && kind.boss) {
+        const event: GameEvent = { type: 'bossDown', boss: kind.id as BossKindId, x: pool.x[i], y: pool.y[i] }
+        run.events.push(event)
       }
-      run.events.push(event)
+      state.arrival[i] = 0
+      state.tracked--
+      gone = true
     }
-    state.slot = -1
+    if (gone) state.slot = latestBoss(state)
   }
 
   const { schedule, warning } = run.config.bosses
@@ -83,13 +109,15 @@ export function stepBosses(run: Run): number {
   const ahead = spec.ahead ?? run.config.crowd.spawnHeight / 2
   const slot = spawnEnemy(pool, kind, run.hagy.x, run.hagy.y - ahead, kinds)
   if (slot < 0) return -1
-  state.slot = slot
   state.next++
+  state.arrival[slot] = state.next
+  state.tracked++
+  state.slot = slot
   state.warned = false
   return slot
 }
 
-/** The boss whose bar shows (the last to arrive, while it lives), or `null`. */
+/** The boss whose bar shows (the latest arrival still alive), or `null`. */
 export function shownBoss(run: Pick<Run, 'boss' | 'enemies' | 'config'>): BossKindId | null {
   const slot = run.boss.slot
   if (slot < 0 || run.enemies.alive[slot] === 0) return null
