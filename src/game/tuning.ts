@@ -680,6 +680,8 @@ export const SOUND_LIMITS = {
   'boss-warning': 1,
   win: 1,
   lose: 1,
+  break: 2,
+  eat: 1,
 } as const satisfies Readonly<Record<string, number>>
 /**
  * A sound asked for while its clip is still loading plays late, but only this late; after that

@@ -276,6 +276,77 @@ function bossWarning() {
   writeWav('boss-warning.wav', normalize(fade(forPhones(out), 0.002, 0.1), 0.8))
 }
 
+// ---------- break: a street object knocked over and broken ----------
+
+/**
+ * A short clatter: a hollow knock and a crack as it goes over, then a few bits skittering away,
+ * each a little ping quieter and quicker than the last. Two may overlap, so it stays brief.
+ */
+function breakSound() {
+  const random = rng(211)
+  const length = sec(0.4)
+  const out = new Float64Array(length)
+  // The knock: a hollow body with a quick pitch drop, and the crack on top.
+  const body = bandpass(700, 2.5)
+  const crack = bandpass(2600, 1.2)
+  let phase = 0
+  for (let i = 0; i < sec(0.12); i++) {
+    const t = i / RATE
+    phase += (380 + 260 * Math.exp(-t / 0.012)) / RATE
+    const n = random() * 2 - 1
+    out[i] +=
+      Math.sin(2 * Math.PI * phase) * Math.exp(-t / 0.03) * 0.7 +
+      body(n) * Math.exp(-t / 0.025) * 2 +
+      crack(n) * Math.exp(-t / 0.006) * 1.5
+  }
+  // The bits: short resonant ticks at rising gaps, fading as they settle.
+  let at = 0.045
+  for (let k = 0; k < 7; k++) {
+    const ring = bandpass(1400 + random() * 3200, 8)
+    const gain = 0.9 * Math.exp(-k / 3) * (0.6 + random() * 0.4)
+    const from = sec(at)
+    for (let i = 0; i < sec(0.04) && from + i < length; i++) {
+      const t = i / RATE
+      out[from + i] += ring(random() * 2 - 1) * Math.exp(-t / 0.007) * gain * 3
+    }
+    at += 0.025 + random() * 0.04
+  }
+  writeWav('break.wav', normalize(fade(forPhones(out), 0.001, 0.06), 0.55))
+}
+
+// ---------- eat: Hagy eats the food a broken object left ----------
+
+/**
+ * A quick bite: a crunchy "chomp" (crackling noise over a short falling tone, the jaw closing),
+ * then a smaller second crunch as he chews.
+ */
+function eat() {
+  const random = rng(231)
+  const length = sec(0.3)
+  const out = new Float64Array(length)
+  for (const [at, size] of [
+    [0, 1],
+    [0.13, 0.55],
+  ]) {
+    const crunch = bandpass(2200, 1.1)
+    const jaw = bandpass(900, 2)
+    const from = sec(at)
+    const dur = 0.09 * (0.6 + 0.4 * size)
+    let phase = 0
+    for (let i = 0; i < sec(dur) && from + i < length; i++) {
+      const t = i / RATE
+      const env = Math.min(1, t / 0.004) * Math.exp(-t / (0.035 * size + 0.01))
+      // The crackle: noise whose loudness jumps from grain to grain.
+      const grain = random() < 0.2 ? 1 : 0.25
+      const n = (random() * 2 - 1) * grain
+      phase += (520 - 200 * Math.min(1, t / dur)) / RATE
+      out[from + i] +=
+        (crunch(n) * 2.2 + jaw(n) * 1.2 + Math.sin(2 * Math.PI * phase) * 0.35) * env * size
+    }
+  }
+  writeWav('eat.wav', normalize(fade(forPhones(out), 0.001, 0.05), 0.55))
+}
+
 // ---------- chant-loop: the crowd chanting "חאגאי" ----------
 
 /** Vowel formants (F1, F2, F3 in Hz, with their weights). */
@@ -399,3 +470,5 @@ xp()
 levelUp()
 evolve()
 bossWarning()
+breakSound()
+eat()

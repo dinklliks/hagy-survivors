@@ -60,6 +60,8 @@ const ONE_SHOTS: readonly OneShotSlot[] = [
   'boss-warning',
   'win',
   'lose',
+  'break',
+  'eat',
 ]
 
 describe('mute setting', () => {
@@ -167,6 +169,8 @@ describe('slotsForStep', () => {
       [{ type: 'bossWarning', boss: 'mini-boss', lead: 3000 }, 'boss-warning'],
       [{ type: 'runOver', result: result(true) }, 'win'],
       [{ type: 'runOver', result: result(false) }, 'lose'],
+      [{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }, 'break'],
+      [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }, 'eat'],
     ]
     for (const [event, slot] of cases) expect(slotsForStep([event])).toEqual([slot])
     // Every one-shot slot has an event that sounds it.
@@ -178,17 +182,27 @@ describe('slotsForStep', () => {
     expect(slotsForStep([{ type: 'bossDown', boss: 'mini-boss', x: 1, y: 2 }])).toEqual([])
   })
 
-  it('a broken object is silent until it gets its own sound (H6)', () => {
-    expect(slotsForStep([{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }])).toEqual([])
+  it('a broken object sounds `break` whatever it drops', () => {
+    for (const drop of ['food', 'xp', 'magnet'] as const) {
+      expect(slotsForStep([{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop }])).toEqual(['break'])
+    }
   })
 
-  it('a heal and a magnet are silent until they get their sounds (H6)', () => {
+  it('eating food sounds `eat`; the filler\'s heal and the magnet are silent', () => {
+    expect(slotsForStep([{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'watermelon' }])).toEqual([
+      'eat',
+    ])
+    const silent: GameEvent[] = [{ type: 'heal', amount: 30, health: 100, from: 'filler', look: null }, { type: 'magnet' }]
+    expect(slotsForStep(silent)).toEqual([])
+  })
+
+  it('two objects broken in one step are one `break`', () => {
     const events: GameEvent[] = [
-      { type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' },
-      { type: 'heal', amount: 30, health: 100, from: 'filler', look: null },
-      { type: 'magnet' },
+      { type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'xp' },
+      { type: 'heal', amount: 25, health: 60, from: 'food', look: 'falafel' },
+      { type: 'objectBroken', object: 'bin', x: 3, y: 4, drop: 'food' },
     ]
-    expect(slotsForStep(events)).toEqual([])
+    expect(slotsForStep(events)).toEqual(['break', 'eat'])
   })
 
   it('keeps the order the events came in, each slot at most once', () => {
@@ -243,12 +257,14 @@ describe('slots', () => {
       'boss-warning': 'boss-warning',
       win: 'cheer',
       lose: 'whistle-long',
+      break: 'break',
+      eat: 'eat',
       chant: 'chant-loop',
     })
     for (const name of Object.values(SLOT_GENERIC)) expect(name).not.toBeNull()
   })
 
-  it('bundles the 5 copied and 6 synthesized sounds, each once and each used by a slot', () => {
+  it('bundles the 5 copied and 8 synthesized sounds, each once and each used by a slot', () => {
     expect([...GENERIC_SOUNDS].sort()).toEqual(
       [
         // Copied from chagai3.
@@ -259,16 +275,30 @@ describe('slots', () => {
         'whistle-short',
         // Synthesized by scripts/make-sounds.mjs.
         'boss-warning',
+        'break',
         'chant-loop',
+        'eat',
         'evolve',
         'hit',
         'level-up',
         'xp',
       ].sort(),
     )
+    expect(GENERIC_SOUNDS).toHaveLength(13)
     expect(new Set(GENERIC_SOUNDS).size).toBe(GENERIC_SOUNDS.length)
     const used = new Set(Object.values(SLOT_GENERIC))
     for (const name of GENERIC_SOUNDS) expect(used).toContain(name)
+  })
+
+  it('every bundled sound is used by exactly one slot, except the cheer (the calm and a win)', () => {
+    const uses = new Map<string, number>()
+    for (const name of Object.values(SLOT_GENERIC)) if (name !== null) uses.set(name, (uses.get(name) ?? 0) + 1)
+    for (const name of GENERIC_SOUNDS) expect(uses.get(name)).toBe(name === 'cheer' ? 2 : 1)
+  })
+
+  it('a broken object may overlap one other; eating plays one at a time', () => {
+    expect(SLOT_LIMIT.break).toBe(2)
+    expect(SLOT_LIMIT.eat).toBe(1)
   })
 
   it('the chant loop is only the chant: no one-shot slot plays it', () => {

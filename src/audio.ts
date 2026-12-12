@@ -47,6 +47,8 @@ export type GenericSound =
   | 'level-up'
   | 'evolve'
   | 'boss-warning'
+  | 'break'
+  | 'eat'
 
 export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'whistle-short',
@@ -60,6 +62,8 @@ export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'level-up',
   'evolve',
   'boss-warning',
+  'break',
+  'eat',
 ]
 
 /** A moment in the game that makes a sound once (`play`). */
@@ -86,6 +90,10 @@ export type OneShotSlot =
   | 'win'
   /** Hagy's health ran out. */
   | 'lose'
+  /** A street object broken. */
+  | 'break'
+  /** Hagy ate the food a broken object left. */
+  | 'eat'
 
 /** The sounds that loop (`setChant`): the crowd's "חאגאי" chant. */
 export type LoopSlot = 'chant'
@@ -110,6 +118,8 @@ export const SLOT_GENERIC: Readonly<Record<SoundSlot, GenericSound | null>> = {
   'boss-warning': 'boss-warning',
   win: 'cheer',
   lose: 'whistle-long',
+  break: 'break',
+  eat: 'eat',
   chant: 'chant-loop',
 }
 
@@ -180,8 +190,9 @@ export function resolveSlot(
 
 /**
  * The one-shot slot an event sounds, or `null` (the end of Hagy Mode or of the calm is silent; a
- * boss going down sounds through its kill, and The Choir's through `runOver`; a broken object has
- * no sound yet).
+ * boss going down sounds through its kill, and The Choir's through `runOver`; only food's heal
+ * sounds, the level-up filler's has the cards' sound; the magnet is silent, its tokens' pickup
+ * sounds as `xp`).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -205,11 +216,13 @@ function slotFor(event: GameEvent): OneShotSlot | null {
       return 'boss-warning'
     case 'runOver':
       return event.result.won ? 'win' : 'lose'
+    case 'objectBroken':
+      return 'break'
+    case 'heal':
+      return event.from === 'food' ? 'eat' : null
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':
-    case 'objectBroken':
-    case 'heal':
     case 'magnet':
       return null
   }

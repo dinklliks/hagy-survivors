@@ -58,8 +58,8 @@ export interface Content {
    * The group's voice clips, by sound slot: a file name under `public/sounds/voices/`, such as
    * `hurt: 'hagy-ouch.m4a'`. Empty until a person agrees to a clip. One-shot slots: `hit` (shouters
    * silenced), `hurt` (Hagy hit), `xp` (tokens picked up), `level-up`, `evolve`, `whistle` (a new
-   * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`.
-   * And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
+   * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`,
+   * `break` (a street object broken), `eat` (Hagy eats food). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
    * Keep the one-shots short (hits and XP come many times a second). A slot left out, or a clip
    * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
    */

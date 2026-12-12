@@ -65,9 +65,9 @@ Everything saved lives in `localStorage` under keys starting with `survivors:`, 
 
 ## Sounds
 
-Every sound is a named slot (`hit`, `hurt`, `xp`, `level-up`, `evolve`, `whistle`, `rage`, `hagi`, `boss-warning`, `win`, `lose`, and the `chant` loop; see `SLOT_GENERIC` in `src/audio.ts`). A slot plays the group's voice clip from `voices` in `src/content.ts` (files in `public/sounds/voices/`), or a generic sound from `public/sounds/generic/` when it has no clip or the clip won't load or decode. Generic sounds and voice clips download on page load, and everything is decoded with Web Audio on the first tap or key. A one-shot sound plays at most a few copies at once (`SOUND_LIMITS` in `src/game/tuning.ts`). The chant loops while the run is going or the level-up cards are up, louder as the crowd grows. Mute is saved in `localStorage` under `survivors:muted`.
+Every sound is a named slot (`hit`, `hurt`, `xp`, `level-up`, `evolve`, `whistle`, `rage`, `hagi`, `boss-warning`, `win`, `lose`, `break`, `eat`, and the `chant` loop; see `SLOT_GENERIC` in `src/audio.ts`). A slot plays the group's voice clip from `voices` in `src/content.ts` (files in `public/sounds/voices/`), or a generic sound from `public/sounds/generic/` when it has no clip or the clip won't load or decode. Generic sounds and voice clips download on page load, and everything is decoded with Web Audio on the first tap or key. A one-shot sound plays at most a few copies at once (`SOUND_LIMITS` in `src/game/tuning.ts`). The chant loops while the run is going or the level-up cards are up, louder as the crowd grows. Mute is saved in `localStorage` under `survivors:muted`.
 
-Generic sounds (24 kHz mono WAV, about 650 KB together). The first five are copied from chagai3 ([`dinklliks/hagy-chase`](https://github.com/dinklliks/hagy-chase)); the rest are synthesized here:
+Generic sounds (24 kHz mono WAV, about 700 KB together). The first five are copied from chagai3 ([`dinklliks/hagy-chase`](https://github.com/dinklliks/hagy-chase)); the rest are synthesized here:
 
 | File | Used for | Source | Author | License |
 |---|---|---|---|---|
@@ -82,7 +82,9 @@ Generic sounds (24 kHz mono WAV, about 650 KB together). The first five are copi
 | `level-up.wav` | `level-up` | Synthesized by `scripts/make-sounds.mjs`: a rising C major arpeggio of bell notes and a sparkle | this game | self-generated, no third-party rights |
 | `evolve.wav` | `evolve` | Synthesized by `scripts/make-sounds.mjs`: a fast run up two octaves into a shimmering chord with twinkles | this game | self-generated, no third-party rights |
 | `boss-warning.wav` | `boss-warning` | Synthesized by `scripts/make-sounds.mjs`: two blasts of a tense, buzzy stadium horn | this game | self-generated, no third-party rights |
+| `break.wav` | `break` (a street object broken) | Synthesized by `scripts/make-sounds.mjs`: a hollow knock and crack, then a few bits skittering away | this game | self-generated, no third-party rights |
+| `eat.wav` | `eat` (Hagy eats food) | Synthesized by `scripts/make-sounds.mjs`: a crunchy bite and a smaller second crunch | this game | self-generated, no third-party rights |
 
-To rebuild the synthesized six, run `node scripts/make-sounds.mjs` (seeded, so it writes the same files every time; it doesn't touch the five copied ones, and it filters out the deep bass a phone speaker can't play). To rebuild the copied five, use `scripts/make-sounds.mjs` in chagai3 or the original game, with the source WAV from the Commons page above for the whistles.
+To rebuild the synthesized eight, run `node scripts/make-sounds.mjs` (seeded, so it writes the same files every time; it doesn't touch the five copied ones, and it filters out the deep bass a phone speaker can't play). To rebuild the copied five, use `scripts/make-sounds.mjs` in chagai3 or the original game, with the source WAV from the Commons page above for the whistles.
 
 Voice clips: none yet. A clip of a real person goes into `public/sounds/voices/` (and so into the public repo and its history) only once that person has agreed; until then the game plays the generic sound for that slot.
