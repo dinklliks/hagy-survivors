@@ -1,5 +1,5 @@
 // Developer switches in the address: `?debug` shows a small panel with frames per second, the
-// live shouters against the cap and the quality level; `?stress` fills the crowd to the cap the
+// live shouters against the cap, the quality level and the street objects standing; `?stress` fills the crowd to the cap the
 // moment a run is made, to see the worst case at once (with CPU throttling in the dev tools).
 // Neither changes the game otherwise.
 //
@@ -63,9 +63,9 @@ export function createFpsMeter(windowMs: Ms = DEBUG_FPS_WINDOW): FpsMeter {
   }
 }
 
-/** The panel's line: `60 fps · 300/300 · full`. */
-export function debugText(fps: number, live: number, cap: number, quality: string): string {
-  return `${Math.round(fps)} fps · ${live}/${cap} · ${quality}`
+/** The panel's line: `60 fps · 300/300 · full · obj 2` (the last, the street objects standing). */
+export function debugText(fps: number, live: number, cap: number, quality: string, objects: number): string {
+  return `${Math.round(fps)} fps · ${live}/${cap} · ${quality} · obj ${objects}`
 }
 
 // ---------- Stress ----------

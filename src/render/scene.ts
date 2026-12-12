@@ -1,8 +1,10 @@
 // Everything the camera sees, in one fixed order, bottom to top: the floor, the "שקט" tokens, the
 // "חגי" bubbles' ground glow, the steam aura (on the ground, so it never covers a shouter), the
-// shouters, the crowd flying into The Choir as it forms, the bosses and The Choir (over the crowd,
-// under everything Hagy does, so he is never hidden behind one), the "חגי" bubbles (over the crowd,
-// so one is never hidden in it), the weapons' effects (the whistle's rings, the flying cards and
+// shouters, the street objects (the bin, the kiosk, the chairs: stamped from their sheets in
+// sprites.ts, each shadow then each body, culled by its own kind's box), the crowd flying into
+// The Choir as it forms, the bosses and The Choir (over the crowd, under everything Hagy does, so
+// he is never hidden behind one), the "חגי" bubbles (over the crowd, so one is never hidden in it),
+// the weapons' effects (the whistle's rings, the flying cards and
 // slippers), Hagy Mode's glow and shockwave, the "חגי" calm's ripple, The Choir's letters (under
 // Hagy, so a ring passing over him never hides him), Hagy, the calm's and Hagy Mode's tints. The
 // particles (particles.ts) go over all of it; main draws them right after the scene.
@@ -60,7 +62,7 @@
 // edges for as long as it lasts. Calm (reduced motion): no ripple and no float or breathing, a
 // softer tint that fades in and out.
 //
-// `shouterVisible` (also the tokens' and the bosses' culling), `spriteReach`, `hagyFaint`,
+// `shouterVisible` (also the tokens', the objects' and the bosses' culling), `spriteReach`, `hagyFaint`,
 // `cardAngle`, `heldWeapon`, `waveAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
 // `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob` and `bossStomp` are pure and tested; drawing touches the canvas and is checked in
 // the dev server.
@@ -104,11 +106,15 @@ import { createFloor } from './floor.ts'
 import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from './hagy-face.ts'
 import {
   FLASH_FRAME,
+  OBJECT_BODY_FRAME,
+  OBJECT_BOXES,
+  OBJECT_SHADOW_FRAME,
   SPRITE_BOXES,
   TOKEN_BOB,
   TOKEN_BODY_FRAME,
   TOKEN_BOXES,
   TOKEN_SHADOW_FRAME,
+  createObjectSprites,
   createSprites,
   createTokenSprites,
   faceRight,
@@ -350,6 +356,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
   const drawLetters = createLetterDrawer()
   const sprites = createSprites()
   const tokenSprites = createTokenSprites()
+  const objectSprites = createObjectSprites()
   const calm = options.calm ?? (() => false)
   /** Per slot, 1 while the shouter faces right; render state only, kept so turning has a dead band. */
   let facing = new Uint8Array(0)
@@ -358,6 +365,9 @@ export function createScene(options: SceneOptions = {}): GameScene {
   const sheetOf: SpriteSheet[] = []
   const periodOf: Ms[] = []
   const bossOf: boolean[] = []
+  // Per object kind (its place in the run's objects table): its sheet and its box, this frame.
+  const objectSheetOf: SpriteSheet[] = []
+  const objectBoxOf: SpriteBox[] = []
 
   function drawShouters(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void {
     const pool = run.enemies
@@ -459,6 +469,41 @@ export function createScene(options: SceneOptions = {}): GameScene {
     ctx.restore()
   }
 
+  /**
+   * The street objects, stamped from their kinds' sheets (sprites.ts): every shadow, then every
+   * body, in slot order; one off the view (by its own kind's box) is skipped. They never move or
+   * animate.
+   */
+  function drawObjects(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void {
+    const o = run.objects
+    const kinds = run.config.objects.kinds
+    if (kinds.length === 0) return
+    const ppm = spritePpm(camera.scale, dpr)
+    const sheets = objectSprites.at(ppm)
+    for (let k = 0; k < kinds.length; k++) {
+      objectSheetOf[k] = sheets[kinds[k].id]
+      objectBoxOf[k] = OBJECT_BOXES[kinds[k].id]
+    }
+    const px = camera.scale / ppm
+    const view = viewRect(camera)
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const { x, y, kind, alive } = o
+    for (let frame = OBJECT_SHADOW_FRAME; frame <= OBJECT_BODY_FRAME; frame++) {
+      for (let i = 0; i < o.capacity; i++) {
+        if (alive[i] === 0) continue
+        const k = kind[i]
+        if (k >= kinds.length || !shouterVisible(x[i], y[i], view, objectBoxOf[k])) continue
+        const sheet = objectSheetOf[k]
+        const m = sheet.metrics
+        const sx = Math.round((ox + x[i] * scale) * dpr) / dpr - m.anchorX * px
+        const sy = Math.round((oy + y[i] * scale) * dpr) / dpr - m.anchorY * px
+        ctx.drawImage(sheet.canvas, frame * m.width, 0, m.width, m.height, sx, sy, m.width * px, m.height * px)
+      }
+    }
+  }
+
   function drawTokens(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, still: boolean): void {
     const t = run.tokens
     if (t.freeCount === t.capacity) return
@@ -494,6 +539,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawBubbleGlows(ctx, camera, run, still)
       drawSteam(ctx, camera, run, still)
       drawShouters(ctx, camera, run, dpr)
+      drawObjects(ctx, camera, run, dpr)
       drawGathering(ctx, camera, run, dpr, still)
       drawBosses(ctx, camera, run, still)
       drawChoir(ctx, camera, run, still)

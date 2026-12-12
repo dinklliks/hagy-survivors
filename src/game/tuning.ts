@@ -533,6 +533,17 @@ export const OBJECT_RESPAWN: Ms = 8000
 export const OBJECT_SEED_MIX = 0x85ebca6b
 /** Slots in the objects' pool, allocated once per run; `count` above this stands at this. */
 export const OBJECT_POOL_SIZE = 4
+/**
+ * As drawn: no object is wider than this (metres), so one standing on a side of the spawn
+ * rectangle (7.5 m from Hagy) stays off the 12 m view (render/sprites.ts `OBJECT_BOXES`).
+ */
+export const OBJECT_MAX_WIDTH = 2.8
+/**
+ * As drawn: no object reaches higher than this above its ground point (metres), so one standing
+ * on the spawn rectangle's near end (15.5 m below Hagy) stays off a 20:9 phone's view (360 x 800:
+ * about 26.7 m tall, 13.3 m below him).
+ */
+export const OBJECT_MAX_HEIGHT = 2.1
 
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts

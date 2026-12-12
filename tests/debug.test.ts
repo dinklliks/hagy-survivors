@@ -47,8 +47,8 @@ describe('createFpsMeter', () => {
 })
 
 describe('debugText', () => {
-  it('rounds the fps and shows the crowd against the cap', () => {
-    expect(debugText(59.6, 287, 300, 'full')).toBe('60 fps · 287/300 · full')
+  it('rounds the fps and shows the crowd against the cap and the objects standing', () => {
+    expect(debugText(59.6, 287, 300, 'full', 2)).toBe('60 fps · 287/300 · full · obj 2')
   })
 })
 

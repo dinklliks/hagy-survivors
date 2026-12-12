@@ -17,7 +17,9 @@ import {
   STEAM_PULSE,
 } from '../src/game/tuning.ts'
 import type { OwnedWeapon } from '../src/game/weapons.ts'
-import type { WorldRect } from '../src/render/camera.ts'
+import { fitCamera, follow, NO_INSETS, viewRect, type WorldRect } from '../src/render/camera.ts'
+import { CROWD_TUNING, rimX, rimY } from '../src/game/spawner.ts'
+import { OBJECT_BOXES } from '../src/render/sprites.ts'
 import {
   BUBBLE_BOB,
   bossStomp,
@@ -336,5 +338,40 @@ describe('bossStomp', () => {
 
   it('glides, calm (reduced motion)', () => {
     expect(bossStomp(BOSS_STEP_PERIOD / 2, 0, true)).toBe(0)
+  })
+})
+
+describe('culling the street objects', () => {
+  const boxes = Object.values(OBJECT_BOXES)
+  // Phones held upright, and a window wider than tall (its 9:16 column).
+  const screens = [
+    { width: 390, height: 844 },
+    { width: 360, height: 800 },
+    { width: 320, height: 568 },
+    { width: 1280, height: 800 },
+  ]
+
+  it('never shows one standing on the spawn rectangle, on any of these screens', () => {
+    for (const size of screens) {
+      const hagy = { x: 3.2, y: -41.7 }
+      const view = viewRect(follow(fitCamera(size, NO_INSETS), hagy))
+      for (let n = 0; n < 400; n++) {
+        const t = n / 400
+        const x = hagy.x + rimX(t, CROWD_TUNING)
+        const y = hagy.y + rimY(t, CROWD_TUNING)
+        for (const box of boxes) expect(shouterVisible(x, y, view, box)).toBe(false)
+      }
+    }
+  })
+
+  it('shows one near Hagy, and one whose top pokes in from below the view', () => {
+    const view = viewRect(fitCamera({ width: 390, height: 844 }, NO_INSETS))
+    for (const box of boxes) {
+      expect(shouterVisible(1, 2, view, box)).toBe(true)
+      expect(shouterVisible(0, view.maxY + box.top - 0.05, view, box)).toBe(true)
+      expect(shouterVisible(0, view.maxY + box.top + 0.05, view, box)).toBe(false)
+      expect(shouterVisible(view.maxX + box.halfWidth - 0.05, 0, view, box)).toBe(true)
+      expect(shouterVisible(view.maxX + box.halfWidth + 0.05, 0, view, box)).toBe(false)
+    }
   })
 })

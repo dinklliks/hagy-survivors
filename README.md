@@ -34,7 +34,7 @@ npm run preview   # serve dist/
 
 Switches in the address, for checking the game (they change nothing else):
 
-- `?debug`: a small panel with frames per second, the live shouters against the cap, and the quality level.
+- `?debug`: a small panel with frames per second, the live shouters against the cap, the quality level, and the street objects standing.
 - `?stress`: every new run starts with the crowd already at the cap, to see the worst case at once (try it with CPU throttling in the dev tools). Both together: `?debug&stress`.
 
 To try it on a phone, run `npm run dev -- --host` and open the address it prints for the network from a phone on the same Wi-Fi.

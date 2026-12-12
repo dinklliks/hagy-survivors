@@ -22,11 +22,17 @@
 // it's crisp; on a 390 px phone the smallest sign is about 32 x 18 CSS px with 13 px bold letters
 // (27 x 14 px with 11 px letters on a 320 px one).
 //
+// The street objects are stamped the same way (`createObjectSprites`), one sheet per kind with its
+// shadow and its body as two frames: a forest-green wheelie bin, a wooden kiosk under a red-and-sand
+// awning, a stack of off-white plastic chairs. Each has a dark outline, and none wears the crowd's
+// colours (pink, blue, cyan, lime, violet) or the tokens' (mint, sky blue, pure white). `OBJECT_BOXES`
+// keeps each within OBJECT_MAX_WIDTH x OBJECT_MAX_HEIGHT, so one on the spawn rectangle never shows.
+//
 // `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier` and `tokenBob`
 // are pure and tested; painting touches the DOM and is checked in the dev server.
 
 import { MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
-import type { Ms, ShouterKindId } from '../game/types.ts'
+import type { Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
 
 // ---------- Pure helpers ----------
 
@@ -552,5 +558,197 @@ function paintToken(art: TokenArt, tokenBox: SpriteBox, ppm: number): SpriteShee
   ctx.textBaseline = 'middle'
   ctx.fillStyle = art.text
   ctx.fillText(TOKEN_WORD, left, m.anchorY + cy * ppm + px * 0.04)
+  return { canvas, metrics: m, ppm }
+}
+
+// ---------- Street objects ----------
+
+/** The shadow's frame and the body's, side by side in an object's sheet (as in a token's). */
+export const OBJECT_SHADOW_FRAME = 0
+export const OBJECT_BODY_FRAME = 1
+
+interface ObjectArt {
+  readonly box: SpriteBox
+  /** The shadow on the ground under it (radii in metres). */
+  readonly shadowX: number
+  readonly shadowY: number
+  /** Paints the body around the ground point, in metres. */
+  readonly body: (ctx: Ctx) => void
+}
+
+// The wheelie bin: forest green (darker and bluer than the lime helmet, greener than the
+// megaphone person's teal shirt), a darker lid with a handle, two black wheels.
+const BIN_BODY = '#3b7d3f'
+const BIN_LID = '#25562a'
+const BIN_PANEL = '#4f9a52'
+
+function paintBin(ctx: Ctx): void {
+  // The handle bar behind the lid, then the wheels at the back.
+  capsule(ctx, -0.38, -1.08, -0.3, -1.08, 0.06, BIN_LID)
+  disc(ctx, -0.27, -0.09, 0.09, WHEEL)
+  disc(ctx, 0.27, -0.09, 0.09, WHEEL)
+  // The body, a little wider at the top.
+  ctx.beginPath()
+  ctx.moveTo(-0.36, -0.98)
+  ctx.lineTo(0.36, -0.98)
+  ctx.lineTo(0.31, -0.1)
+  ctx.lineTo(-0.31, -0.1)
+  ctx.closePath()
+  finish(ctx, BIN_BODY)
+  // A lighter panel on its front and two ribs, so it reads as a bin and not a box.
+  box(ctx, -0.2, -0.78, 0.4, 0.42, 0.05, BIN_PANEL, false)
+  stroke(ctx, 0.02, BIN_LID, () => {
+    ctx.moveTo(-0.29, -0.28)
+    ctx.lineTo(0.29, -0.28)
+  })
+  // The lid, overhanging, and its front lip.
+  box(ctx, -0.42, -1.1, 0.84, 0.14, 0.05, BIN_LID)
+  disc(ctx, 0, -0.96, 0.04, BIN_LID)
+  disc(ctx, -0.27, -0.09, 0.035, HUB, false)
+  disc(ctx, 0.27, -0.09, 0.035, HUB, false)
+}
+
+// The kiosk: a wooden booth with a red-and-sand striped awning and a dark window with a few goods.
+const KIOSK_WOOD = '#a0522d'
+const KIOSK_PLANK = '#7a3b1e'
+const KIOSK_POST = '#5c3a21'
+const KIOSK_WINDOW = '#2b2024'
+const AWNING_RED = '#c1272d'
+const AWNING_SAND = '#e9c891'
+const GOODS = ['#ff7f11', '#e63946', '#f4a259'] as const
+
+function paintKiosk(ctx: Ctx): void {
+  // The back wall's window, between the posts, with goods on its shelf.
+  box(ctx, -0.7, -1.62, 1.4, 0.72, 0.03, KIOSK_WINDOW)
+  for (let g = 0; g < 5; g++) {
+    box(ctx, -0.55 + g * 0.23, -1.12, 0.14, 0.18, 0.03, GOODS[g % GOODS.length], false)
+  }
+  // The posts up to the awning.
+  capsule(ctx, -0.72, -0.95, -0.72, -1.72, 0.08, KIOSK_POST)
+  capsule(ctx, 0.72, -0.95, 0.72, -1.72, 0.08, KIOSK_POST)
+  // The counter: planks, a darker top.
+  box(ctx, -0.8, -0.95, 1.6, 0.9, 0.04, KIOSK_WOOD)
+  stroke(ctx, 0.02, KIOSK_PLANK, () => {
+    for (const py of [-0.66, -0.37]) {
+      ctx.moveTo(-0.74, py)
+      ctx.lineTo(0.74, py)
+    }
+  })
+  box(ctx, -0.88, -1.02, 1.76, 0.1, 0.03, KIOSK_PLANK)
+  // The awning: a trapezoid with a scalloped lower edge, striped inside, outlined as one shape.
+  const top = -1.98
+  const low = -1.74
+  const half = 0.98
+  const stripes = 7
+  const sw = (2 * half) / stripes
+  const awning = (): void => {
+    ctx.beginPath()
+    ctx.moveTo(-half + 0.05, top)
+    ctx.lineTo(half - 0.05, top)
+    ctx.lineTo(half, low)
+    for (let s = stripes - 1; s >= 0; s--) ctx.arc(-half + s * sw + sw / 2, low, sw / 2, 0, Math.PI)
+    ctx.closePath()
+  }
+  ctx.save()
+  awning()
+  ctx.clip()
+  for (let s = 0; s < stripes; s++) {
+    ctx.fillStyle = s % 2 === 0 ? AWNING_RED : AWNING_SAND
+    ctx.fillRect(-half + s * sw - 0.01, top - 0.01, sw + 0.02, low - top + sw)
+  }
+  ctx.restore()
+  awning()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+}
+
+// The stack of plastic chairs: off-white (a warm grey, so it isn't the big token's pure white),
+// four seats stacked, the backs fanned a little, splayed legs.
+const CHAIR = '#e4e0d6'
+const CHAIR_SHADE = '#bdb7a9'
+
+function paintChairs(ctx: Ctx): void {
+  const n = 4
+  const lift = 0.07
+  // The backs, the bottom chair's first, each one a little higher and further back.
+  for (let c = 0; c < n; c++) {
+    const dx = -c * 0.03
+    const dy = -c * lift
+    ctx.beginPath()
+    ctx.moveTo(-0.34 + dx, -0.56 + dy)
+    ctx.lineTo(-0.46 + dx, -1.12 + dy)
+    ctx.quadraticCurveTo(-0.33 + dx, -1.2 + dy, -0.18 + dx, -1.14 + dy)
+    ctx.lineTo(-0.12 + dx, -0.58 + dy)
+    ctx.closePath()
+    finish(ctx, c === n - 1 ? CHAIR : CHAIR_SHADE)
+  }
+  // The slots in the top chair's back.
+  const ty = -(n - 1) * lift
+  const tx = -(n - 1) * 0.03
+  stroke(ctx, 0.025, CHAIR_SHADE, () => {
+    ctx.moveTo(-0.37 + tx, -1.03 + ty)
+    ctx.lineTo(-0.21 + tx, -1.03 + ty)
+    ctx.moveTo(-0.35 + tx, -0.93 + ty)
+    ctx.lineTo(-0.2 + tx, -0.93 + ty)
+  })
+  // The legs, splayed out from under the bottom seat.
+  capsule(ctx, -0.26, -0.5, -0.42, -0.04, 0.07, CHAIR_SHADE)
+  capsule(ctx, 0.28, -0.5, 0.44, -0.04, 0.07, CHAIR_SHADE)
+  capsule(ctx, -0.18, -0.5, -0.27, -0.06, 0.06, CHAIR)
+  capsule(ctx, 0.2, -0.5, 0.3, -0.06, 0.06, CHAIR)
+  // The seats, stacked: each one's front lip shows under the next.
+  for (let c = 0; c < n; c++) {
+    box(ctx, -0.38 - c * 0.02, -0.6 - c * lift, 0.78, 0.1, 0.04, c === n - 1 ? CHAIR : CHAIR_SHADE)
+  }
+}
+
+const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
+  bin: { box: { halfWidth: 0.5, top: 1.16, bottom: 0.14 }, shadowX: 0.44, shadowY: 0.13, body: paintBin },
+  kiosk: { box: { halfWidth: 1.06, top: 2.04, bottom: 0.2 }, shadowX: 0.95, shadowY: 0.18, body: paintKiosk },
+  chairs: { box: { halfWidth: 0.6, top: 1.42, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.13, body: paintChairs },
+}
+
+/** Each kind's extent around its ground point, in metres (for culling and the size limit). */
+export const OBJECT_BOXES: Readonly<Record<ObjectKindId, SpriteBox>> = {
+  bin: OBJECT_ART.bin.box,
+  kiosk: OBJECT_ART.kiosk.box,
+  chairs: OBJECT_ART.chairs.box,
+}
+
+export interface ObjectSprites {
+  /** One sheet per kind painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
+  at(ppm: number): Readonly<Record<ObjectKindId, SpriteSheet>>
+}
+
+export function createObjectSprites(): ObjectSprites {
+  let sheets: Record<ObjectKindId, SpriteSheet> | null = null
+  let painted = 0
+  return {
+    at(ppm) {
+      if (sheets === null || ppm !== painted) {
+        sheets = {
+          bin: paintObject(OBJECT_ART.bin, ppm),
+          kiosk: paintObject(OBJECT_ART.kiosk, ppm),
+          chairs: paintObject(OBJECT_ART.chairs, ppm),
+        }
+        painted = ppm
+      }
+      return sheets
+    },
+  }
+}
+
+function paintObject(art: ObjectArt, ppm: number): SpriteSheet {
+  const m = spriteMetrics(art.box, ppm)
+  const canvas = document.createElement('canvas')
+  canvas.width = m.width * 2
+  canvas.height = m.height
+  const ctx = canvas.getContext('2d')!
+  ctx.setTransform(ppm, 0, 0, ppm, OBJECT_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
+  oval(ctx, 0, 0, art.shadowX, art.shadowY, SHADOW, false)
+  ctx.setTransform(ppm, 0, 0, ppm, OBJECT_BODY_FRAME * m.width + m.anchorX, m.anchorY)
+  art.body(ctx)
   return { canvas, metrics: m, ppm }
 }

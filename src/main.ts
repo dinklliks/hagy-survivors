@@ -19,6 +19,7 @@ import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from 
 import { createDebugPanel, createFpsMeter, debugFlags, debugText, fillCrowd } from './debug.ts'
 import { bossHealthShare, shownBoss } from './game/bosses.ts'
 import { liveCount } from './game/enemies.ts'
+import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
@@ -83,7 +84,11 @@ const loop = createLoop(
     draw()
     if (debug !== null) {
       const fps = fpsMeter.frame(performance.now())
-      if (fps !== null) debug.update(debugText(fps, liveCount(run.enemies), quality.limits.enemyCap, qualityLabel(quality)))
+      if (fps !== null) {
+        debug.update(
+          debugText(fps, liveCount(run.enemies), quality.limits.enemyCap, qualityLabel(quality), liveObjects(run.objects)),
+        )
+      }
     }
     for (const slot of slotsForStep(events, stepSlots)) audio.play(slot)
     audio.setChantGain(chantGain(liveCount(run.enemies)))
