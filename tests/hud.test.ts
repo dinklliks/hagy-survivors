@@ -9,14 +9,17 @@ import {
   bossName,
   columnVars,
   formatClock,
+  healSign,
   healthLevel,
   healthRatio,
   rageLevel,
   replacesBanner,
+  restartClass,
   waveBanner,
   xpRatio,
 } from '../src/ui/hud.ts'
 import { xpToNext } from '../src/game/xp.ts'
+import { FOOD_LOOKS } from '../src/game/loot.ts'
 
 describe('formatClock', () => {
   it('shows minutes and two-digit seconds', () => {
@@ -195,5 +198,84 @@ describe('banners', () => {
     expect(replacesBanner('wave', 'shown', 'boss')).toBe(true)
     expect(replacesBanner('wave', 'shown', 'wave')).toBe(true)
     expect(replacesBanner('boss', 'shown', 'boss')).toBe(true)
+  })
+})
+
+describe('the heal sign', () => {
+  it('shows "+25" and the food’s name from content.ts', () => {
+    expect(healSign(25, CONTENT.foods.falafel)).toEqual({ amount: '+25', name: CONTENT.foods.falafel })
+    expect(healSign(25, CONTENT.foods['ice-pop']).name).toBe(CONTENT.foods['ice-pop'])
+  })
+
+  it('shows just the amount for the health filler (no name)', () => {
+    expect(healSign(30, '')).toEqual({ amount: '+30', name: '' })
+    expect(healSign(30, '   ')).toEqual({ amount: '+30', name: '' })
+  })
+
+  it('shows a whole number, never "+0"', () => {
+    expect(healSign(24.6, 'x').amount).toBe('+25')
+    expect(healSign(7.2, 'x').amount).toBe('+7')
+    expect(healSign(0.3, 'x').amount).toBe('+1')
+    expect(healSign(Number.NaN, 'x').amount).toBe('+1')
+  })
+})
+
+describe('the heal flash', () => {
+  /** A stand-in element that records what happens to its classes and when its layout is read. */
+  function fakeElement() {
+    const log: string[] = []
+    const classes = new Set<string>()
+    return {
+      log,
+      classes,
+      classList: {
+        add(name: string) {
+          log.push(`add ${name}`)
+          classes.add(name)
+        },
+        remove(name: string) {
+          log.push(`remove ${name}`)
+          classes.delete(name)
+        },
+      },
+      get offsetWidth() {
+        log.push('layout')
+        return 100
+      },
+    }
+  }
+
+  it('starts the flash: the class is put on after a layout read', () => {
+    const el = fakeElement()
+    restartClass(el, 'healed')
+    expect(el.log).toEqual(['remove healed', 'layout', 'add healed'])
+    expect(el.classes.has('healed')).toBe(true)
+  })
+
+  it('a second heal restarts it: off, a layout read, on again', () => {
+    const el = fakeElement()
+    restartClass(el, 'healed')
+    el.log.length = 0
+    restartClass(el, 'healed')
+    expect(el.log).toEqual(['remove healed', 'layout', 'add healed'])
+    expect(el.classes.has('healed')).toBe(true)
+  })
+
+  it('leaves the element’s other classes alone (a hit’s shake)', () => {
+    const el = fakeElement()
+    el.classes.add('hit')
+    restartClass(el, 'healed')
+    expect([...el.classes].sort()).toEqual(['healed', 'hit'])
+  })
+})
+
+describe('content: food names', () => {
+  it('names every food look, at most 8 letters each', () => {
+    for (const look of FOOD_LOOKS) {
+      const name = CONTENT.foods[look]
+      expect(name.trim()).toBeTruthy()
+      expect([...name.trim()].length).toBeLessThanOrEqual(8)
+    }
+    expect(Object.keys(CONTENT.foods).sort()).toEqual([...FOOD_LOOKS].sort())
   })
 })

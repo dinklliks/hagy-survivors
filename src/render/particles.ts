@@ -2,7 +2,9 @@
 // is silenced, red sparks off Hagy when he's hit, a ring of gold confetti around him on a level-up,
 // a bigger red-and-gold one with a warm tint for an evolution, orange embers flying out as Hagy Mode
 // clears the street, and a storm of confetti with a white flash where a boss goes down (two for The
-// Choir). The hits, Hagy Mode, an evolution and a boss going down also shake the screen a little.
+// Choir), flecks in a street object's own colours where it broke, a few green sparks rising off
+// Hagy when he eats, and a ring of sparks off him when he picks up a magnet. The hits, Hagy Mode,
+// an evolution and a boss going down also shake the screen a little.
 // Looks only: nothing here touches the run, and the spread comes from `Math.random`, never the
 // run's seeded rng.
 //
@@ -30,14 +32,15 @@ import {
   PARTICLE_POOL,
   SHAKE_TIME,
 } from '../game/tuning.ts'
-import type { BossKindId, GameEvent, Ms, Vec } from '../game/types.ts'
+import type { BossKindId, GameEvent, Ms, ObjectKindId, Vec } from '../game/types.ts'
 import type { Camera } from './camera.ts'
 import { CHOIR_HEAD_LIFT, CHOIR_HEAD_RADIUS } from './choir-head.ts'
 import type { Effects } from './quality.ts'
+import { OBJECT_COLORS } from './sprites.ts'
 
 // ---------- Bursts ----------
 
-export type BurstKind = 'kill' | 'hurt' | 'levelUp' | 'evolve' | 'rage' | 'bossDown'
+export type BurstKind = 'kill' | 'hurt' | 'levelUp' | 'evolve' | 'rage' | 'bossDown' | 'break' | 'eat' | 'magnet'
 
 /** What a particle looks like: a fluttering paper bit or a shrinking spark. */
 const BIT = 0
@@ -177,18 +180,82 @@ const BURSTS: Readonly<Record<BurstKind, BurstSpec>> = {
     shake: 0.3,
     reserve: false,
   },
+  // A street object breaking: chunky flecks in its own colours (OBJECT_COLORS; these are only for
+  // a kind without any), where it stood.
+  break: {
+    count: 14,
+    shape: BIT,
+    colors: ['#e4e0d6', '#8a8f99'],
+    life: [380, 650],
+    speed: [1.5, 3.5],
+    rise: [2, 4],
+    gravity: 12,
+    drag: 1.8,
+    size: 0.22,
+    grow: 1,
+    spin: 14,
+    from: 0.2,
+    flash: null,
+    shake: 0,
+    reserve: false,
+  },
+  // Hagy eating: a few green sparks drifting up off him.
+  eat: {
+    count: 12,
+    shape: SPARK,
+    colors: ['#7dff8a', '#3dc25a', '#d9ffd0'],
+    life: [450, 750],
+    speed: [0.6, 1.6],
+    rise: [1.5, 3],
+    gravity: -1,
+    drag: 2,
+    size: 0.17,
+    grow: 0.4,
+    spin: 0,
+    from: 0.55,
+    flash: null,
+    shake: 0,
+    reserve: false,
+  },
+  // A magnet picked up: a flat ring of sparks running out from him, in the tokens' mint and the
+  // magnet's red and silver.
+  magnet: {
+    count: 24,
+    shape: SPARK,
+    colors: ['#8ff5d2', '#e5332a', '#e6e8ef'],
+    life: [420, 560],
+    speed: [4.2, 4.8],
+    rise: [0.2, 0.5],
+    gravity: 1,
+    drag: 1.5,
+    size: 0.17,
+    grow: 0.4,
+    spin: 0,
+    from: 0.7,
+    flash: null,
+    shake: 0,
+    reserve: false,
+  },
 }
 
-/** Every burst colour, once; a particle stores its colour's place here. */
-const PALETTE: readonly string[] = [...new Set(Object.values(BURSTS).flatMap((b) => b.colors))]
+/** Every burst colour and every street object's, once; a particle stores its colour's place here. */
+const PALETTE: readonly string[] = [
+  ...new Set([...Object.values(BURSTS).flatMap((b) => b.colors), ...Object.values(OBJECT_COLORS).flat()]),
+]
 /** Per burst kind, its colours' places in PALETTE. */
 const COLOR_INDEX: Readonly<Record<BurstKind, readonly number[]>> = Object.fromEntries(
   Object.entries(BURSTS).map(([kind, b]) => [kind, b.colors.map((c) => PALETTE.indexOf(c))]),
 ) as Record<BurstKind, number[]>
+/** Per street object kind, its colours' places in PALETTE (a `break` burst's flecks). */
+const OBJECT_COLOR_INDEX: Readonly<Record<ObjectKindId, readonly number[]>> = Object.fromEntries(
+  Object.entries(OBJECT_COLORS).map(([kind, colors]) => [kind, colors.map((c) => PALETTE.indexOf(c))]),
+) as Record<ObjectKindId, number[]>
 
 /** Heights (metres) bursts start at: Hagy's middle, a shouter's chest, a boss's head. */
 const HAGY_HEIGHT = 1
 const KILL_HEIGHT = 0.6
+/** A street object breaks from about its middle. */
+const BREAK_HEIGHT = 0.6
 const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = { 'mini-boss': 2.6, choir: CHOIR_HEAD_LIFT }
 /** The Choir's two bursts start on its head's rim. */
 const CHOIR_FROM = CHOIR_HEAD_RADIUS * 0.8
@@ -310,9 +377,9 @@ export function burstFlash(kind: BurstKind, effects: Effects): number {
 /**
  * Emits a `kind` burst at ground point (`x`, `y`) and height `z` into free slots of the pool (what
  * doesn't fit is dropped; kill flecks stop at the reserve), scaled by `effects`, starting `from`
- * metres out (the kind's own by default). Its tint replaces a fainter one; its shake a smaller one.
- * `random` (0 ≤ r < 1) is for the spread; it's never the run's seeded rng, so effects can't change
- * a run.
+ * metres out (the kind's own by default), in `colors` (places in the palette; the kind's own by
+ * default). Its tint replaces a fainter one; its shake a smaller one. `random` (0 ≤ r < 1) is for
+ * the spread; it's never the run's seeded rng, so effects can't change a run.
  */
 export function emit(
   system: Particles,
@@ -323,6 +390,7 @@ export function emit(
   effects: Effects,
   random: () => number = Math.random,
   from: number = BURSTS[kind].from,
+  colors: readonly number[] = COLOR_INDEX[kind],
 ): void {
   const spec = BURSTS[kind]
   const peak = burstFlash(kind, effects)
@@ -337,7 +405,6 @@ export function emit(
     system.shakeLeft = SHAKE_TIME
   }
 
-  const colors = COLOR_INDEX[kind]
   const floor = spec.reserve ? PARTICLE_KILL_RESERVE : 0
   const pace = effects.speed
   let count = burstSize(kind, effects)
@@ -382,8 +449,10 @@ export interface BurstPlaces {
 /**
  * Emits the bursts for a step's events, in order: flecks at each of the first PARTICLE_KILL_BURSTS
  * kill places, sparks off Hagy when he's hurt, confetti round him on a level-up and (bigger) on an
- * evolution, embers as Hagy Mode starts, and confetti where a boss went down (two bursts off The
- * Choir's head). The rest add nothing. Allocates nothing.
+ * evolution, embers as Hagy Mode starts, confetti where a boss went down (two bursts off The
+ * Choir's head), flecks in its colours where a street object broke, green sparks off Hagy when he
+ * eats (not for the level-up's health filler: its cards already burst) and a ring of sparks off
+ * him for a magnet. The rest add nothing. Allocates nothing.
  */
 export function emitEvents(
   system: Particles,
@@ -420,6 +489,17 @@ export function emitEvents(
         } else {
           emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT[e.boss], effects, random)
         }
+        break
+      case 'objectBroken': {
+        const colors = OBJECT_COLOR_INDEX[e.object] ?? COLOR_INDEX.break
+        emit(system, 'break', e.x, e.y, BREAK_HEIGHT, effects, random, BURSTS.break.from, colors)
+        break
+      }
+      case 'heal':
+        if (e.from === 'food') emit(system, 'eat', hx, hy, HAGY_HEIGHT, effects, random)
+        break
+      case 'magnet':
+        emit(system, 'magnet', hx, hy, HAGY_HEIGHT * 0.4, effects, random)
         break
       default:
         break

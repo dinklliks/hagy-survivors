@@ -1,13 +1,14 @@
 // Everything the camera sees, in one fixed order, bottom to top: the floor, the "שקט" tokens, the
-// "חגי" bubbles' ground glow, the steam aura (on the ground, so it never covers a shouter), the
-// shouters, the street objects (the bin, the kiosk, the chairs: stamped from their sheets in
-// sprites.ts, each shadow then each body, culled by its own kind's box), the crowd flying into
-// The Choir as it forms, the bosses and The Choir (over the crowd, under everything Hagy does, so
-// he is never hidden behind one), the "חגי" bubbles (over the crowd, so one is never hidden in it),
-// the weapons' effects (the whistle's rings, the flying cards and
-// slippers), Hagy Mode's glow and shockwave, the "חגי" calm's ripple, The Choir's letters (under
-// Hagy, so a ring passing over him never hides him), Hagy, the calm's and Hagy Mode's tints. The
-// particles (particles.ts) go over all of it; main draws them right after the scene.
+// "חגי" bubbles' ground glow, the loot's ground glow and shadow (food and magnets), the steam aura
+// (on the ground, so it never covers a shouter), the shouters, the street objects (the bin, the
+// kiosk, the chairs: stamped from their sheets in sprites.ts, each shadow then each body, culled
+// by its own kind's box), the crowd flying into The Choir as it forms, the bosses and The Choir
+// (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
+// bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
+// effects (the whistle's rings, the flying cards and slippers), Hagy Mode's glow and shockwave,
+// the "חגי" calm's ripple, The Choir's letters (under Hagy, so a ring passing over him never hides
+// him), Hagy, the calm's and Hagy Mode's tints. The particles (particles.ts) go over all of it;
+// main draws them right after the scene.
 // Later tasks fill their layer in `draw`.
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
@@ -62,7 +63,11 @@
 // edges for as long as it lasts. Calm (reduced motion): no ripple and no float or breathing, a
 // softer tint that fades in and out.
 //
-// `shouterVisible` (also the tokens', the objects' and the bosses' culling), `spriteReach`, `hagyFaint`,
+// Food and magnets lying on the street are stamped from their sheets (sprites.ts): the warm glow
+// and the shadow under the crowd, marking the spot without covering anyone, and the body over the
+// crowd, bobbing gently like a resting token (still under reduced motion).
+//
+// `shouterVisible` (also the tokens', the objects', the loot's and the bosses' culling), `spriteReach`, `hagyFaint`,
 // `cardAngle`, `heldWeapon`, `waveAlpha`, `steamSwell`, `pushMarks`, `rageGlow`, `rageBurst`,
 // `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob` and `bossStomp` are pure and tested; drawing touches the canvas and is checked in
 // the dev server.
@@ -96,6 +101,7 @@ import {
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
 import type { BossKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import { FOOD_LOOKS, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
@@ -106,6 +112,9 @@ import { createFloor } from './floor.ts'
 import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from './hagy-face.ts'
 import {
   FLASH_FRAME,
+  LOOT_BODY_FRAME,
+  LOOT_BOX,
+  LOOT_SHADOW_FRAME,
   OBJECT_BODY_FRAME,
   OBJECT_BOXES,
   OBJECT_SHADOW_FRAME,
@@ -114,6 +123,7 @@ import {
   TOKEN_BODY_FRAME,
   TOKEN_BOXES,
   TOKEN_SHADOW_FRAME,
+  createLootSprites,
   createObjectSprites,
   createSprites,
   createTokenSprites,
@@ -337,6 +347,9 @@ const TOKEN_REACH: SpriteBox = (() => {
   return { ...r, top: r.top + TOKEN_BOB }
 })()
 
+/** Every loot sheet, bobbing included, fits in this around its ground point. */
+const LOOT_REACH: SpriteBox = { ...LOOT_BOX, top: LOOT_BOX.top + TOKEN_BOB }
+
 /** Where the scene reads what isn't in the run. */
 export interface SceneOptions {
   /** Hagy's photo once it has loaded, or `null` for the drawn face. */
@@ -357,6 +370,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
   const sprites = createSprites()
   const tokenSprites = createTokenSprites()
   const objectSprites = createObjectSprites()
+  const lootSprites = createLootSprites()
   const calm = options.calm ?? (() => false)
   /** Per slot, 1 while the shouter faces right; render state only, kept so turning has a dead band. */
   let facing = new Uint8Array(0)
@@ -368,6 +382,8 @@ export function createScene(options: SceneOptions = {}): GameScene {
   // Per object kind (its place in the run's objects table): its sheet and its box, this frame.
   const objectSheetOf: SpriteSheet[] = []
   const objectBoxOf: SpriteBox[] = []
+  // Per food look (its place in FOOD_LOOKS): its sheet, this frame.
+  const foodSheetOf: SpriteSheet[] = []
 
   function drawShouters(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void {
     const pool = run.enemies
@@ -504,6 +520,34 @@ export function createScene(options: SceneOptions = {}): GameScene {
     }
   }
 
+  /**
+   * The food and magnets on the street, stamped from their sheets (sprites.ts) in slot order: the
+   * glow and shadow frame (`LOOT_SHADOW_FRAME`, under the crowd) or the body (`LOOT_BODY_FRAME`,
+   * over it, bobbing like a resting token; still when calm). One off the view is skipped.
+   */
+  function drawLoot(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, frame: number, still: boolean): void {
+    const l = run.loot
+    if (l.alive.indexOf(1) < 0) return
+    const ppm = spritePpm(camera.scale, dpr)
+    const sheets = lootSprites.at(ppm)
+    for (let f = 0; f < FOOD_LOOKS.length; f++) foodSheetOf[f] = sheets.foods[FOOD_LOOKS[f]]
+    const px = camera.scale / ppm
+    const view = viewRect(camera)
+    const scale = camera.scale
+    const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+    const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+    const { x, y, kind, look, alive } = l
+    for (let i = 0; i < l.capacity; i++) {
+      if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, LOOT_REACH)) continue
+      const sheet = kind[i] === LOOT_FOOD ? foodSheetOf[look[i]] ?? foodSheetOf[0] : sheets.magnet
+      const m = sheet.metrics
+      const lift = frame === LOOT_BODY_FRAME ? tokenBob(run.elapsed, i, false, still) * scale : 0
+      const sx = Math.round((ox + x[i] * scale) * dpr) / dpr - m.anchorX * px
+      const sy = Math.round((oy + y[i] * scale - lift) * dpr) / dpr - m.anchorY * px
+      ctx.drawImage(sheet.canvas, frame * m.width, 0, m.width, m.height, sx, sy, m.width * px, m.height * px)
+    }
+  }
+
   function drawTokens(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, still: boolean): void {
     const t = run.tokens
     if (t.freeCount === t.capacity) return
@@ -537,12 +581,14 @@ export function createScene(options: SceneOptions = {}): GameScene {
       const still = calm()
       drawTokens(ctx, camera, run, dpr, still)
       drawBubbleGlows(ctx, camera, run, still)
+      drawLoot(ctx, camera, run, dpr, LOOT_SHADOW_FRAME, still)
       drawSteam(ctx, camera, run, still)
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
       drawGathering(ctx, camera, run, dpr, still)
       drawBosses(ctx, camera, run, still)
       drawChoir(ctx, camera, run, still)
+      drawLoot(ctx, camera, run, dpr, LOOT_BODY_FRAME, still)
       drawBubbles(ctx, camera, run, dpr, still)
       drawWaves(ctx, camera, run, still)
       drawFlights(ctx, camera, run.projectiles)

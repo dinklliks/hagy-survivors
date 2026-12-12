@@ -27,7 +27,7 @@ import { PARTICLE_LEVELS, effectsFor } from '../src/render/quality.ts'
 
 const FULL = effectsFor('high', false)
 const CALM = effectsFor('high', true)
-const KINDS: readonly BurstKind[] = ['kill', 'hurt', 'levelUp', 'evolve', 'rage', 'bossDown']
+const KINDS: readonly BurstKind[] = ['kill', 'hurt', 'levelUp', 'evolve', 'rage', 'bossDown', 'break', 'eat', 'magnet']
 const AT = { hagy: { x: 4, y: -1 } }
 
 /** A fixed spread, so tests don't depend on Math.random. */
@@ -303,6 +303,51 @@ describe('emitEvents', () => {
     const choir = createParticles()
     emitEvents(choir, [{ type: 'bossDown', boss: 'choir', x: 0, y: -8 }], AT, FULL, Math.random)
     expect(liveCount(choir)).toBe(2 * burstSize('bossDown', FULL))
+  })
+
+  it('bursts flecks where a street object broke, in that object’s own colours', () => {
+    const colours = (s: Particles) => new Set(live(s).map((p) => s.color[p]))
+    const bin = createParticles()
+    emitEvents(bin, [{ type: 'objectBroken', object: 'bin', x: 7, y: -3, drop: 'xp' }], AT, FULL, Math.random)
+    expect(liveCount(bin)).toBe(burstSize('break', FULL))
+    for (const p of live(bin)) expect(Math.hypot(bin.x[p] - 7, bin.y[p] + 3)).toBeLessThan(0.5)
+    const chairs = createParticles()
+    emitEvents(chairs, [{ type: 'objectBroken', object: 'chairs', x: 0, y: 0, drop: 'food' }], AT, FULL, Math.random)
+    for (const c of colours(bin)) expect(colours(chairs).has(c)).toBe(false)
+    expect(bin.shakeLeft).toBe(0)
+    expect(bin.flashLeft).toBe(0)
+  })
+
+  it('green sparks off Hagy when he eats, a ring of sparks for a magnet; nothing for the filler’s heal', () => {
+    const eat = createParticles()
+    emitEvents(eat, [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }], AT, FULL, Math.random)
+    expect(liveCount(eat)).toBe(burstSize('eat', FULL))
+    for (const p of live(eat)) expect(Math.hypot(eat.x[p] - 4, eat.y[p] + 1)).toBeLessThan(1)
+
+    const magnet = createParticles()
+    emitEvents(magnet, [{ type: 'magnet' }], AT, FULL, Math.random)
+    expect(liveCount(magnet)).toBe(burstSize('magnet', FULL))
+    // A ring: every spark starts the same distance out and runs outward.
+    for (const p of live(magnet)) {
+      const dx = magnet.x[p] - 4
+      const dy = magnet.y[p] + 1
+      expect(Math.hypot(dx, dy)).toBeCloseTo(0.7, 4)
+      expect(dx * magnet.vx[p] + dy * magnet.vy[p]).toBeGreaterThan(0)
+    }
+
+    const filler = createParticles()
+    emitEvents(filler, [{ type: 'heal', amount: 30, health: 90, from: 'filler', look: null }], AT, FULL, half)
+    expect(busy(filler)).toBe(false)
+  })
+
+  it('the new bursts are small next to a level-up, and calmer under reduced motion', () => {
+    for (const kind of ['break', 'eat', 'magnet'] as const) {
+      expect(burstSize(kind, FULL)).toBeGreaterThan(0)
+      expect(burstSize(kind, FULL)).toBeLessThan(burstSize('levelUp', FULL))
+      expect(burstSize(kind, CALM)).toBeGreaterThan(0)
+      expect(burstSize(kind, CALM)).toBeLessThan(burstSize(kind, FULL))
+      expect(burstSize(kind, effectsFor('off', false))).toBe(0)
+    }
   })
 
   it('adds nothing for the other events, or none', () => {

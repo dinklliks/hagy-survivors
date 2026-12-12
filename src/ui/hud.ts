@@ -4,7 +4,10 @@
 // fills from kills, glows when nearly full, and in Hagy Mode reads "חאגאי!" and drains as it runs
 // out). While a boss is on, a fourth row: a red badge with its name and its health bar. Under the
 // HUD, between it and Hagy (never over him), a short banner: the crowd's next wave ("גל 3" and
-// who's coming), or a boss's warning (its name, in red, until it arrives). Banners run on the
+// who's coming), or a boss's warning (its name, in red, until it arrives). A heal (food, the
+// level-up's health filler) flashes the health bar green and floats a small green sign up under it,
+// "+25 <food's name>" (or just "+30"); a second heal restarts both. Regen sends no heal, so its bar
+// just creeps up. Banners run on the
 // run's clock, so a pause or the level-up cards hold them, and they show only while the run is
 // going (`setBannerShown`). It sits above the touch pad (style.css), so a tap on a button never
 // reaches the stick; the rest of it lets taps through.
@@ -14,8 +17,9 @@
 // a laptop they sit in the centred 9:16 column, not across the whole window.
 //
 // `formatClock`, `healthRatio`, `healthLevel`, `xpRatio`, `rageLevel`, `columnVars`, `bossName`,
-// `bossBarShare`, `waveBanner`, `bossBanner` and `bannerPhase` are pure for tests; `createHud`
-// touches the DOM and is checked in the dev server.
+// `bossBarShare`, `waveBanner`, `bossBanner`, `bannerPhase` and `healSign` are pure for tests, and
+// `restartClass` runs on anything with a class list; `createHud` touches the DOM and is checked in
+// the dev server.
 
 import type { BossContent } from '../content.ts'
 import { BANNER_FADE, BOSS_BAR_STEP, HEALTH_LOW, HEALTH_MID, RAGE_HOT } from '../game/tuning.ts'
@@ -119,6 +123,37 @@ export function replacesBanner(up: BannerView['tone'], phase: BannerPhase, next:
   return !(phase !== 'gone' && up === 'boss' && next === 'wave')
 }
 
+/** The heal sign's two parts: the amount ("+25", shown left to right) and the food's name, or ''. */
+export interface HealSignView {
+  readonly amount: string
+  readonly name: string
+}
+
+/**
+ * The sign for a heal of `amount` health from `label` (a food's name from content.ts, or '' for the
+ * level-up's health filler): "+25" and the name. The amount is shown whole, and never as "+0".
+ */
+export function healSign(amount: number, label: string): HealSignView {
+  const whole = Number.isFinite(amount) ? Math.max(1, Math.round(amount)) : 1
+  return { amount: `+${whole}`, name: label.trim() }
+}
+
+/** What `restartClass` needs of an element: its class list and a layout read. */
+export interface Restartable {
+  readonly classList: { add(name: string): void; remove(name: string): void }
+  readonly offsetWidth: number
+}
+
+/**
+ * Restarts the CSS animation behind class `name` on `el`: off, a layout read (so the browser sees
+ * it gone), on again. A second call while the first one's animation still runs starts it over.
+ */
+export function restartClass(el: Restartable, name: string): void {
+  el.classList.remove(name)
+  void el.offsetWidth
+  el.classList.add(name)
+}
+
 /**
  * The CSS variables style.css lays the HUD and the screens out with, in CSS px: the play column's
  * left edge and width (`--col-x`, `--col-w`), and how far the safe area sits in from each of the
@@ -170,6 +205,12 @@ export interface Hud {
    * (but not a boss's warning with a wave's banner: `replacesBanner`).
    */
   banner(view: BannerView, elapsed: Ms, duration: Ms): void
+  /**
+   * Hagy got `amount` health back from `label` (a food's name, or '' for the health filler): the
+   * health bar flashes green and the sign (`healSign`) rises under it, both started over by a
+   * second heal.
+   */
+  heal(amount: number, label: string): void
   /** Banners show only while the run is going: not under a pause, the countdown or the cards. */
   setBannerShown(shown: boolean): void
   /** The HUD shows only while a run is on screen. */
@@ -199,6 +240,7 @@ export function createHud(handlers: HudHandlers): Hud {
       <div class="hud-health" role="meter" aria-label="בריאות" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" data-level="ok">
         ${HEART_ICON}
         <div class="hud-health-track"><div class="hud-health-trail"></div><div class="hud-health-fill"></div></div>
+        <div class="hud-heal" aria-hidden="true" hidden><span class="hud-heal-amount" dir="ltr"></span><span class="hud-heal-name"></span></div>
       </div>
     </div>
     <div class="hud-xp">
@@ -233,6 +275,9 @@ export function createHud(handlers: HudHandlers): Hud {
   const bannerEl = el.querySelector<HTMLDivElement>('.hud-banner')!
   const bannerSmall = el.querySelector<HTMLSpanElement>('.hud-banner-small-text')!
   const bannerBig = el.querySelector<HTMLSpanElement>('.hud-banner-big')!
+  const healEl = el.querySelector<HTMLDivElement>('.hud-heal')!
+  const healAmount = el.querySelector<HTMLSpanElement>('.hud-heal-amount')!
+  const healName = el.querySelector<HTMLSpanElement>('.hud-heal-name')!
   pause.addEventListener('click', () => handlers.onPause())
   // Beside the pause button, in its own spot, so it never moves when the pause button hides.
   const mute = createMuteButton(() => handlers.onMute(), 'hud-mute')
@@ -367,6 +412,15 @@ export function createHud(handlers: HudHandlers): Hud {
       void bannerEl.offsetWidth
       bannerShown = 'gone'
       renderBanner(elapsed)
+    },
+    heal(amount, label) {
+      const sign = healSign(amount, label)
+      healAmount.textContent = sign.amount
+      healName.textContent = sign.name
+      healName.hidden = sign.name === ''
+      healEl.hidden = false
+      restartClass(healthBar, 'healed')
+      restartClass(healEl, 'rise')
     },
     setBannerShown(shown) {
       el.classList.toggle('quiet', !shown)

@@ -9,7 +9,7 @@
 // game plays a generic sound (or nothing) instead.
 
 import type { VoicePack } from './audio.ts'
-import type { EvolvedWeaponId, FillerId, PassiveId, ShouterKindId, WeaponId } from './game/types.ts'
+import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, ShouterKindId, WeaponId } from './game/types.ts'
 
 /** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
 export interface BossContent {
@@ -73,6 +73,12 @@ export interface Content {
   crowdNames: Record<ShouterKindId, string>
   /** The level-up cards' names and what each does. */
   cards: CardContent
+  /**
+   * The food a broken street object leaves, by its look, as shown in the sign that rises from the
+   * health bar when Hagy eats it ("+25 <name>"). Short: at most 8 letters, so the sign fits beside
+   * the bar on a 320 px phone.
+   */
+  foods: Record<FoodLook, string>
 }
 
 export const CONTENT: Content = {
@@ -108,5 +114,10 @@ export const CONTENT: Content = {
       rage: { name: 'עוד עצבים', text: 'ממלא חלק ממד העצבים' },
       vacuum: { name: 'שקט כללי', text: 'כל השקט ברחוב עף לחאגאי' },
     },
+  },
+  foods: {
+    falafel: 'פלאפל',
+    watermelon: 'אבטיח',
+    'ice-pop': 'ארטיק',
   },
 }

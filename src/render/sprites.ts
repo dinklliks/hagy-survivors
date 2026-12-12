@@ -28,11 +28,18 @@
 // colours (pink, blue, cyan, lime, violet) or the tokens' (mint, sky blue, pure white). `OBJECT_BOXES`
 // keeps each within OBJECT_MAX_WIDTH x OBJECT_MAX_HEIGHT, so one on the spawn rectangle never shows.
 //
+// The loot on the street (`createLootSprites`): the three foods (a falafel in a pita, a watermelon
+// slice, an orange ice pop) and the magnet (a red horseshoe with silver tips), each a sheet with a
+// soft glow and its shadow as one frame (stamped under the crowd) and its body as another (stamped
+// over it, bobbing). Food is warm (sand, brown, red, orange) and every body wears a white rim
+// outside its dark outline, so none reads as a "שקט" token (a rounded sign in mint, sky blue or
+// white) or a shouter. All share `LOOT_BOX`, a little smaller than the "חגי" bubble.
+//
 // `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier` and `tokenBob`
 // are pure and tested; painting touches the DOM and is checked in the dev server.
 
 import { MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
-import type { Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
+import type { FoodLook, Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
 
 // ---------- Pure helpers ----------
 
@@ -710,6 +717,13 @@ const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   chairs: { box: { halfWidth: 0.6, top: 1.42, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.13, body: paintChairs },
 }
 
+/** Each kind's main colours, for the flecks it breaks into (particles.ts). */
+export const OBJECT_COLORS: Readonly<Record<ObjectKindId, readonly string[]>> = {
+  bin: [BIN_BODY, BIN_LID, BIN_PANEL],
+  kiosk: [KIOSK_WOOD, AWNING_RED, AWNING_SAND, GOODS[0]],
+  chairs: [CHAIR, CHAIR_SHADE],
+}
+
 /** Each kind's extent around its ground point, in metres (for culling and the size limit). */
 export const OBJECT_BOXES: Readonly<Record<ObjectKindId, SpriteBox>> = {
   bin: OBJECT_ART.bin.box,
@@ -750,5 +764,251 @@ function paintObject(art: ObjectArt, ppm: number): SpriteSheet {
   oval(ctx, 0, 0, art.shadowX, art.shadowY, SHADOW, false)
   ctx.setTransform(ppm, 0, 0, ppm, OBJECT_BODY_FRAME * m.width + m.anchorX, m.anchorY)
   art.body(ctx)
+  return { canvas, metrics: m, ppm }
+}
+
+// ---------- Loot: food and the magnet ----------
+
+/** The glow-and-shadow frame and the body's, side by side in a loot sheet (as in a token's). */
+export const LOOT_SHADOW_FRAME = 0
+export const LOOT_BODY_FRAME = 1
+
+/** The body's centre sits this far above its ground point, in metres (it hovers a little). */
+const LOOT_LIFT = 0.45
+/** The glow on the ground: its radius across, in metres, and how flat it is. */
+const LOOT_GLOW_RADIUS = 0.8
+const LOOT_GLOW_FLAT = 0.55
+/** The white rim outside the dark outline, in metres (about 2 CSS px on a phone). */
+const LOOT_RIM = 0.065
+const LOOT_RIM_COLOUR = '#ffffff'
+
+/** Every loot sheet's extent around its ground point at rest, in metres (the bob adds TOKEN_BOB on top). */
+export const LOOT_BOX: SpriteBox = { halfWidth: LOOT_GLOW_RADIUS, top: 0.92 + LOOT_RIM, bottom: LOOT_GLOW_RADIUS * LOOT_GLOW_FLAT }
+
+interface LootArt {
+  /** The glow's colour, as `r, g, b`. */
+  readonly glow: string
+  /** Paints the body around the ground point (its centre LOOT_LIFT above it), in metres. */
+  readonly body: (ctx: Ctx) => void
+}
+
+// Falafel: three brown balls with lettuce and tomato in a sand-coloured pita pocket.
+const PITA = '#f2c27b'
+const PITA_EDGE = '#d9963f'
+const FALAFEL = '#8b4a1c'
+const FALAFEL_CRUST = '#b8692e'
+const LETTUCE = '#5fbf3a'
+const TOMATO = '#e63946'
+
+function paintFalafel(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  // The filling, behind the pocket's front.
+  oval(ctx, -0.3, cy - 0.12, 0.09, 0.06, LETTUCE)
+  oval(ctx, 0.3, cy - 0.1, 0.09, 0.06, LETTUCE)
+  disc(ctx, 0.12, cy - 0.17, 0.07, TOMATO)
+  for (const [bx, by] of [[-0.19, -0.16], [0.03, -0.23], [0.22, -0.15]] as const) {
+    disc(ctx, bx, cy + by, 0.135, FALAFEL)
+    disc(ctx, bx - 0.035, cy + by - 0.04, 0.045, FALAFEL_CRUST, false)
+  }
+  // The pocket: a soft U, its open top dipping a little.
+  ctx.beginPath()
+  ctx.moveTo(-0.42, cy - 0.1)
+  ctx.quadraticCurveTo(-0.45, cy + 0.36, 0, cy + 0.36)
+  ctx.quadraticCurveTo(0.45, cy + 0.36, 0.42, cy - 0.1)
+  ctx.quadraticCurveTo(0, cy + 0.02, -0.42, cy - 0.1)
+  ctx.closePath()
+  finish(ctx, PITA)
+  stroke(ctx, 0.025, PITA_EDGE, () => {
+    ctx.moveTo(-0.3, cy + 0.12)
+    ctx.quadraticCurveTo(0, cy + 0.2, 0.3, cy + 0.12)
+  })
+}
+
+// The watermelon: a half-round slice, flat side up, a green rind, red flesh, black seeds.
+const RIND = '#2d8a3e'
+const RIND_PALE = '#d8f5b0'
+const MELON = '#ff4d5a'
+const SEED = '#2b1d1d'
+
+function paintWatermelon(ctx: Ctx): void {
+  const cx = 0
+  const cy = -LOOT_LIFT - 0.2
+  const half = (r: number, fill: string, outline: boolean): void => {
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, 0, Math.PI)
+    ctx.closePath()
+    finish(ctx, fill, outline)
+  }
+  half(0.44, RIND, true)
+  half(0.37, RIND_PALE, false)
+  half(0.33, MELON, false)
+  for (const [sx, sy] of [[-0.18, 0.08], [0, 0.12], [0.18, 0.08], [-0.09, 0.22], [0.09, 0.22]] as const) {
+    oval(ctx, cx + sx, cy + sy, 0.025, 0.04, SEED, false)
+  }
+  // The flat top's outline again, over the flesh.
+  stroke(ctx, 0.01, INK, () => {
+    ctx.moveTo(cx - 0.44, cy)
+    ctx.lineTo(cx + 0.44, cy)
+  })
+}
+
+// The ice pop: orange with a red tip and a bite out of its corner, on a wooden stick, leaning.
+const POP = '#ff8a1f'
+const POP_TIP = '#ff4b3a'
+const STICK = '#e8c17a'
+const POP_SHINE = 'rgba(255, 255, 255, 0.55)'
+
+function paintIcePop(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  ctx.save()
+  ctx.translate(0, cy)
+  ctx.rotate(0.22)
+  box(ctx, -0.05, 0.16, 0.1, 0.27, 0.05, STICK)
+  const pop = (): void => {
+    const x = -0.19
+    const y = -0.38
+    const w = 0.38
+    const h = 0.58
+    const r = 0.17
+    // A rounded bar with a bite out of its top right corner.
+    ctx.beginPath()
+    ctx.moveTo(x + r, y)
+    ctx.lineTo(x + w - 0.16, y)
+    ctx.arc(x + w - 0.02, y + 0.04, 0.12, Math.PI, Math.PI * 0.5, true)
+    ctx.lineTo(x + w, y + h - 0.06)
+    ctx.arcTo(x + w, y + h, x + w - 0.06, y + h, 0.06)
+    ctx.lineTo(x + 0.06, y + h)
+    ctx.arcTo(x, y + h, x, y + h - 0.06, 0.06)
+    ctx.lineTo(x, y + r)
+    ctx.arcTo(x, y, x + r, y, r)
+    ctx.closePath()
+  }
+  pop()
+  ctx.fillStyle = POP
+  ctx.fill()
+  ctx.save()
+  pop()
+  ctx.clip()
+  ctx.fillStyle = POP_TIP
+  ctx.fillRect(-0.25, -0.45, 0.5, 0.22)
+  ctx.restore()
+  pop()
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.lineJoin = 'round'
+  ctx.stroke()
+  box(ctx, -0.13, -0.2, 0.06, 0.3, 0.03, POP_SHINE, false)
+  ctx.restore()
+}
+
+// The magnet: a thick red horseshoe, open side up, with silver tips.
+const MAGNET_RED = '#e5332a'
+const MAGNET_TIP = '#d9dde6'
+const MAGNET_SHINE = 'rgba(255, 255, 255, 0.6)'
+
+function paintMagnet(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  stroke(ctx, 0.17, MAGNET_RED, () => {
+    ctx.moveTo(-0.2, cy - 0.27)
+    ctx.lineTo(-0.2, cy + 0.04)
+    ctx.arc(0, cy + 0.04, 0.2, Math.PI, 0, true)
+    ctx.lineTo(0.2, cy - 0.27)
+  })
+  stroke(ctx, 0.035, MAGNET_SHINE, () => {
+    ctx.moveTo(-0.23, cy - 0.15)
+    ctx.lineTo(-0.23, cy + 0.03)
+  })
+  box(ctx, -0.29, cy - 0.4, 0.18, 0.15, 0.03, MAGNET_TIP)
+  box(ctx, 0.11, cy - 0.4, 0.18, 0.15, 0.03, MAGNET_TIP)
+}
+
+const FOOD_GLOW = '255, 196, 92'
+
+const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
+  falafel: { glow: FOOD_GLOW, body: paintFalafel },
+  watermelon: { glow: FOOD_GLOW, body: paintWatermelon },
+  'ice-pop': { glow: FOOD_GLOW, body: paintIcePop },
+}
+
+const MAGNET_ART: LootArt = { glow: '255, 120, 120', body: paintMagnet }
+
+/** One sheet per food look and the magnet's. */
+export interface LootSheets {
+  readonly foods: Readonly<Record<FoodLook, SpriteSheet>>
+  readonly magnet: SpriteSheet
+}
+
+export interface LootSprites {
+  /** The sheets painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
+  at(ppm: number): LootSheets
+}
+
+export function createLootSprites(): LootSprites {
+  let sheets: LootSheets | null = null
+  let painted = 0
+  return {
+    at(ppm) {
+      if (sheets === null || ppm !== painted) {
+        sheets = {
+          foods: {
+            falafel: paintLoot(FOOD_ART.falafel, ppm),
+            watermelon: paintLoot(FOOD_ART.watermelon, ppm),
+            'ice-pop': paintLoot(FOOD_ART['ice-pop'], ppm),
+          },
+          magnet: paintLoot(MAGNET_ART, ppm),
+        }
+        painted = ppm
+      }
+      return sheets
+    },
+  }
+}
+
+/** The rim is the body's shape stamped this many times around a circle, then whitened. */
+const RIM_STEPS = 12
+
+function paintLoot(art: LootArt, ppm: number): SpriteSheet {
+  const m = spriteMetrics(LOOT_BOX, ppm)
+  const canvas = document.createElement('canvas')
+  canvas.width = m.width * 2
+  canvas.height = m.height
+  const ctx = canvas.getContext('2d')!
+
+  // The glow, a soft flattened disc on the ground, and the shadow in it.
+  ctx.setTransform(ppm, 0, 0, ppm * LOOT_GLOW_FLAT, LOOT_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, LOOT_GLOW_RADIUS)
+  g.addColorStop(0, `rgba(${art.glow}, 0.55)`)
+  g.addColorStop(0.55, `rgba(${art.glow}, 0.25)`)
+  g.addColorStop(1, `rgba(${art.glow}, 0)`)
+  ctx.fillStyle = g
+  ctx.beginPath()
+  ctx.arc(0, 0, LOOT_GLOW_RADIUS, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.setTransform(ppm, 0, 0, ppm, LOOT_SHADOW_FRAME * m.width + m.anchorX, m.anchorY)
+  oval(ctx, 0, 0, 0.36, 0.1, SHADOW, false)
+
+  // The body on its own canvas, then a white rim from its shape stamped round a circle.
+  const body = document.createElement('canvas')
+  body.width = m.width
+  body.height = m.height
+  const bctx = body.getContext('2d')!
+  bctx.setTransform(ppm, 0, 0, ppm, m.anchorX, m.anchorY)
+  art.body(bctx)
+  const rimmed = document.createElement('canvas')
+  rimmed.width = m.width
+  rimmed.height = m.height
+  const rctx = rimmed.getContext('2d')!
+  const rim = Math.max(1, LOOT_RIM * ppm)
+  for (let k = 0; k < RIM_STEPS; k++) {
+    const a = (k / RIM_STEPS) * Math.PI * 2
+    rctx.drawImage(body, Math.cos(a) * rim, Math.sin(a) * rim)
+  }
+  rctx.globalCompositeOperation = 'source-in'
+  rctx.fillStyle = LOOT_RIM_COLOUR
+  rctx.fillRect(0, 0, m.width, m.height)
+  rctx.globalCompositeOperation = 'source-over'
+  rctx.drawImage(body, 0, 0)
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(rimmed, LOOT_BODY_FRAME * m.width, 0)
   return { canvas, metrics: m, ppm }
 }

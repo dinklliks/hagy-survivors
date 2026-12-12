@@ -5,7 +5,8 @@
 // stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
 // still (`loop.offer()`) under the cards until one is picked (`loop.choose`). The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
-// follows the run (The Choir's too, in the same row). Beating The Choir ends the run with
+// follows the run (The Choir's too, in the same row). A heal (`heal`: food, the health filler)
+// flashes the health bar and floats its "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
@@ -96,6 +97,7 @@ const loop = createLoop(
       if (event.type === 'runOver') loop.stop()
       else if (event.type === 'levelUp') offerCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
+      else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
   },
   { onStatus },
