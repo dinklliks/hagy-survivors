@@ -179,7 +179,16 @@ describe('slotsForStep', () => {
   })
 
   it('a broken object is silent until it gets its own sound (H6)', () => {
-    expect(slotsForStep([{ type: 'objectBroken', object: 'bin', x: 1, y: 2 }])).toEqual([])
+    expect(slotsForStep([{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }])).toEqual([])
+  })
+
+  it('a heal and a magnet are silent until they get their sounds (H6)', () => {
+    const events: GameEvent[] = [
+      { type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' },
+      { type: 'heal', amount: 30, health: 100, from: 'filler', look: null },
+      { type: 'magnet' },
+    ]
+    expect(slotsForStep(events)).toEqual([])
   })
 
   it('keeps the order the events came in, each slot at most once', () => {

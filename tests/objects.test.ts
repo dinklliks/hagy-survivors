@@ -484,7 +484,7 @@ describe('marking and breaking', () => {
     run.objects.hit[2] = 1
     run.objects.hit[0] = 1
     expect(breakMarked(run)).toBe(2)
-    expect(run.events).toEqual([
+    expect(run.events).toMatchObject([
       { type: 'objectBroken', object: 'kiosk', x: 1, y: 2 },
       { type: 'objectBroken', object: 'bin', x: 5, y: 6 },
     ])
@@ -521,7 +521,7 @@ describe('passing over', () => {
     placeObject(run.objects, 3, 0, BIN)
     let seen: GameEvent[] = []
     for (let n = 0; n < 30 && seen.length === 0; n++) seen = broken(collect(run, 1))
-    expect(seen).toEqual([{ type: 'objectBroken', object: 'bin', x: 3, y: 0 }])
+    expect(seen).toMatchObject([{ type: 'objectBroken', object: 'bin', x: 3, y: 0 }])
     const p = run.projectiles
     const card = p.alive.indexOf(1)
     expect(card).toBeGreaterThanOrEqual(0)
@@ -582,7 +582,7 @@ describe('passing over', () => {
     placeObject(run.objects, 0, radius - 0.2, BIN)
     expect(radius - 0.2 - BIN_RADIUS).toBeGreaterThan(levelOf(def, WEAPON_LEVELS).radius)
     const events = collect(run, 60)
-    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: 0, y: radius - 0.2 }])
+    expect(broken(events)).toMatchObject([{ type: 'objectBroken', object: 'bin', x: 0, y: radius - 0.2 }])
   })
 
   it('a plain whistle ring breaks what it crosses, and one past its reach stands', () => {
@@ -591,7 +591,7 @@ describe('passing over', () => {
     placeObject(run.objects, level.radius, 0, BIN)
     placeObject(run.objects, -(level.radius + BIN_RADIUS + 0.2), 0, BIN)
     const events = collect(run, 60)
-    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: level.radius, y: 0 }])
+    expect(broken(events)).toMatchObject([{ type: 'objectBroken', object: 'bin', x: level.radius, y: 0 }])
     expect(run.objects.alive[1]).toBe(1)
   })
 })
@@ -693,7 +693,7 @@ describe('as the target', () => {
     const run = armedRun(['slipper'])
     placeObject(run.objects, -3, 0, BIN)
     const events = collect(run, 60)
-    expect(broken(events)).toEqual([{ type: 'objectBroken', object: 'bin', x: -3, y: 0 }])
+    expect(broken(events)).toMatchObject([{ type: 'objectBroken', object: 'bin', x: -3, y: 0 }])
   })
 })
 
@@ -705,7 +705,7 @@ describe('Hagy Mode', () => {
     run.rage = 1
     const events = collect(run, 1)
     expect(events.some((e) => e.type === 'rageStart')).toBe(true)
-    expect(broken(events)).toEqual([
+    expect(broken(events)).toMatchObject([
       { type: 'objectBroken', object: 'kiosk', x: RAGE_CLEAR_WIDTH / 2 - 0.5, y: RAGE_CLEAR_HEIGHT / 2 - 0.5 },
     ])
     expect(run.objects.alive[1]).toBe(1)

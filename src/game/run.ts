@@ -2,7 +2,7 @@
 // events the step produced (reused every step, so a frame creates no garbage). It holds Hagy, the
 // crowd, his weapons and what they threw, the kills, the "שקט" tokens they dropped, his level and
 // XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
-// calm (pickups.ts), the street objects (objects.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
+// calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave (loot.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
 // (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended.
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so does a letter of The Choir's rings. At health 0
@@ -29,6 +29,7 @@ import {
 } from './enemies.ts'
 import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
+import { LOOT_TUNING, createLoot, stepLoot, type Loot, type LootTuning } from './loot.ts'
 import {
   OBJECT_TUNING,
   createStreetObjects,
@@ -111,6 +112,8 @@ export interface RunConfig {
   readonly choir: ChoirTuning
   /** The street objects: their kinds, how many stand around Hagy, how soon a broken one is replaced. */
   readonly objects: ObjectTuning
+  /** Food and magnets on the ground: how many of each may lie there, the reach, food's heal. */
+  readonly loot: LootTuning
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -126,6 +129,7 @@ export const RUN_CONFIG: RunConfig = {
   pickups: PICKUP_TUNING,
   choir: CHOIR_TUNING,
   objects: OBJECT_TUNING,
+  loot: LOOT_TUNING,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -194,6 +198,8 @@ export interface Run extends LevelProgress {
   hagiLeft: Ms
   /** The street objects standing around Hagy (fixed-size pool, OBJECT_POOL_SIZE slots, with their own chance). */
   readonly objects: StreetObjects
+  /** Food and magnets the broken objects left on the ground (fixed-size pool, LOOT_POOL_SIZE slots). */
+  readonly loot: Loot
   /** The open level-up (its 3 cards), or `null` while the run goes on. */
   choice: Choice | null
   /** Where the stick or keys point now (the last `move`), length 0..1. */
@@ -239,6 +245,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     pickups: createHagiPickups(seed),
     hagiLeft: 0,
     objects: createStreetObjects(seed),
+    loot: createLoot(),
     choice: null,
     move: { x: 0, y: 0 },
     elapsed: 0,
@@ -299,6 +306,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     const arrived = stepBosses(run)
     stepChoir(run, ms, arrived)
     stepObjects(run, ms)
+    // After the objects broke (their drops are down), before the tokens move (a magnet's fly now).
+    stepLoot(run)
     pickUpXp(run, ms)
     // A level-up freezes the street right there: the rest of the step waits for the pick.
     if (run.choice === null) hurtHagy(run, ms)
@@ -490,6 +499,11 @@ export function runDigest(run: Run): string {
   parts.push('|', ob.respawn)
   for (let i = 0; i < ob.capacity; i++) {
     if (ob.alive[i] === 1) parts.push(i, ob.kind[i], ob.x[i], ob.y[i], ob.hit[i])
+  }
+  const lt = run.loot
+  parts.push('|', lt.placed)
+  for (let i = 0; i < lt.capacity; i++) {
+    if (lt.alive[i] === 1) parts.push(i, lt.kind[i], lt.look[i], lt.x[i], lt.y[i], lt.order[i])
   }
   parts.push('|')
   for (const p of run.passives) parts.push(p.id, p.level)

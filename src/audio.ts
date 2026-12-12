@@ -209,6 +209,8 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'hagiEnd':
     case 'bossDown':
     case 'objectBroken':
+    case 'heal':
+    case 'magnet':
       return null
   }
 }

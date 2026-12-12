@@ -18,13 +18,28 @@
 // range takes the nearest object as its target (`nearestObject`, `objectInCircle`), so an empty
 // street still breaks them.
 //
+// Each broken object leaves something where it stood (`leaveDrop`, one draw from the same stream):
+// food or a magnet on the ground (loot.ts), or a small pile of "שקט" tokens.
+//
 // The objects live in a small fixed pool of typed arrays; nothing here allocates per frame.
 
+import { FOOD_LOOKS, LOOT_FOOD, LOOT_MAGNET, placeLoot } from './loot.ts'
 import { createRng, type Rng } from './rng.ts'
 import type { Run } from './run.ts'
 import { rimX, rimY } from './spawner.ts'
-import { OBJECT_COUNT, OBJECT_KINDS, OBJECT_POOL_SIZE, OBJECT_RESPAWN, OBJECT_SEED_MIX } from './tuning.ts'
-import type { GameEvent, Ms, ObjectKindTuning } from './types.ts'
+import {
+  OBJECT_COUNT,
+  OBJECT_DROPS,
+  OBJECT_KINDS,
+  OBJECT_POOL_SIZE,
+  OBJECT_RESPAWN,
+  OBJECT_SEED_MIX,
+  OBJECT_XP,
+  OBJECT_XP_SCATTER,
+  OBJECT_XP_TOKENS,
+} from './tuning.ts'
+import type { GameEvent, Ms, ObjectDrop, ObjectKindTuning } from './types.ts'
+import { dropXp } from './xp.ts'
 
 /** The objects' numbers a run reads (`RunConfig.objects`), so places can pass their own. */
 export interface ObjectTuning {
@@ -34,12 +49,23 @@ export interface ObjectTuning {
   readonly count: number
   /** After one breaks, ms before the next appears. */
   readonly respawn: Ms
+  /** What one leaves, as shares of one draw (their sum is the whole; all 0 leaves a magnet). */
+  readonly drops: { readonly food: number; readonly xp: number; readonly magnet: number }
+  /** XP in the pile one leaves, split evenly over `pileTokens` tokens... */
+  readonly pileXp: number
+  readonly pileTokens: number
+  /** ...scattered within this many metres of where it stood. */
+  readonly pileScatter: number
 }
 
 export const OBJECT_TUNING: ObjectTuning = {
   kinds: OBJECT_KINDS,
   count: OBJECT_COUNT,
   respawn: OBJECT_RESPAWN,
+  drops: OBJECT_DROPS,
+  pileXp: OBJECT_XP,
+  pileTokens: OBJECT_XP_TOKENS,
+  pileScatter: OBJECT_XP_SCATTER,
 }
 
 /** No objects at all (tests that compare a run with and without them). */
@@ -226,9 +252,10 @@ export function markInRect(
 }
 
 /**
- * Breaks every marked object, in slot order: its slot is freed, its mark cleared, and
- * `{ type: 'objectBroken', object, x, y }` is sent (one event object per break, a few a minute).
- * When any broke, the respawn timer starts over (`config.objects.respawn`). Returns how many broke.
+ * Breaks every marked object, in slot order: its slot is freed, its mark cleared, its drop rolled
+ * and left where it stood (`leaveDrop`), and `{ type: 'objectBroken', object, x, y, drop }` is sent
+ * (one event object per break, a few a minute). When any broke, the respawn timer starts over
+ * (`config.objects.respawn`). Returns how many broke.
  */
 export function breakMarked(run: Run): number {
   const o = run.objects
@@ -240,11 +267,46 @@ export function breakMarked(run: Run): number {
     if (o.alive[i] === 0) continue
     o.alive[i] = 0
     broke++
-    const event: GameEvent = { type: 'objectBroken', object: kinds[o.kind[i]].id, x: o.x[i], y: o.y[i] }
+    const x = o.x[i]
+    const y = o.y[i]
+    const drop = leaveDrop(run, x, y)
+    const event: GameEvent = { type: 'objectBroken', object: kinds[o.kind[i]].id, x, y, drop }
     run.events.push(event)
   }
   if (broke > 0) o.respawn = run.config.objects.respawn
   return broke
+}
+
+/**
+ * Rolls what a broken object leaves at (`x`, `y`) and leaves it, all from the objects' stream:
+ * one draw picks food, an XP pile or a magnet by `config.objects.drops` (and, for food, its look:
+ * the draw spread over food's share). Food and a magnet go into the loot (loot.ts `placeLoot`); a
+ * pile is `pileXp` split over `pileTokens` tokens through `dropXp` (which folds into the oldest
+ * token when the pool is full, so none of it is lost), each scattered evenly within `pileScatter`
+ * (two more draws a token). Returns the drop.
+ */
+export function leaveDrop(run: Run, x: number, y: number): ObjectDrop {
+  const o = run.objects
+  const tuning = run.config.objects
+  const { food, xp, magnet } = tuning.drops
+  const t = o.rng.next() * (food + xp + magnet)
+  if (t < food) {
+    const look = Math.min(FOOD_LOOKS.length - 1, Math.floor((t / food) * FOOD_LOOKS.length))
+    placeLoot(run.loot, x, y, LOOT_FOOD, look, run.config.loot)
+    return 'food'
+  }
+  if (t < food + xp) {
+    const n = Math.max(1, Math.floor(tuning.pileTokens))
+    const each = tuning.pileXp / n
+    for (let k = 0; k < n; k++) {
+      const angle = o.rng.next() * 2 * Math.PI
+      const r = tuning.pileScatter * Math.sqrt(o.rng.next())
+      dropXp(run.tokens, x + Math.cos(angle) * r, y + Math.sin(angle) * r, each)
+    }
+    return 'xp'
+  }
+  placeLoot(run.loot, x, y, LOOT_MAGNET, 0, run.config.loot)
+  return 'magnet'
 }
 
 /**

@@ -83,6 +83,23 @@ export interface ObjectKindTuning {
   readonly radius: number
 }
 
+/**
+ * What a broken object leaves (one seeded draw per break, objects.ts): food or a magnet on the
+ * ground where it stood (loot.ts), or a pile of "שקט" tokens scattered around that spot.
+ */
+export type ObjectDrop = 'food' | 'xp' | 'magnet'
+
+// ---------- Loot ----------
+
+/** What lies on the ground until Hagy walks over it (loot.ts). Never times out, never flies. */
+export type LootKindId = 'food' | 'magnet'
+
+/** Food's looks, picked by the drop's draw; all heal the same. Their shown names live in content.ts. */
+export type FoodLook = 'falafel' | 'watermelon' | 'ice-pop'
+
+/** Where a heal came from: food eaten off the street, or the level-up health filler. */
+export type HealSource = 'food' | 'filler'
+
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. Task 29 adds VAR. */
@@ -272,10 +289,17 @@ export type GameEvent =
   | { type: 'bossDown'; boss: BossKindId; x: number; y: number }
   /**
    * A weapon (or Hagy Mode's clear) broke street object `object` standing at (`x`, `y`), its
-   * ground point. No kill: it adds nothing to the kills, the rage or the "חגי" roll. One made per
-   * broken object, never per frame.
+   * ground point, and it left `drop` there. No kill: it adds nothing to the kills, the rage or the
+   * "חגי" roll. One made per broken object, never per frame.
    */
-  | { type: 'objectBroken'; object: ObjectKindId; x: number; y: number }
+  | { type: 'objectBroken'; object: ObjectKindId; x: number; y: number; drop: ObjectDrop }
+  /**
+   * Hagy got `amount` health back, leaving `health`: from food he walked over (`look` is its look)
+   * or the level-up health filler (`look` null). Regen sends nothing. One made per heal.
+   */
+  | { type: 'heal'; amount: number; health: number; from: HealSource; look: FoodLook | null }
+  /** Hagy walked over a magnet: every resting "שקט" token on the street flies to him. */
+  | { type: 'magnet' }
   /**
    * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
    * `result.won` is true when The Choir went down, false when Hagy's health ran out.

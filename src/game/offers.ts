@@ -162,7 +162,7 @@ export function pairHint(
   }
 }
 
-/** Gives Hagy what `offer` says. An evolution sends `evolve`. */
+/** Gives Hagy what `offer` says. An evolution sends `evolve`; the health filler sends `heal` when it gave any. */
 export function applyOffer(run: Run, offer: Offer): void {
   switch (offer.kind) {
     case 'weapon': {
@@ -196,9 +196,13 @@ export function applyOffer(run: Run, offer: Offer): void {
 function applyFiller(run: Run, id: FillerId): void {
   const { hagy, config } = run
   switch (id) {
-    case 'health':
+    case 'health': {
+      const before = hagy.health
       hagy.health = Math.min(run.stats.hagy.maxHealth, hagy.health + config.offers.fillerHealth)
+      const amount = hagy.health - before
+      if (amount > 0) run.events.push({ type: 'heal', amount, health: hagy.health, from: 'filler', look: null })
       break
+    }
     case 'rage':
       run.rage = Math.min(1, run.rage + config.offers.fillerRage)
       break

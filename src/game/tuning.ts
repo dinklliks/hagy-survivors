@@ -544,6 +544,39 @@ export const OBJECT_MAX_WIDTH = 2.8
  * about 26.7 m tall, 13.3 m below him).
  */
 export const OBJECT_MAX_HEIGHT = 2.1
+/**
+ * What a broken object leaves, as shares of one draw from the objects' stream: food, a pile of
+ * "שקט" tokens, or a magnet. With 2 objects around a walking Hagy, food about every 12 s.
+ */
+export const OBJECT_DROPS: { readonly food: number; readonly xp: number; readonly magnet: number } = {
+  food: 0.5,
+  xp: 0.42,
+  magnet: 0.08,
+}
+/** XP in the pile a broken object leaves, split evenly over OBJECT_XP_TOKENS tokens. */
+export const OBJECT_XP = 12
+/** Tokens in that pile. */
+export const OBJECT_XP_TOKENS = 4
+/** The pile's tokens are scattered (seeded) within this many metres of where the object stood. */
+export const OBJECT_XP_SCATTER = 0.6
+
+// ---------- Loot: food and magnets on the ground ----------
+
+/** Most food lying on the street at once; one more removes the oldest food. Food never times out. */
+export const LOOT_FOOD_LIMIT = 6
+/** Most magnets lying on the street at once; one more removes the oldest magnet. */
+export const LOOT_MAGNET_LIMIT = 2
+/** Slots in the loot pool, allocated once per run: food and magnets at their limits, plus room for 3 boss chests. */
+export const LOOT_POOL_SIZE = 11
+/** Hagy picks up food or a magnet once its centre is within his body's radius plus this, in metres. */
+export const LOOT_RADIUS = 0.5
+/** Health one food gives back (fixed; never past max health). */
+export const FOOD_HEAL = 25
+/**
+ * Food is eaten only when at least this much health is missing; otherwise it stays on the ground
+ * (so a crumb of regen never uses one up).
+ */
+export const FOOD_MIN_MISSING = 1
 
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts
