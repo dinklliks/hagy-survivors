@@ -547,7 +547,7 @@ export const COINS_WIN_BONUS = 150
 
 // ---------- Shop upgrades (progress/upgrades.ts) ----------
 // Permanent, bought between runs with coins: 5 levels each, each level dearer than the last (a
-// list's length is the upgrade's top level). Everything about all three costs about 4200 coins:
+// list's length is the upgrade's top level). Everything about the first three costs about 4200 coins:
 // some 10 wins, or 40-odd lost 3-minute runs. Tune with the coins above.
 
 /** Max health added per level of "max health" (food still heals FOOD_HEAL, the filler FILLER_HEALTH). */
@@ -559,6 +559,20 @@ export const UPGRADE_SPEED_PRICES: readonly number[] = [80, 150, 250, 380, 550]
 /** Share of XP gained added per level of "XP gain" (every level costs that much less XP). */
 export const UPGRADE_XP_STEP = 0.06
 export const UPGRADE_XP_PRICES: readonly number[] = [100, 180, 300, 450, 650]
+// Two one-time purchases (one level each): bought once, they work once in every run after.
+/** "Revive": once a run, health 0 brings Hagy back (REVIVE_* below). */
+export const UPGRADE_REVIVE_PRICES: readonly number[] = [400]
+/** "Reroll": once a run, the level-up's 3 cards are rolled again. */
+export const UPGRADE_REROLL_PRICES: readonly number[] = [250]
+
+// ---------- Revive (game/revive.ts) ----------
+
+/** Share of max health Hagy comes back with. */
+export const REVIVE_HEALTH = 0.5
+/** Ordinary shouters whose body reaches within this many metres of him are gone (no XP, no kill); bosses stay. */
+export const REVIVE_CLEAR_RADIUS = 3
+/** He is protected this long after coming back (instead of the usual HAGY_HURT_PROTECTION), to walk clear of a boss. */
+export const REVIVE_PROTECTION: Ms = 2000
 
 // ---------- Rage and Hagy Mode ----------
 

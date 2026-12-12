@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { CONTENT } from '../src/content.ts'
-import { UPGRADE_HEALTH_PRICES, UPGRADE_HEALTH_STEP, UPGRADE_SPEED_PRICES, UPGRADE_XP_PRICES } from '../src/game/tuning.ts'
+import {
+  UPGRADE_HEALTH_PRICES,
+  UPGRADE_HEALTH_STEP,
+  UPGRADE_REROLL_PRICES,
+  UPGRADE_REVIVE_PRICES,
+  UPGRADE_SPEED_PRICES,
+  UPGRADE_XP_PRICES,
+} from '../src/game/tuning.ts'
 import { emptySave } from '../src/progress/save.ts'
 import { UPGRADE_IDS, type UpgradeTable } from '../src/progress/upgrades.ts'
 import { bonusLabel, refusalNote, shopView } from '../src/ui/shop.ts'
@@ -14,6 +21,8 @@ const TABLE: UpgradeTable = {
   health: { prices: [10, 20, 30], step: 10 },
   speed: { prices: [15, 25], step: 0.04 },
   xp: { prices: [50], step: 0.06 },
+  revive: { prices: [40], step: 1 },
+  reroll: { prices: [30, 60], step: 1 },
 }
 
 describe('the upgrade words', () => {
@@ -35,6 +44,12 @@ describe('bonusLabel', () => {
     expect(plain(bonusLabel('speed', 2, TABLE))).toBe(`+8% ${CONTENT.upgrades.speed.unit}`)
     expect(plain(bonusLabel('xp', 1, TABLE))).toBe(`+6% ${CONTENT.upgrades.xp.unit}`)
   })
+
+  it('a one-time purchase reads its unit alone ("once a run"), with a count past one', () => {
+    expect(bonusLabel('revive', 1)).toBe(CONTENT.upgrades.revive.unit)
+    expect(bonusLabel('reroll', 1)).toBe(CONTENT.upgrades.reroll.unit)
+    expect(plain(bonusLabel('reroll', 2, TABLE))).toBe(`×2 ${CONTENT.upgrades.reroll.unit}`)
+  })
 })
 
 describe('shopView', () => {
@@ -44,7 +59,7 @@ describe('shopView', () => {
     expect(view.bought).toBeNull()
     expect(view.note).toBeNull()
     expect(view.rows.map((r) => r.id)).toEqual(UPGRADE_IDS)
-    const [health, speed, xp] = view.rows
+    const [health, speed, xp, revive, reroll] = view.rows
     expect(health).toMatchObject({ level: 0, top: 5, now: null, price: UPGRADE_HEALTH_PRICES[0] })
     expect(plain(health.next)).toBe(`+${UPGRADE_HEALTH_STEP} ${CONTENT.upgrades.health.unit}`)
     expect(health.name).toBe(CONTENT.upgrades.health.name)
@@ -52,6 +67,15 @@ describe('shopView', () => {
     expect(health.affordable).toBe(70 >= UPGRADE_HEALTH_PRICES[0])
     expect(speed.price).toBe(UPGRADE_SPEED_PRICES[0])
     expect(xp.price).toBe(UPGRADE_XP_PRICES[0])
+    expect(revive).toMatchObject({ level: 0, top: 1, now: null, next: CONTENT.upgrades.revive.unit, price: UPGRADE_REVIVE_PRICES[0] })
+    expect(reroll).toMatchObject({ level: 0, top: 1, now: null, next: CONTENT.upgrades.reroll.unit, price: UPGRADE_REROLL_PRICES[0] })
+  })
+
+  it('a one-time purchase bought: its line, no price, not buyable again', () => {
+    const view = shopView({ coins: 5000, upgrades: { revive: 1 } })
+    const revive = view.rows.find((r) => r.id === 'revive')!
+    expect(revive).toMatchObject({ level: 1, top: 1, now: CONTENT.upgrades.revive.unit, next: null, price: null, affordable: false })
+    expect(view.rows.find((r) => r.id === 'reroll')).toMatchObject({ level: 0, affordable: true })
   })
 
   it('shows what is bought, what the next level brings, and only affordable levels as buyable', () => {
@@ -67,8 +91,8 @@ describe('shopView', () => {
   })
 
   it('unknown ids in the save are ignored and levels past the top read as the top', () => {
-    const view = shopView({ coins: 0, upgrades: { revive: 1, health: 99 } }, {}, TABLE)
-    expect(view.rows.map((r) => r.level)).toEqual([3, 0, 0])
+    const view = shopView({ coins: 0, upgrades: { future: 1, health: 99, revive: 7 } }, {}, TABLE)
+    expect(view.rows.map((r) => r.level)).toEqual([3, 0, 0, 1, 0])
   })
 
   it('carries the row just bought and the reason a purchase was refused', () => {

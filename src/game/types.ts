@@ -260,6 +260,8 @@ export type InputAction =
   | { type: 'releaseAll' }
   /** Pick one of the 3 level-up cards, by its place (0, 1 or 2). */
   | { type: 'choose'; index: 0 | 1 | 2 }
+  /** Roll the open level-up's 3 cards again (only with a reroll left this run; offers.ts `rerollChoice`). */
+  | { type: 'reroll' }
 
 export type StepInput = readonly InputAction[]
 
@@ -330,12 +332,23 @@ export type GameEvent =
    */
   | { type: 'levelUp'; level: number; offers: readonly Offer[] }
   /**
+   * The open level-up's cards were rolled again (the run's one reroll): the choice for `level`
+   * now holds these `offers` and stays open.
+   */
+  | { type: 'reroll'; level: number; offers: readonly Offer[] }
+  /**
    * A level-up card turned weapon `weapon` into its evolved form `evolved` (it keeps its slot and
    * is used at once in its new form).
    */
   | { type: 'evolve'; weapon: WeaponId; evolved: EvolvedWeaponId }
   /** A shouter's touch cost Hagy `damage`, leaving `health`; he is protected for a moment. */
   | { type: 'hurt'; damage: number; health: number }
+  /**
+   * Health 0, but the run's revive brought Hagy back (right after the `hurt` that took it, instead
+   * of `runOver`): `health` is what he has now, and `cleared` ordinary shouters within `radius`
+   * metres of him are gone (no XP, no kill). He is protected for a while. One made per revive.
+   */
+  | { type: 'revive'; health: number; cleared: number; radius: number }
   /**
    * The rage meter filled and Hagy Mode began: every shouter in view was carded at once (`cleared`
    * of them, each dropping its XP; bosses lost a share of their health and slowed instead), and for

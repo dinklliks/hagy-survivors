@@ -183,6 +183,8 @@ describe('slotsForStep', () => {
       [{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }, 'break'],
       [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }, 'eat'],
       [{ type: 'chest', reward: { kind: 'weapon', id: 'card', level: 3 }, x: 1, y: 2 }, 'chest'],
+      [{ type: 'reroll', level: 2, offers: [] }, 'level-up'],
+      [{ type: 'revive', health: 50, cleared: 4, radius: 3 }, 'rage'],
     ]
     for (const [event, slot] of cases) expect(slotsForStep([event])).toEqual([slot])
     // Every one-shot slot has an event that sounds it.

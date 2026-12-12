@@ -1,5 +1,6 @@
 // The shop's permanent upgrades, bought between runs with coins: max health, speed and XP gain,
-// each with 5 levels at rising prices (tuning.ts). A level bought stays for every run after.
+// each with 5 levels at rising prices (tuning.ts), and two one-time purchases with a single
+// level, revive and reroll (`ONE_TIME_UPGRADES`). A level bought stays for every run after.
 //
 // The save keeps the bought level by upgrade id (`Save.upgrades`); `upgradeLevels` reads it,
 // ignoring ids this game doesn't know and clamping to each upgrade's top level. `applyUpgrades`
@@ -8,7 +9,9 @@
 //   heals FOOD_HEAL and the health filler FILLER_HEALTH, so healing isn't scaled with it);
 // - speed: `hagy.maxSpeed` × (1 + `step` × level) (the legs passive multiplies on top in a run);
 // - XP gain: every level of the curve costs (1 + `step` × level) times less XP, which is the same
-//   as each token giving that much more, without touching the sim.
+//   as each token giving that much more, without touching the sim;
+// - revive: `revive.count`, the times a run may bring Hagy back at health 0 (game/revive.ts);
+// - reroll: `offers.rerolls`, the times a run may roll the level-up's cards again (game/offers.ts).
 // `buyUpgrade` is the pure purchase; `purchase` loads the save, buys and writes it back, and
 // changes nothing when it can't be written.
 
@@ -16,6 +19,8 @@ import type { RunConfig } from '../game/run.ts'
 import {
   UPGRADE_HEALTH_PRICES,
   UPGRADE_HEALTH_STEP,
+  UPGRADE_REROLL_PRICES,
+  UPGRADE_REVIVE_PRICES,
   UPGRADE_SPEED_PRICES,
   UPGRADE_SPEED_STEP,
   UPGRADE_XP_PRICES,
@@ -25,15 +30,23 @@ import type { KeyValueStorage } from '../storage.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
 
 /** A stable key the save uses (never shown; don't rename once players have saves). */
-export type UpgradeId = 'health' | 'speed' | 'xp'
+export type UpgradeId = 'health' | 'speed' | 'xp' | 'revive' | 'reroll'
 
 /** In the shop's order. */
-export const UPGRADE_IDS: readonly UpgradeId[] = ['health', 'speed', 'xp']
+export const UPGRADE_IDS: readonly UpgradeId[] = ['health', 'speed', 'xp', 'revive', 'reroll']
+
+/** The one-time purchases: a single level, each giving a run that many uses (`step` 1 each). */
+export const ONE_TIME_UPGRADES: readonly UpgradeId[] = ['revive', 'reroll']
+
+/** Whether `id` is a one-time purchase (revive, reroll) rather than a levelled upgrade. */
+export function isOneTime(id: UpgradeId): boolean {
+  return ONE_TIME_UPGRADES.includes(id)
+}
 
 export interface UpgradeDef {
   /** The price of each level, from the first; its length is the top level. */
   readonly prices: readonly number[]
-  /** What one level adds: health points (`health`), or a share (`speed`, `xp`). */
+  /** What one level adds: health points (`health`), a share (`speed`, `xp`), or uses a run (`revive`, `reroll`). */
   readonly step: number
 }
 
@@ -43,12 +56,14 @@ export const UPGRADES: UpgradeTable = {
   health: { prices: UPGRADE_HEALTH_PRICES, step: UPGRADE_HEALTH_STEP },
   speed: { prices: UPGRADE_SPEED_PRICES, step: UPGRADE_SPEED_STEP },
   xp: { prices: UPGRADE_XP_PRICES, step: UPGRADE_XP_STEP },
+  revive: { prices: UPGRADE_REVIVE_PRICES, step: 1 },
+  reroll: { prices: UPGRADE_REROLL_PRICES, step: 1 },
 }
 
 /** Bought levels by upgrade, 0 for none. */
 export type UpgradeLevels = Readonly<Record<UpgradeId, number>>
 
-export const NO_UPGRADES: UpgradeLevels = { health: 0, speed: 0, xp: 0 }
+export const NO_UPGRADES: UpgradeLevels = { health: 0, speed: 0, xp: 0, revive: 0, reroll: 0 }
 
 /** An upgrade's top level. */
 export function topUpgradeLevel(id: UpgradeId, table: UpgradeTable = UPGRADES): number {
@@ -65,11 +80,8 @@ function clampLevel(id: UpgradeId, level: unknown, table: UpgradeTable): number 
 export function upgradeLevels(save: Pick<Save, 'upgrades'>, table: UpgradeTable = UPGRADES): UpgradeLevels {
   const saved = save.upgrades
   const has = (id: UpgradeId) => Object.prototype.hasOwnProperty.call(saved, id)
-  return {
-    health: clampLevel('health', has('health') ? saved.health : 0, table),
-    speed: clampLevel('speed', has('speed') ? saved.speed : 0, table),
-    xp: clampLevel('xp', has('xp') ? saved.xp : 0, table),
-  }
+  const level = (id: UpgradeId) => clampLevel(id, has(id) ? saved[id] : 0, table)
+  return { health: level('health'), speed: level('speed'), xp: level('xp'), revive: level('revive'), reroll: level('reroll') }
 }
 
 /** The price of the level after `level`, or `null` at the top. */
@@ -79,7 +91,7 @@ export function nextPrice(id: UpgradeId, level: number, table: UpgradeTable = UP
   return l < prices.length ? prices[l] : null
 }
 
-/** What `level` levels of an upgrade add in all: health points, or a share (0.08 for 8%). */
+/** What `level` levels of an upgrade add in all: health points, a share (0.08 for 8%), or uses a run. */
 export function upgradeBonus(id: UpgradeId, level: number, table: UpgradeTable = UPGRADES): number {
   return table[id].step * clampLevel(id, level, table)
 }
@@ -89,9 +101,13 @@ export function applyUpgrades(base: RunConfig, levels: UpgradeLevels, table: Upg
   const health = upgradeBonus('health', levels.health, table)
   const speed = 1 + upgradeBonus('speed', levels.speed, table)
   const gain = 1 + upgradeBonus('xp', levels.xp, table)
-  if (health === 0 && speed === 1 && gain === 1) return base
+  const revives = Math.round(upgradeBonus('revive', levels.revive, table))
+  const rerolls = Math.round(upgradeBonus('reroll', levels.reroll, table))
+  if (health === 0 && speed === 1 && gain === 1 && revives === 0 && rerolls === 0) return base
   return {
     ...base,
+    revive: revives === 0 ? base.revive : { ...base.revive, count: base.revive.count + revives },
+    offers: rerolls === 0 ? base.offers : { ...base.offers, rerolls: base.offers.rerolls + rerolls },
     hagy: { ...base.hagy, maxHealth: base.hagy.maxHealth + health, maxSpeed: base.hagy.maxSpeed * speed },
     xp: {
       ...base.xp,

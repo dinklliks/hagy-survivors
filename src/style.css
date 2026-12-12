@@ -1801,6 +1801,57 @@ body {
   min-height: 0;
 }
 
+/* The reroll (a one-time purchase from the shop): a smaller pill under the cards, plainly not a
+   card, still a 44 px thumb target; it comes in with the cards, over the same --tap-delay. Hidden
+   without a reroll left. */
+.lu-reroll {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 18px;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.2;
+  touch-action: manipulation;
+  cursor: pointer;
+  animation: lu-card-in-still var(--tap-delay, 400ms) ease-out backwards;
+}
+
+.lu-reroll[hidden] {
+  display: none;
+}
+
+.lu-reroll:active {
+  translate: 0 2px;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.lu-reroll:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.lu-reroll-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.lu-reroll-note {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.7;
+}
+
 .lu-card {
   --tone: var(--yellow);
   --tone-deep: var(--yellow-deep);

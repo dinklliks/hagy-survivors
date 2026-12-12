@@ -1,4 +1,5 @@
-// The shop: the permanent upgrades (progress/upgrades.ts) bought with the coins runs pay. Reached
+// The shop: the permanent upgrades (progress/upgrades.ts) bought with the coins runs pay, and the
+// two one-time purchases (revive, reroll: one level, one pip, "פעם אחת בכל ריצה"). Reached
 // from the start screen and the result screen ("חנות", with the coins in the bank); "חזרה" or Esc
 // goes back to the screen it came from. Each upgrade is one row: its name and level pips, what it
 // does, what it gives now and what the next level brings ("+20 חיים" → "+30 חיים"), and a buy
@@ -15,6 +16,7 @@ import type { Save } from '../progress/save.ts'
 import {
   UPGRADE_IDS,
   UPGRADES,
+  isOneTime,
   nextPrice,
   topUpgradeLevel,
   upgradeBonus,
@@ -53,7 +55,8 @@ export interface ShopView {
 
 /**
  * What `level` levels give, in words: "+20 חיים" for health, "+8% מהירות" for a share. The number
- * is wrapped in an LTR isolate so "+8%" reads the right way round in the Hebrew line.
+ * is wrapped in an LTR isolate so "+8%" reads the right way round in the Hebrew line. A one-time
+ * purchase reads its unit alone ("פעם אחת בכל ריצה"), or "×2 ..." past one level.
  */
 export function bonusLabel(
   id: UpgradeId,
@@ -62,6 +65,7 @@ export function bonusLabel(
   words: Readonly<Record<UpgradeId, UpgradeText>> = CONTENT.upgrades,
 ): string {
   const bonus = upgradeBonus(id, level, table)
+  if (isOneTime(id)) return bonus <= 1 ? words[id].unit : `⁦×${Math.round(bonus)}⁩ ${words[id].unit}`
   const amount = id === 'health' ? `+${Math.round(bonus)}` : `+${Math.round(bonus * 100)}%`
   return `⁦${amount}⁩ ${words[id].unit}`
 }
@@ -122,11 +126,14 @@ export interface Shop {
 }
 
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
-// A heart, a running shoe's wing and an open mind's spark: one drawing per upgrade.
+// A heart, a running shoe's wing, an open mind's spark, a heart coming back round its arrow and
+// three cards dealt again: one drawing per upgrade.
 const ICONS: Record<UpgradeId, string> = {
   health: `<path d="M24 40C12 31 6 25 6 17.5 6 12 10 8 15 8c4 0 7 2.4 9 5.6C26 10.4 29 8 33 8c5 0 9 4 9 9.5C42 25 36 31 24 40z" fill="#ff5a5f" stroke="#1d1d27" stroke-width="3" stroke-linejoin="round" /><path d="M13 15a4 4 0 0 1 4-3" fill="none" stroke="#fff" stroke-opacity="0.7" stroke-width="2.6" stroke-linecap="round" />`,
   speed: `<path d="M8 33h22l8-6c3-2 4 4 1 6l-4 4H10c-3 0-4-4-2-4z" fill="#ffd23f" stroke="#1d1d27" stroke-width="3" stroke-linejoin="round" /><path d="M14 20h12M10 26h10M18 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round" />`,
   xp: `<circle cx="24" cy="24" r="15" fill="#6ee7c5" stroke="#1d1d27" stroke-width="3" /><path d="M24 14v20M14 24h20" stroke="#1d1d27" stroke-width="3.4" stroke-linecap="round" /><circle cx="35" cy="12" r="3" fill="#fff" />`,
+  revive: `<path d="M38 13a17 17 0 1 0 4 15" fill="none" stroke="#ffd23f" stroke-width="3.4" stroke-linecap="round" /><path d="M43 6l-4 9-9-3" fill="none" stroke="#ffd23f" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" /><path d="M24 35c-7-5-10-8.5-10-12.5 0-3 2.2-5 4.8-5 2.2 0 3.8 1.2 5.2 3 1.4-1.8 3-3 5.2-3 2.6 0 4.8 2 4.8 5 0 4-3 7.5-10 12.5z" fill="#ff5a5f" stroke="#1d1d27" stroke-width="2.6" stroke-linejoin="round" />`,
+  reroll: `<rect x="6" y="12" width="15" height="22" rx="3" fill="#6ee7c5" stroke="#1d1d27" stroke-width="2.6" transform="rotate(-14 13 23)" /><rect x="27" y="12" width="15" height="22" rx="3" fill="#ff8a3d" stroke="#1d1d27" stroke-width="2.6" transform="rotate(14 35 23)" /><rect x="16.5" y="9" width="15" height="22" rx="3" fill="#ffd23f" stroke="#1d1d27" stroke-width="2.6" /><path d="M14 40a12 6 0 0 0 20 0" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" /><path d="M30 36l4 4-5 2" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />`,
 }
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }

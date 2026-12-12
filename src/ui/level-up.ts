@@ -2,11 +2,14 @@
 // this layer shows the choice's 3 cards, stacked on a phone held upright, each one big tap target
 // with its icon, name, what it does, its level pips and the pair hint ("אבולוציה עם ...": the
 // other half of an evolution he already holds, from offers.ts `pairHint`). A pick
-// (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`.
+// (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`. With
+// the run's reroll left (the shop's one-time purchase), a "חלוקה מחדש" button under the cards calls
+// `onReroll`; main sends the `reroll` action (`loop.act`) and shows the new cards, without it.
 //
-// A pick counts only for a press that *began* at least LEVEL_UP_TAP_DELAY after the cards appeared
-// (`pickAllowed`), so a thumb that was steering, or a key already down, never picks by accident,
-// even when it lifts over a card. The cards' entrance takes the same time (style.css).
+// A pick, and the reroll, count only for a press that *began* at least LEVEL_UP_TAP_DELAY after
+// the cards appeared (`pickAllowed`), so a thumb that was steering, or a key already down, never
+// picks by accident, even when it lifts over a card. The cards' entrance takes the same time
+// (style.css). Cards dealt again by a reroll appear afresh, so the delay starts over.
 //
 // The layer covers the play column above the touch pad and under the HUD (so the pause button
 // still works), and takes every tap over it, so no stick starts under the cards. Its content sits
@@ -56,6 +59,8 @@ export interface CardView {
 export interface LevelUpView {
   readonly level: number
   readonly cards: readonly CardView[]
+  /** Whether the reroll button shows (the run has a reroll left). */
+  readonly reroll: boolean
 }
 
 const BADGES = {
@@ -130,15 +135,30 @@ export function cardView(
 
 /**
  * The layer's content for an open choice. `pair` gives each offer's pair hint (main passes
- * `(offer) => pairHint(run, offer)`); without it no card shows one.
+ * `(offer) => pairHint(run, offer)`); without it no card shows one. `rerolls` is the run's rerolls
+ * left (`run.rerolls`): the reroll button shows while any is.
  */
 export function levelUpView(
   choice: Choice,
   config: RunConfig,
   text: CardContent = CONTENT.cards,
   pair: (offer: Offer) => PairHint | null = () => null,
+  rerolls = 0,
 ): LevelUpView {
-  return { level: choice.level, cards: choice.offers.map((offer) => cardView(offer, config, text, pair(offer))) }
+  return {
+    level: choice.level,
+    cards: choice.offers.map((offer) => cardView(offer, config, text, pair(offer))),
+    reroll: rerolls > 0,
+  }
+}
+
+/**
+ * Equal for two views of the same cards dealt the same way (level, cards, reroll button), so
+ * showing them again changes nothing, while a reroll's new deal (even of the same cards: its
+ * button is gone) shows afresh.
+ */
+export function dealKey(view: LevelUpView): string {
+  return [view.level, view.reroll ? 'reroll' : '-', ...view.cards.map((c) => c.key)].join(' ')
 }
 
 /** The pips' spoken form: "רמה 3 מתוך 5". */
@@ -323,19 +343,23 @@ const ICONS: Record<CardIcon, string> = {
 }
 
 const STAR_ICON = `<svg class="lu-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z" /></svg>`
+const REROLL_ICON = `<svg class="lu-reroll-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9a7.5 7.5 0 0 0-13.4-2.2M5 15a7.5 7.5 0 0 0 13.4 2.2" /><path d="M5 3v4.5h4.5M19 21v-4.5h-4.5" /></g></svg>`
 const LINK_ICON = `<svg class="lu-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" /></g></svg>`
 
 export interface LevelUpHandlers {
   /** A card was picked (by its place, 0..2), by a press that began late enough. */
   onPick(index: number): void
+  /** The reroll button was pressed (shown only with a reroll left), by a press that began late enough. */
+  onReroll(): void
 }
 
 export interface LevelUp {
   /** Add it above the touch pad and under the HUD. */
   readonly el: HTMLDivElement
   /**
-   * Shows `view`'s cards, or hides the layer for `null`. Cards that appear (from hidden, or for a
-   * new level) start the LEVEL_UP_TAP_DELAY afresh; showing the same level again changes nothing.
+   * Shows `view`'s cards, or hides the layer for `null`. Cards that appear (from hidden, for a new
+   * level, or dealt again by a reroll) start the LEVEL_UP_TAP_DELAY afresh; showing the same deal
+   * again (`dealKey`) changes nothing.
    */
   show(view: LevelUpView | null): void
   /** A digit key went down: picks that card (1 is the first), under the same delay as a tap. */
@@ -364,22 +388,31 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
         <p id="lu-sub" class="lu-sub">בחרו קלף אחד<span class="lu-sub-keys"> · מקשים <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></p>
       </header>
       <div class="lu-cards"></div>
+      <button type="button" class="lu-reroll" hidden>${REROLL_ICON}<span>חלוקה מחדש</span><span class="lu-reroll-note">פעם אחת בריצה</span></button>
     </section>`
   const levelText = el.querySelector<HTMLSpanElement>('.lu-level')!
   const subKeys = el.querySelector<HTMLSpanElement>('.lu-sub-keys')!
   const list = el.querySelector<HTMLDivElement>('.lu-cards')!
+  const rerollButton = el.querySelector<HTMLButtonElement>('.lu-reroll')!
 
   /** When the cards on screen appeared (-Infinity while hidden). */
   let shownAt = -Infinity
-  let shownLevel = -1
+  /** `dealKey` of the cards on screen ('' while hidden). */
+  let shownDeal = ''
   let count = 0
   /** Per card, when the press on it began (null: no press began on it since it appeared). */
   const pressedAt: (Ms | null)[] = []
+  /** When the press on the reroll button began (null: none since the cards appeared). */
+  let rerollPressedAt: Ms | null = null
 
   // The layer itself takes every tap over it (style.css), so none reaches the stick under it. A
   // press on a card notes when it began.
   el.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    if ((e.target as Element | null)?.closest('.lu-reroll')) {
+      rerollPressedAt = now()
+      return
+    }
     const card = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-card')
     if (card === null || card === undefined) return
     const index = Number(card.dataset.index)
@@ -393,6 +426,13 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
     // Enter or Space on a focused card (detail 0) begins its press now.
     const began = e.detail === 0 ? now() : pressedAt[index]
     if (began !== null && began !== undefined) tryPick(index, began)
+  })
+
+  rerollButton.addEventListener('click', (e) => {
+    // Enter or Space on the focused button (detail 0) begins its press now.
+    const began = e.detail === 0 ? now() : rerollPressedAt
+    if (el.hidden || rerollButton.hidden || began === null || !pickAllowed(shownAt, began)) return
+    handlers.onReroll()
   })
 
   function tryPick(index: number, began: Ms): void {
@@ -429,16 +469,19 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
       if (view === null) {
         el.hidden = true
         shownAt = -Infinity
-        shownLevel = -1
+        shownDeal = ''
         return
       }
-      if (!el.hidden && view.level === shownLevel) return
+      const deal = dealKey(view)
+      if (!el.hidden && deal === shownDeal) return
       shownAt = now()
-      shownLevel = view.level
+      shownDeal = deal
       count = view.cards.length
       pressedAt.length = 0
+      rerollPressedAt = null
       levelText.textContent = String(view.level)
       list.innerHTML = view.cards.map(cardHtml).join('')
+      rerollButton.hidden = !view.reroll
       // Read each time: a laptop with a touch screen may switch.
       const isTouch = touch()
       el.classList.toggle('touch', isTouch)

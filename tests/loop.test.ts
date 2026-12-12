@@ -8,6 +8,7 @@ const RIGHT: InputAction = { type: 'move', vector: { x: 1, y: 0 } }
 const DOWN: InputAction = { type: 'move', vector: { x: 0, y: 1 } }
 const RELEASE: InputAction = { type: 'releaseAll' }
 const PICK_1: InputAction = { type: 'choose', index: 1 }
+const REROLL: InputAction = { type: 'reroll' }
 
 // Plain Node, no DOM: a fake frame scheduler and fake event targets.
 function fakeTarget() {
@@ -372,6 +373,39 @@ describe('the level-up cards (choosing)', () => {
     f.loop.choose(PICK_1)
     f.frame(16)
     expect(f.ticks.at(-1)).toEqual({ dt: 0, input: [PICK_1, DOWN] })
+  })
+
+  it('act steps 0 ms at once with just its action and stays on the cards', () => {
+    const f = fakes()
+    f.loop.start()
+    f.frame(16)
+    f.loop.offer()
+    const before = f.ticks.length
+    f.loop.act(REROLL)
+    expect(f.ticks.slice(before)).toEqual([{ dt: 0, input: [REROLL] }])
+    expect(f.loop.status()).toEqual({ kind: 'choosing' })
+    // No frames start: the run still holds still until a pick.
+    expect(f.scheduled()).toBe(false)
+    expect(kinds(f.statuses)).toEqual(['running', 'choosing'])
+    f.loop.choose(PICK_1)
+    f.frame(16)
+    expect(f.ticks.at(-1)).toEqual({ dt: 0, input: [PICK_1] })
+  })
+
+  it('act does nothing unless choosing', () => {
+    const f = fakes()
+    f.loop.act(REROLL)
+    expect(f.ticks).toEqual([])
+    f.loop.start()
+    f.loop.act(REROLL)
+    f.frame(16)
+    expect(f.ticks.at(-1)!.input).toEqual([])
+    f.loop.offer()
+    f.loop.pause()
+    const before = f.ticks.length
+    f.loop.act(REROLL)
+    expect(f.ticks.length).toBe(before)
+    expect(f.loop.status()).toEqual({ kind: 'paused' })
   })
 
   it('choose does nothing unless choosing', () => {

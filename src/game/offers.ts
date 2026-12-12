@@ -7,6 +7,8 @@
 // When fewer than 3 real choices are left, small rewards (fillers) fill the rest, so the cards are
 // always 3 and never repeat. While a choice is open the run advances nothing; after a pick, XP that
 // already covers the next level opens the next choice in the same step, before any time passes.
+// With a reroll left (the shop's one-time purchase: once a run), the open choice's 3 cards can be
+// rolled again by the same rules and the same generator (`rerollChoice`); the choice stays open.
 //
 // Before a pair is complete, a card whose other half he already holds says so (`pairHint`): a
 // weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
@@ -41,6 +43,8 @@ export interface OfferTuning {
   readonly fillerRage: number
   /** Coins the coins filler adds to the run's coins (and a chest with nothing else to give). */
   readonly fillerCoins: number
+  /** Rerolls of the cards a run starts with: 0 until the shop's reroll is bought, then 1. */
+  readonly rerolls: number
 }
 
 export const OFFER_TUNING: OfferTuning = {
@@ -50,6 +54,7 @@ export const OFFER_TUNING: OfferTuning = {
   fillerHealth: FILLER_HEALTH,
   fillerRage: FILLER_RAGE,
   fillerCoins: FILLER_COINS,
+  rerolls: 0,
 }
 
 /** The fillers, in a fixed order (the draw among them is seeded). */
@@ -232,6 +237,22 @@ export function openChoice(run: Run): boolean {
   const offers = rollOffers(run)
   run.choice = { level: run.level, offers }
   run.events.push({ type: 'levelUp', level: run.level, offers })
+  return true
+}
+
+/**
+ * Rolls the open choice's 3 cards again (`rollOffers`, the run's generator: seeded), for the same
+ * level, uses up one of the run's rerolls and sends `reroll`. The cards may come out the same (a
+ * ready evolution always keeps its slot). Returns false (and changes nothing) when no choice is
+ * open or no reroll is left.
+ */
+export function rerollChoice(run: Run): boolean {
+  const choice = run.choice
+  if (choice === null || run.rerolls <= 0) return false
+  run.rerolls--
+  const offers = rollOffers(run)
+  run.choice = { level: choice.level, offers }
+  run.events.push({ type: 'reroll', level: choice.level, offers })
   return true
 }
 

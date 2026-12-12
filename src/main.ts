@@ -3,7 +3,10 @@
 // cards, the frame loop and the run. Layers, bottom to top: canvas, touch pad, level-up cards, HUD
 // (and the `?debug` panel), screens, rotate overlay. When a step ends the run (`runOver`), the loop
 // stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
-// still (`loop.offer()`) under the cards until one is picked (`loop.choose`). The crowd's next
+// still (`loop.offer()`) under the cards until one is picked (`loop.choose`); the reroll button
+// (with the run's reroll left) deals them again (`loop.act`, then `reroll` redraws them). A revive
+// (`revive`: the shop's one-time purchase) needs nothing here: its burst and sound come from the
+// events and the health bar follows the run. The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
 // follows the run (The Choir's too, in the same row). A chest opened (`chest`) puts up its gold
 // banner for a level or an evolution (a longer, larger one); its health shows only as the heal
@@ -32,7 +35,7 @@ import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { RUN_CONFIG, createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, ChestReward, GameEvent, RunResult } from './game/types.ts'
+import type { BossKindId, ChestReward, Choice, GameEvent, RunResult } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -57,7 +60,7 @@ import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
-import { createLevelUp, levelUpView } from './ui/level-up.ts'
+import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
 import { createShop, shopView } from './ui/shop.ts'
 
@@ -112,6 +115,7 @@ const loop = createLoop(
     for (const event of events) {
       if (event.type === 'runOver') endRun(event.result)
       else if (event.type === 'levelUp') offerCards()
+      else if (event.type === 'reroll') showCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
       else if (event.type === 'chest') showChestBanner(event.reward)
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
@@ -137,7 +141,7 @@ const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digi
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
 const screens = createScreens({ onStart: startRun, onResume: resume, onMute: toggleMute, onShop: openShop })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
-const levelUp = createLevelUp({ onPick: pick })
+const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
 const rotate = createRotateOverlay()
 const debug = flags.debug ? createDebugPanel() : null
 const fpsMeter = createFpsMeter()
@@ -221,9 +225,7 @@ function onStatus(status: LoopStatus): void {
   if (status.kind === 'stopped') startAfterglow()
   const screen = screenFor(status, run.result, run.choice)
   screens.show(screen)
-  levelUp.show(
-    screen.kind === 'levelUp' ? levelUpView(screen.choice, run.config, CONTENT.cards, (o) => pairHint(run, o)) : null,
-  )
+  levelUp.show(screen.kind === 'levelUp' ? cardsView(screen.choice) : null)
   hud.setVisible(status.kind !== 'stopped')
   hud.setPausable(status.kind === 'running' || status.kind === 'countdown' || status.kind === 'choosing')
   hud.setBannerShown(status.kind === 'running')
@@ -268,6 +270,21 @@ function resume(): void {
 function offerCards(): void {
   loop.offer()
   controls.clear()
+}
+
+/** The level-up layer's content for `choice`, with the pair hints and the run's reroll. */
+function cardsView(choice: Choice): LevelUpView {
+  return levelUpView(choice, run.config, CONTENT.cards, (o) => pairHint(run, o), run.rerolls)
+}
+
+/** The cards were dealt again (`reroll`): the layer shows the new ones, its tap delay afresh. */
+function showCards(): void {
+  if (run.choice !== null) levelUp.show(cardsView(run.choice))
+}
+
+/** The reroll button (late enough): the run rolls the open choice's cards again, staying on them. */
+function reroll(): void {
+  loop.act({ type: 'reroll' })
 }
 
 /** A card was picked (a tap or 1 / 2 / 3, late enough): the run goes on at once with it. */

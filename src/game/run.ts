@@ -9,8 +9,10 @@
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts) and a letter of The Choir's rings. A fans' bus that goes down splits into its fans
 // (bus.ts). At health 0
-// the run is lost; The Choir going down wins it. Either way nothing moves again. Reaching a level
-// opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step advances nothing. With
+// the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
+// which brings him back instead; The Choir going down wins it. Either way nothing moves again.
+// Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
+// advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again. With
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
 
@@ -44,7 +46,7 @@ import {
   type StreetObjects,
 } from './objects.ts'
 import { createProjectilePool, stepProjectiles, type ProjectilePool } from './projectiles.ts'
-import { OFFER_TUNING, chooseOffer, offerKey, openChoice, type OfferTuning } from './offers.ts'
+import { OFFER_TUNING, chooseOffer, offerKey, openChoice, rerollChoice, type OfferTuning } from './offers.ts'
 import {
   PICKUP_TUNING,
   createHagiPickups,
@@ -55,6 +57,7 @@ import {
 } from './pickups.ts'
 import { PASSIVE_TUNING, statsFor, type OwnedPassive, type PassiveTuning, type RunStats } from './passives.ts'
 import { RAGE_TUNING, stepRage, type RageTuning } from './rage.ts'
+import { REVIVE_TUNING, reviveHagy, type ReviveTuning } from './revive.ts'
 import { createRng, type Rng } from './rng.ts'
 import { stepShouts } from './shouts.ts'
 import {
@@ -108,7 +111,7 @@ export interface RunConfig {
   readonly startWeapons: readonly WeaponId[]
   /** Picking up tokens and the level curve (the XP-gain upgrade, task 34, changes it). */
   readonly xp: XpTuning
-  /** The level-up cards: the caps and the fillers' sizes. */
+  /** The level-up cards: the caps, the fillers' sizes and the rerolls a run has (the shop's reroll). */
   readonly offers: OfferTuning
   /** What each passive level gives (passives.ts folds it into `run.stats`). */
   readonly passives: PassiveTuning
@@ -122,6 +125,8 @@ export interface RunConfig {
   readonly objects: ObjectTuning
   /** Food, magnets and chests on the ground: how many of each may lie there, the reach, food's heal. */
   readonly loot: LootTuning
+  /** Coming back at health 0: how many times a run may (the shop's revive), with how much health, the clear. */
+  readonly revive: ReviveTuning
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -138,6 +143,7 @@ export const RUN_CONFIG: RunConfig = {
   choir: CHOIR_TUNING,
   objects: OBJECT_TUNING,
   loot: LOOT_TUNING,
+  revive: REVIVE_TUNING,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -220,6 +226,10 @@ export interface Run extends LevelProgress {
   readonly loot: Loot
   /** The open level-up (its 3 cards), or `null` while the run goes on. */
   choice: Choice | null
+  /** Rerolls of the level-up's cards left this run (`config.offers.rerolls` at the start). */
+  rerolls: number
+  /** Revives left this run (`config.revive.count` at the start). */
+  revives: number
   /** Where the stick or keys point now (the last `move`), length 0..1. */
   readonly move: { x: number; y: number }
   /** Run time, in ms: only steps advance it, so pauses and the cards never count. */
@@ -270,6 +280,8 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     objects: createStreetObjects(seed),
     loot: createLoot(),
     choice: null,
+    rerolls: config.offers.rerolls,
+    revives: config.revive.count,
     move: { x: 0, y: 0 },
     elapsed: 0,
     result: null,
@@ -287,16 +299,24 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
  *
  * While a level-up choice is open (`run.choice`), a step only applies the input and advances
  * nothing. A `choose` picks a card; at most one counts per step, so a second one can't pick from
- * a choice that the first one's pick opened. If the pick leaves no choice open, the step goes on
- * with its time as usual.
+ * a choice that the first one's pick opened. A `reroll` rolls the open choice's cards again (with
+ * a reroll left); one counts per step, and none after that step's pick, so it never rolls a
+ * choice the player hasn't seen. If the pick leaves no choice open, the step goes on with its
+ * time as usual.
  */
 export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): readonly GameEvent[] {
   run.events.length = 0
   if (run.result !== null) return run.events
   let picked = false
+  let rerolled = false
   for (const action of input) {
-    if (action.type !== 'choose') applyAction(run, action)
-    else if (!picked && run.choice !== null) picked = chooseOffer(run, action.index)
+    if (action.type === 'choose') {
+      if (!picked && run.choice !== null) picked = chooseOffer(run, action.index)
+    } else if (action.type === 'reroll') {
+      if (!picked && !rerolled) rerolled = rerollChoice(run)
+    } else {
+      applyAction(run, action)
+    }
   }
   if (run.choice !== null) return run.events
 
@@ -397,8 +417,9 @@ function pickUpXp(run: Run, ms: Ms): void {
  * letters touching him burst, whatever happens. In Hagy Mode nothing hurts him. Otherwise, once the
  * protection is gone, the hardest hit on him (a shouter's touch, a shout that caught him this
  * step, or a letter's) costs its damage (one hit per protection window, however many
- * press on him), starts the protection again and sends `hurt`. At health 0 the run is over:
- * `run.result` is set and `runOver` sent.
+ * press on him), starts the protection again and sends `hurt`. At health 0 a revive left brings
+ * him back (revive.ts, `revive` sent); without one the run is over: `run.result` is set and
+ * `runOver` sent.
  */
 function hurtHagy(run: Run, ms: Ms): void {
   const { hagy, config } = run
@@ -412,7 +433,7 @@ function hurtHagy(run: Run, ms: Ms): void {
   hagy.protection = run.stats.hagy.protection
   run.hitsTaken++
   run.events.push({ type: 'hurt', damage, health: hagy.health })
-  if (hagy.health === 0) {
+  if (hagy.health === 0 && !reviveHagy(run)) {
     run.result = runResult(run, false)
     run.events.push({ type: 'runOver', result: run.result })
   }
@@ -457,7 +478,7 @@ export function runResult(run: Run, won: boolean): RunResult {
   }
 }
 
-/** Applies a `move` or `releaseAll` (a `choose` goes through `step`, which allows one per step). */
+/** Applies a `move` or `releaseAll` (a `choose` or `reroll` goes through `step`, which allows one per step). */
 function applyAction(run: Run, action: InputAction): void {
   switch (action.type) {
     case 'move': {
@@ -473,6 +494,7 @@ function applyAction(run: Run, action: InputAction): void {
       run.move.y = 0
       break
     case 'choose':
+    case 'reroll':
       break
   }
 }
@@ -561,6 +583,7 @@ export function runDigest(run: Run): string {
   const st = run.stats
   parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.regen, st.hagy.maxSpeed)
   parts.push(st.damageScale, st.cooldownScale, st.pickupScale, st.xp.pickupRadius)
+  parts.push('|', run.rerolls, run.revives)
   if (run.choice === null) parts.push('|', 'no choice')
   else parts.push('|', 'choice', run.choice.level, ...run.choice.offers.map(offerKey))
   return parts.join(' ')

@@ -63,6 +63,11 @@ export interface Loop {
   offer(): void
   /** A card was picked: from `choosing`, runs at once (no countdown) with `action` first in the queue. */
   choose(action: InputAction): void
+  /**
+   * An action the cards take without closing (the reroll): from `choosing`, one 0 ms step with
+   * just `action`, right away; the loop stays `choosing`. Dropped otherwise.
+   */
+  act(action: InputAction): void
   /** Queue an action for the next step. Dropped unless running. */
   input(action: InputAction): void
   status(): LoopStatus
@@ -238,6 +243,11 @@ export function createLoop(tick: Tick, options: LoopOptions = {}): Loop {
       resumeTo = 'running'
       setStatus({ kind: 'running' })
       schedule()
+    },
+
+    act(action) {
+      if (status.kind !== 'choosing' || ticking) return
+      runTick(0, [action])
     },
 
     input(action) {

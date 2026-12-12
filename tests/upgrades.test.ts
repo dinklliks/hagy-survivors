@@ -7,6 +7,8 @@ import {
   FOOD_HEAL,
   UPGRADE_HEALTH_PRICES,
   UPGRADE_HEALTH_STEP,
+  UPGRADE_REROLL_PRICES,
+  UPGRADE_REVIVE_PRICES,
   UPGRADE_SPEED_PRICES,
   UPGRADE_SPEED_STEP,
   UPGRADE_XP_PRICES,
@@ -16,10 +18,12 @@ import { XP_TUNING, xpToNext } from '../src/game/xp.ts'
 import { SAVE_KEY, SAVE_VERSION, emptySave, loadSave, type Save } from '../src/progress/save.ts'
 import {
   NO_UPGRADES,
+  ONE_TIME_UPGRADES,
   UPGRADES,
   UPGRADE_IDS,
   applyUpgrades,
   buyUpgrade,
+  isOneTime,
   nextPrice,
   purchase,
   topUpgradeLevel,
@@ -47,20 +51,35 @@ function stored(save: Partial<Save>): Record<string, string> {
   return { [SAVE_KEY]: JSON.stringify({ ...emptySave(), ...save }) }
 }
 
-const ALL_TOP: UpgradeLevels = { health: 5, speed: 5, xp: 5 }
+const ALL_TOP: UpgradeLevels = { health: 5, speed: 5, xp: 5, revive: 1, reroll: 1 }
+/** The levelled upgrades (not the one-time purchases). */
+const LEVELLED = UPGRADE_IDS.filter((id) => !isOneTime(id))
 
 describe('the upgrade table', () => {
-  it('is max health, speed and XP gain, in that order, numbers from tuning.ts', () => {
-    expect(UPGRADE_IDS).toEqual(['health', 'speed', 'xp'])
+  it('is max health, speed and XP gain, then revive and reroll, in that order, numbers from tuning.ts', () => {
+    expect(UPGRADE_IDS).toEqual(['health', 'speed', 'xp', 'revive', 'reroll'])
+    expect(ONE_TIME_UPGRADES).toEqual(['revive', 'reroll'])
+    expect(LEVELLED).toEqual(['health', 'speed', 'xp'])
     expect(UPGRADES).toEqual({
       health: { prices: UPGRADE_HEALTH_PRICES, step: UPGRADE_HEALTH_STEP },
       speed: { prices: UPGRADE_SPEED_PRICES, step: UPGRADE_SPEED_STEP },
       xp: { prices: UPGRADE_XP_PRICES, step: UPGRADE_XP_STEP },
+      revive: { prices: UPGRADE_REVIVE_PRICES, step: 1 },
+      reroll: { prices: UPGRADE_REROLL_PRICES, step: 1 },
     })
   })
 
-  it('has 5 levels each, with prices that rise level by level', () => {
-    for (const id of UPGRADE_IDS) {
+  it('the one-time purchases have one level each, one use a run, a whole price', () => {
+    for (const id of ONE_TIME_UPGRADES) {
+      expect(topUpgradeLevel(id)).toBe(1)
+      expect(UPGRADES[id].step).toBe(1)
+      expect(Number.isInteger(UPGRADES[id].prices[0]) && UPGRADES[id].prices[0] > 0).toBe(true)
+      expect(nextPrice(id, 1)).toBeNull()
+    }
+  })
+
+  it('the levelled ones have 5 levels each, with prices that rise level by level', () => {
+    for (const id of LEVELLED) {
       const { prices, step } = UPGRADES[id]
       expect(topUpgradeLevel(id)).toBe(5)
       expect(step).toBeGreaterThan(0)
@@ -90,18 +109,18 @@ describe('upgradeLevels', () => {
   })
 
   it('reads the bought levels, ignores unknown ids and caps at the top', () => {
-    const save = { ...emptySave(), upgrades: { health: 2, xp: 9, revive: 1, toString: 3 } }
-    expect(upgradeLevels(save)).toEqual({ health: 2, speed: 0, xp: 5 })
+    const save = { ...emptySave(), upgrades: { health: 2, xp: 9, revive: 1, reroll: 4, magnet: 2, toString: 3 } }
+    expect(upgradeLevels(save)).toEqual({ health: 2, speed: 0, xp: 5, revive: 1, reroll: 1 })
   })
 
   it('a bad level reads as 0, a fractional one rounds down', () => {
-    const upgrades = { health: -1, speed: Number.NaN, xp: 2.7 } as Record<string, number>
-    expect(upgradeLevels({ upgrades })).toEqual({ health: 0, speed: 0, xp: 2 })
+    const upgrades = { health: -1, speed: Number.NaN, xp: 2.7, revive: 0.5 } as Record<string, number>
+    expect(upgradeLevels({ upgrades })).toEqual({ health: 0, speed: 0, xp: 2, revive: 0, reroll: 0 })
   })
 
   it('reads a save as loaded (a broken field is no levels)', () => {
     const storage = memoryStorage({ [SAVE_KEY]: JSON.stringify({ version: 1, upgrades: { speed: 3, health: 'lots' } }) })
-    expect(upgradeLevels(loadSave(storage))).toEqual({ health: 0, speed: 3, xp: 0 })
+    expect(upgradeLevels(loadSave(storage))).toEqual({ ...NO_UPGRADES, speed: 3 })
   })
 })
 
@@ -144,12 +163,31 @@ describe('applyUpgrades', () => {
     expect(config.xp.earlyLevels).toBe(XP_TUNING.earlyLevels)
   })
 
-  it('stacks all three and leaves the base untouched', () => {
+  it('revive and reroll: one of each a run, nothing else changed', () => {
+    expect(RUN_CONFIG.revive.count).toBe(0)
+    expect(RUN_CONFIG.offers.rerolls).toBe(0)
+    const revive = applyUpgrades(RUN_CONFIG, { ...NO_UPGRADES, revive: 1 })
+    expect(revive.revive).toEqual({ ...RUN_CONFIG.revive, count: 1 })
+    expect(revive.offers).toBe(RUN_CONFIG.offers)
+    expect(revive.hagy).toEqual(RUN_CONFIG.hagy)
+    expect(createRun(1, revive).revives).toBe(1)
+    const reroll = applyUpgrades(RUN_CONFIG, { ...NO_UPGRADES, reroll: 1 })
+    expect(reroll.offers).toEqual({ ...RUN_CONFIG.offers, rerolls: 1 })
+    expect(reroll.revive).toBe(RUN_CONFIG.revive)
+    expect(createRun(1, reroll).rerolls).toBe(1)
+    const none = createRun(1, RUN_CONFIG)
+    expect(none.revives).toBe(0)
+    expect(none.rerolls).toBe(0)
+  })
+
+  it('stacks them all and leaves the base untouched', () => {
     const before = JSON.stringify(RUN_CONFIG)
     const config = applyUpgrades(RUN_CONFIG, ALL_TOP)
     expect(config.hagy.maxHealth).toBe(HAGY_TUNING.maxHealth + 5 * UPGRADE_HEALTH_STEP)
     expect(config.hagy.maxSpeed).toBeGreaterThan(HAGY_TUNING.maxSpeed)
     expect(xpToNext(1, config.xp)).toBeLessThan(xpToNext(1, XP_TUNING))
+    expect(config.revive.count).toBe(1)
+    expect(config.offers.rerolls).toBe(1)
     expect(config.crowd).toBe(RUN_CONFIG.crowd)
     expect(config.weapons).toBe(RUN_CONFIG.weapons)
     expect(JSON.stringify(RUN_CONFIG)).toBe(before)
@@ -158,14 +196,28 @@ describe('applyUpgrades', () => {
 
 describe('buyUpgrade', () => {
   it('pays the next level’s price and adds the level, keeping everything else', () => {
-    const save: Save = { ...emptySave(), coins: 500, runs: 4, upgrades: { speed: 1, revive: 1 } }
+    const save: Save = { ...emptySave(), coins: 500, runs: 4, upgrades: { speed: 1, future: 1 } }
     const result = buyUpgrade(save, 'speed')
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.save.coins).toBe(500 - UPGRADE_SPEED_PRICES[1])
-    expect(result.save.upgrades).toEqual({ speed: 2, revive: 1 })
+    expect(result.save.upgrades).toEqual({ speed: 2, future: 1 })
     expect(result.save.runs).toBe(4)
-    expect(save.upgrades).toEqual({ speed: 1, revive: 1 })
+    expect(save.upgrades).toEqual({ speed: 1, future: 1 })
+  })
+
+  it('a one-time purchase is bought once, then refused as at the top', () => {
+    const save: Save = { ...emptySave(), coins: 2000 }
+    const revive = buyUpgrade(save, 'revive')
+    if (!revive.ok) throw new Error(revive.reason)
+    expect(revive.save.coins).toBe(2000 - UPGRADE_REVIVE_PRICES[0])
+    expect(upgradeLevels(revive.save).revive).toBe(1)
+    expect(buyUpgrade(revive.save, 'revive')).toEqual({ ok: false, reason: 'top' })
+    const reroll = buyUpgrade(revive.save, 'reroll')
+    if (!reroll.ok) throw new Error(reroll.reason)
+    expect(reroll.save.coins).toBe(2000 - UPGRADE_REVIVE_PRICES[0] - UPGRADE_REROLL_PRICES[0])
+    expect(reroll.save.upgrades).toEqual({ revive: 1, reroll: 1 })
+    expect(buyUpgrade({ ...emptySave(), coins: UPGRADE_REROLL_PRICES[0] - 1 }, 'reroll')).toEqual({ ok: false, reason: 'coins' })
   })
 
   it('exactly the price is enough; one coin short is refused', () => {

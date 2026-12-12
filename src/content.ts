@@ -61,7 +61,10 @@ export interface UpgradeText {
   readonly name: string
   /** What it does, at most about 40 characters. */
   readonly text: string
-  /** After its bonus, such as "חיים" ("+20 חיים"); the speed and XP bonuses are shares ("+8%"). */
+  /**
+   * After its bonus, such as "חיים" ("+20 חיים"); the speed and XP bonuses are shares ("+8%"). For
+   * the one-time purchases (revive, reroll) it is the whole line, such as "פעם אחת בכל ריצה".
+   */
   readonly unit: string
 }
 
@@ -178,5 +181,7 @@ export const CONTENT: Content = {
     health: { name: 'לב חזק', text: 'יותר חיים בתחילת כל ריצה', unit: 'חיים' },
     speed: { name: 'נעלי ריצה', text: 'חאגאי הולך מהר יותר', unit: 'מהירות' },
     xp: { name: 'ראש פתוח', text: 'כל השקט שווה יותר, רמות מהר יותר', unit: 'שקט' },
+    revive: { name: 'קם מהדשא', text: 'בחיים 0 חאגאי קם עם חצי חיים', unit: 'פעם אחת בכל ריצה' },
+    reroll: { name: 'חלוקה מחדש', text: 'מחלקים שוב את קלפי הרמה', unit: 'פעם אחת בכל ריצה' },
   },
 }

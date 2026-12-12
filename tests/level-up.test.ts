@@ -3,7 +3,7 @@ import { CONTENT, type CardContent } from '../src/content.ts'
 import { RUN_CONFIG, type RunConfig } from '../src/game/run.ts'
 import { LEVEL_UP_TAP_DELAY, PASSIVE_LEVELS, WEAPON_LEVELS } from '../src/game/tuning.ts'
 import type { Choice, Offer } from '../src/game/types.ts'
-import { cardView, levelUpView, pickAllowed, pipsLabel } from '../src/ui/level-up.ts'
+import { cardView, dealKey, levelUpView, pickAllowed, pipsLabel } from '../src/ui/level-up.ts'
 
 describe('pickAllowed', () => {
   it('waits 0.4 s', () => {
@@ -188,6 +188,33 @@ describe('levelUpView', () => {
     const view = levelUpView(choice, RUN_CONFIG)
     expect(view.level).toBe(7)
     expect(view.cards.map((c) => c.key)).toEqual(['passive:lungs:1', 'weapon:card:2', 'filler:vacuum'])
+    expect(view.reroll).toBe(false)
+  })
+
+  it('shows the reroll button only with a reroll left', () => {
+    const choice: Choice = { level: 3, offers: [{ kind: 'filler', id: 'rage' }] }
+    expect(levelUpView(choice, RUN_CONFIG, CONTENT.cards, () => null, 1).reroll).toBe(true)
+    expect(levelUpView(choice, RUN_CONFIG, CONTENT.cards, () => null, 0).reroll).toBe(false)
+  })
+})
+
+describe('dealKey', () => {
+  const offers: Offer[] = [
+    { kind: 'weapon', id: 'card', level: 2 },
+    { kind: 'filler', id: 'health' },
+  ]
+  const view = (level: number, list: Offer[], rerolls: number) =>
+    levelUpView({ level, offers: list }, RUN_CONFIG, CONTENT.cards, () => null, rerolls)
+
+  it('is equal for the same deal shown again', () => {
+    expect(dealKey(view(4, offers, 1))).toBe(dealKey(view(4, offers, 1)))
+  })
+
+  it('differs for a new level, new cards, or the same cards dealt again by the reroll (its button gone)', () => {
+    const shown = dealKey(view(4, offers, 1))
+    expect(dealKey(view(5, offers, 1))).not.toBe(shown)
+    expect(dealKey(view(4, [offers[1], offers[0]], 1))).not.toBe(shown)
+    expect(dealKey(view(4, offers, 0))).not.toBe(shown)
   })
 })
 

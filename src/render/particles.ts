@@ -481,7 +481,7 @@ export interface BurstPlaces {
 /**
  * Emits the bursts for a step's events, in order: flecks at each of the first PARTICLE_KILL_BURSTS
  * kill places, sparks off Hagy when he's hurt, confetti round him on a level-up and (bigger) on an
- * evolution, embers as Hagy Mode starts, confetti where a boss went down (two bursts off The
+ * evolution, embers as Hagy Mode starts (and as a revive brings him back), confetti where a boss went down (two bursts off The
  * Choir's head), flecks in its colours where a street object broke, green sparks off Hagy when he
  * eats (not for the level-up's health filler: its cards already burst), a ring of sparks off
  * him for a magnet, and gold confetti where an opened chest lay. The rest add nothing. Allocates
@@ -513,6 +513,7 @@ export function emitEvents(
         emit(system, 'evolve', hx, hy, HAGY_HEIGHT, effects, random)
         break
       case 'rageStart':
+      case 'revive':
         emit(system, 'rage', hx, hy, HAGY_HEIGHT, effects, random)
         break
       case 'bossDown':

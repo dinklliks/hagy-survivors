@@ -288,12 +288,13 @@ describe('emitEvents', () => {
     expect(liveCount(many)).toBe(PARTICLE_KILL_BURSTS * burstSize('kill', FULL))
   })
 
-  it('bursts round Hagy for a hit, a level-up, an evolution and Hagy Mode', () => {
+  it('bursts round Hagy for a hit, a level-up, an evolution, Hagy Mode and a revive', () => {
     const cases: [GameEvent, BurstKind][] = [
       [{ type: 'hurt', damage: 5, health: 50 }, 'hurt'],
       [{ type: 'levelUp', level: 2, offers: [] }, 'levelUp'],
       [{ type: 'evolve', weapon: 'card', evolved: 'red-card' }, 'evolve'],
       [{ type: 'rageStart', cleared: 0 }, 'rage'],
+      [{ type: 'revive', health: 50, cleared: 3, radius: 3 }, 'rage'],
     ]
     for (const [event, kind] of cases) {
       const system = createParticles()
