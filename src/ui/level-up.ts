@@ -313,6 +313,13 @@ const ICONS: Record<CardIcon, string> = {
       <circle cx="9" cy="40" r="2.4" />
       <circle cx="39" cy="40" r="2.4" />
     </g>`,
+  coins: `
+    <ellipse cx="20" cy="33" rx="13" ry="5" fill="#d9a514" stroke="${INK}" stroke-width="2.2" />
+    <ellipse cx="20" cy="29" rx="13" ry="5" fill="#ffd23f" stroke="${INK}" stroke-width="2.2" />
+    <ellipse cx="20" cy="25" rx="13" ry="5" fill="#ffd23f" stroke="${INK}" stroke-width="2.2" />
+    <circle cx="31" cy="17" r="11" fill="#ffd23f" stroke="${INK}" stroke-width="2.4" />
+    <circle cx="31" cy="17" r="6.5" fill="none" stroke="#d9a514" stroke-width="2" />
+    <path d="M25 11c2-2 4-2.6 6-2.6" stroke="rgb(255 255 255 / 0.8)" stroke-width="2.4" stroke-linecap="round" fill="none" />`,
 }
 
 const STAR_ICON = `<svg class="lu-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z" /></svg>`

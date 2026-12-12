@@ -529,6 +529,21 @@ export const PASSIVE_LEVELS = 5
 export const FILLER_HEALTH = 30
 /** The rage filler card adds this share of a full meter (capped at full). */
 export const FILLER_RAGE = 0.35
+/** The coins filler card adds this many coins to the run's pay; a chest with nothing else to give, the same. */
+export const FILLER_COINS = 15
+
+// ---------- Coins (progress/economy.ts) ----------
+// Paid when a run ends, win or lose, on top of the coins found during it. Tuned with the shop's
+// prices (task 34). Rough guide: 350 kills in a lost 3-minute run with one mini-boss pay about 90.
+
+/** One coin per this many shouters silenced (rounded down). */
+export const KILLS_PER_COIN = 10
+/** Coins per full minute survived. */
+export const COINS_PER_MINUTE = 10
+/** Coins per boss beaten (the mini-bosses and The Choir). */
+export const COINS_PER_BOSS = 25
+/** Beating The Choir adds this. */
+export const COINS_WIN_BONUS = 150
 
 // ---------- Rage and Hagy Mode ----------
 

@@ -151,7 +151,17 @@ describe('slotsForStep', () => {
     x: new Float64Array(4),
     y: new Float64Array(4),
   })
-  const result = (won: boolean): RunResult => ({ won, elapsed: 90_000, level: 4, kills: 30, weapons: ['card'] })
+  const result = (won: boolean): RunResult => ({
+    won,
+    elapsed: 90_000,
+    level: 4,
+    kills: 30,
+    hitsTaken: 2,
+    evolutions: 0,
+    bossesBeaten: 0,
+    coins: 0,
+    weapons: ['card'],
+  })
 
   it('a quiet step sounds nothing', () => {
     expect(slotsForStep([])).toEqual([])

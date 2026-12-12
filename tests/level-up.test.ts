@@ -135,7 +135,7 @@ describe('cardView', () => {
   })
 
   it('fillers: a bonus badge, no pips', () => {
-    for (const id of ['health', 'rage', 'vacuum'] as const) {
+    for (const id of ['health', 'rage', 'vacuum', 'coins'] as const) {
       const view = cardView({ kind: 'filler', id }, RUN_CONFIG)
       expect(view.tone).toBe('filler')
       expect(view.icon).toBe(id)

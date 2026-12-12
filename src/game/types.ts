@@ -141,13 +141,15 @@ export type HealSource = 'food' | 'filler' | 'chest'
 
 /**
  * What an opened chest gave (chest.ts): a ready evolution (`weapon` turned into `evolved`), one
- * level on a weapon or passive he holds (`level` is its new level), or health (`amount` given).
+ * level on a weapon or passive he holds (`level` is its new level), health (`amount` given), or,
+ * with no health to give, coins (`amount` added to the run's coins).
  */
 export type ChestReward =
   | { readonly kind: 'evolve'; readonly weapon: WeaponId; readonly evolved: EvolvedWeaponId }
   | { readonly kind: 'weapon'; readonly id: WeaponId; readonly level: number }
   | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
   | { readonly kind: 'health'; readonly amount: number }
+  | { readonly kind: 'coins'; readonly amount: number }
 
 // ---------- Weapons ----------
 
@@ -228,8 +230,8 @@ export interface VarLevel extends WeaponLevel {
 
 // ---------- Offers ----------
 
-/** The small rewards that fill a level-up with fewer than 3 real choices (coins join in task 33). */
-export type FillerId = 'health' | 'rage' | 'vacuum'
+/** The small rewards that fill a level-up with fewer than 3 real choices. */
+export type FillerId = 'health' | 'rage' | 'vacuum' | 'coins'
 
 /** One level-up card. */
 export type Offer =
@@ -239,7 +241,7 @@ export type Offer =
   | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
   /** A weapon at its top level whose partner passive he holds turns into its evolved form. */
   | { readonly kind: 'evolve'; readonly id: WeaponId }
-  /** A small reward: some health, a rage top-up, or every "שקט" token on the street flying to him. */
+  /** A small reward: some health, a rage top-up, every "שקט" token on the street flying to him, or a few coins. */
   | { readonly kind: 'filler'; readonly id: FillerId }
 
 /** An open level-up: the level just reached and its 3 different cards, until one is picked. */
@@ -263,7 +265,10 @@ export type StepInput = readonly InputAction[]
 
 // ---------- Results ----------
 
-/** How a run ended, for the result screen (and later the coins, the save and the share card). */
+/**
+ * How a run ended: its summary, for the result screen, the coins and the lifetime stats
+ * (progress/economy.ts) and later the share card.
+ */
 export interface RunResult {
   /** True only for beating The Choir (choir.ts); health 0 is a loss. */
   readonly won: boolean
@@ -273,6 +278,14 @@ export interface RunResult {
   readonly level: number
   /** Shouters he silenced. */
   readonly kills: number
+  /** Hits that cost him health (a touch, a shout, a letter), however much each cost. Healing doesn't undo one. */
+  readonly hitsTaken: number
+  /** Weapons that evolved, by a card or a chest. */
+  readonly evolutions: number
+  /** Bosses that went down (the mini-bosses and The Choir). */
+  readonly bossesBeaten: number
+  /** Coins found during the run (the coins filler, a chest with nothing else to give), before the run's own pay. */
+  readonly coins: number
   /** The weapons he held, by id, in the order he got them (an evolved one by its evolved id). */
   readonly weapons: readonly (WeaponId | EvolvedWeaponId)[]
 }

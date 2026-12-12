@@ -5,6 +5,8 @@
 // layer (ui/level-up.ts, under the HUD); here that screen shows nothing. The result has two forms:
 // a loss (a red card, "הרחוב ניצח") and a win over The Choir (a golden card in a burst of rays,
 // confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם" (`resultView`).
+// Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
+// the coins it paid and how many are in the bank now (`payView`).
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -60,6 +62,19 @@ export interface ResultView {
   readonly tagline: string
 }
 
+/** What a run paid and the coins saved after it, for the result screen's coins line. */
+export interface ResultPay {
+  /** Coins the run paid (found coins included). */
+  readonly coins: number
+  /** Coins in the save once the run's are added. */
+  readonly bank: number
+}
+
+/** The coins line's words: "+85" (shown left to right) and "בקופה: 1240". */
+export function payView(pay: ResultPay): { readonly earned: string; readonly bank: string } {
+  return { earned: `+${pay.coins}`, bank: `בקופה: ${pay.bank}` }
+}
+
 /** A loss: the street got him (this time). A win: The Choir is silenced. */
 export function resultView(result: RunResult): ResultView {
   return result.won
@@ -81,6 +96,8 @@ export interface Screens {
   show(screen: Screen): void
   /** Show the mute button as on or off. */
   setMuted(muted: boolean): void
+  /** What the run that just ended paid, for the result screen; `null` hides the coins line. */
+  setPay(pay: ResultPay | null): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -152,6 +169,12 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         <div class="result-stat"><dt>רמה</dt><dd class="result-level">1</dd></div>
         <div class="result-stat"><dt>הושתקו</dt><dd class="result-kills">0</dd></div>
       </dl>
+      <p class="result-coins" hidden>
+        <span class="coin-icon" aria-hidden="true"></span>
+        <span class="result-earned" dir="ltr">+0</span>
+        <span>מטבעות</span>
+        <span class="result-bank"></span>
+      </p>
       <button type="button" class="screen-button again-button">${AGAIN_ICON}<span>עוד פעם</span></button>
     </section>`
   const start = el.querySelector<HTMLElement>('.screen-start')!
@@ -166,6 +189,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const resultTime = el.querySelector<HTMLElement>('.result-time')!
   const resultLevel = el.querySelector<HTMLElement>('.result-level')!
   const resultKills = el.querySelector<HTMLElement>('.result-kills')!
+  const resultCoins = el.querySelector<HTMLElement>('.result-coins')!
+  const resultEarned = el.querySelector<HTMLElement>('.result-earned')!
+  const resultBank = el.querySelector<HTMLElement>('.result-bank')!
   const startButton = el.querySelector<HTMLButtonElement>('.start-button')!
   const resumeButton = el.querySelector<HTMLButtonElement>('.resume-button')!
   const againButton = el.querySelector<HTMLButtonElement>('.again-button')!
@@ -221,5 +247,12 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       if (!isTouch && screen.kind === 'result') againButton.focus({ preventScroll: true })
     },
     setMuted: mute.setMuted,
+    setPay(pay) {
+      resultCoins.hidden = pay === null
+      if (pay === null) return
+      const view = payView(pay)
+      resultEarned.textContent = view.earned
+      resultBank.textContent = view.bank
+    },
   }
 }

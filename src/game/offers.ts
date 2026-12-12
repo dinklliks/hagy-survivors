@@ -15,6 +15,7 @@
 import { PASSIVE_IDS, givePassive, passiveLevel, statsFor } from './passives.ts'
 import type { Run } from './run.ts'
 import {
+  FILLER_COINS,
   FILLER_HEALTH,
   FILLER_RAGE,
   MAX_PASSIVES,
@@ -38,6 +39,8 @@ export interface OfferTuning {
   readonly fillerHealth: number
   /** Share of a full rage meter the rage filler adds (capped at full). */
   readonly fillerRage: number
+  /** Coins the coins filler adds to the run's coins (and a chest with nothing else to give). */
+  readonly fillerCoins: number
 }
 
 export const OFFER_TUNING: OfferTuning = {
@@ -46,10 +49,11 @@ export const OFFER_TUNING: OfferTuning = {
   passiveLevels: PASSIVE_LEVELS,
   fillerHealth: FILLER_HEALTH,
   fillerRage: FILLER_RAGE,
+  fillerCoins: FILLER_COINS,
 }
 
 /** The fillers, in a fixed order (the draw among them is seeded). */
-export const FILLER_IDS: readonly FillerId[] = ['health', 'rage', 'vacuum']
+export const FILLER_IDS: readonly FillerId[] = ['health', 'rage', 'vacuum', 'coins']
 
 /** A short stable key for an offer, equal for equal offers (tests, the replay digest, UI keys). */
 export function offerKey(offer: Offer): string {
@@ -162,7 +166,10 @@ export function pairHint(
   }
 }
 
-/** Gives Hagy what `offer` says. An evolution sends `evolve`; the health filler sends `heal` when it gave any. */
+/**
+ * Gives Hagy what `offer` says. An evolution counts toward the run's evolutions and sends `evolve`;
+ * the health filler sends `heal` when it gave any; the coins filler adds to the run's coins.
+ */
 export function applyOffer(run: Run, offer: Offer): void {
   switch (offer.kind) {
     case 'weapon': {
@@ -182,6 +189,7 @@ export function applyOffer(run: Run, offer: Offer): void {
       const evolved = run.config.weapons[offer.id].evolved
       if (weapon === undefined || weapon.evolved || evolved === null) break
       weapon.evolved = true
+      run.evolutions++
       // The new form goes at once: the pick is the big moment, so it shows right away.
       weapon.cooldown = 0
       run.events.push({ type: 'evolve', weapon: weapon.id, evolved })
@@ -208,6 +216,9 @@ function applyFiller(run: Run, id: FillerId): void {
       break
     case 'vacuum':
       vacuumXp(run.tokens, config.xp)
+      break
+    case 'coins':
+      run.coins += config.offers.fillerCoins
       break
   }
 }

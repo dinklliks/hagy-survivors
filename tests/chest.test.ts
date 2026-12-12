@@ -8,10 +8,11 @@ import { NO_OBJECTS } from '../src/game/objects.ts'
 import { openChoice } from '../src/game/offers.ts'
 import { givePassive, statsFor } from '../src/game/passives.ts'
 import { createRng } from '../src/game/rng.ts'
-import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
+import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, runResult, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
   ENEMY_KINDS,
+  FILLER_COINS,
   FILLER_HEALTH,
   LEGS_SPEED,
   LOOT_CHEST_LIMIT,
@@ -97,6 +98,7 @@ describe('what a chest gives', () => {
     run.hagy.health = MAX - 50
     expect(openChest(run)).toEqual({ kind: 'evolve', weapon: 'card', evolved: 'red-card' })
     expect(run.weapons[0]).toMatchObject({ id: 'card', evolved: true, cooldown: 0 })
+    expect(run.evolutions).toBe(1)
     expect(run.weapons[1].level).toBe(1)
     expect(run.hagy.health).toBe(MAX - 50)
     expect(run.events).toEqual([
@@ -150,18 +152,27 @@ describe('what a chest gives', () => {
     expect(near.hagy.health).toBe(MAX)
   })
 
-  it('with nothing to give (everything full, full health or a crumb missing) it opens to nothing', () => {
+  it('otherwise (everything full, full health or a crumb missing) coins, the filler’s amount, into the run’s coins', () => {
     const run = holding(
       7,
       [{ id: 'card', level: 3, evolved: true }, { id: 'steam', level: WEAPON_LEVELS }],
       [{ id: 'lungs', level: PASSIVE_LEVELS }],
     )
     expect(chestLevels(run)).toEqual([])
-    expect(openChest(run)).toBeNull()
+    const coins = { kind: 'coins', amount: FILLER_COINS }
+    expect(openChest(run)).toEqual(coins)
+    expect(run.coins).toBe(FILLER_COINS)
     run.hagy.health = MAX - 0.5
-    expect(openChest(run)).toBeNull()
-    expect(run.events).toEqual([])
+    expect(openChest(run)).toEqual(coins)
+    expect(run.coins).toBe(2 * FILLER_COINS)
+    expect(run.hagy.health).toBe(MAX - 0.5)
+    // No heal: only the `chest` events, one per chest.
+    expect(run.events).toEqual([
+      { type: 'chest', reward: coins, x: run.hagy.x, y: run.hagy.y },
+      { type: 'chest', reward: coins, x: run.hagy.x, y: run.hagy.y },
+    ])
     expect(run.weapons.map((w) => w.level)).toEqual([3, WEAPON_LEVELS])
+    expect(runResult(run, false).coins).toBe(2 * FILLER_COINS)
   })
 })
 
@@ -306,21 +317,17 @@ describe('opening a chest in a run', () => {
     expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
   })
 
-  it('with everything full and full health it stays, then opens after a hit', () => {
+  it('with everything full and full health it never stays on the ground: it opens to coins', () => {
     const run = createRun(15, BARE)
     chestUnder(run)
-    expect(chests(collect(run, 30))).toEqual([])
-    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(1)
-    // A shouter touching him: the hit comes after the loot's turn, so the chest opens next step.
-    const kid = kindIndex('kid')
-    spawnEnemy(run.enemies, kid, run.hagy.x + 0.3, run.hagy.y, run.config.crowd.kinds)
-    const hit = collect(run, 1)
-    const damage = ENEMY_KINDS[kid].damage
-    expect(hit.filter((e) => e.type === 'hurt')).toEqual([{ type: 'hurt', damage, health: MAX - damage }])
-    expect(chests(hit)).toEqual([])
-    const after = collect(run, 1)
-    expect(chests(after)).toEqual([{ kind: 'health', amount: damage }])
-    expect(run.hagy.health).toBe(MAX)
+    expect(chests(collect(run, 1))).toEqual([{ kind: 'coins', amount: FILLER_COINS }])
+    expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
+    expect(run.coins).toBe(FILLER_COINS)
+    // Hurt, the next one heals instead.
+    run.hagy.health = MAX - 20
+    chestUnder(run)
+    expect(chests(collect(run, 1))).toEqual([{ kind: 'health', amount: 20 }])
+    expect(run.coins).toBe(FILLER_COINS)
     expect(liveLoot(run.loot, LOOT_CHEST)).toBe(0)
   })
 })
@@ -371,6 +378,10 @@ describe('bosses leave chests', () => {
       [-13, -15],
       [14, -12],
     ])
+    // Each fall counts as a boss beaten, once.
+    expect(run.bossesBeaten).toBe(2)
+    playTo(run, run.elapsed + 1000)
+    expect(run.bossesBeaten).toBe(2)
   })
 
   it('The Choir leaves none (checked by kind)', () => {

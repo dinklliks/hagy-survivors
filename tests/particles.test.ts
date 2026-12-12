@@ -409,7 +409,7 @@ describe('emitEvents', () => {
       { type: 'hagiEnd' },
       { type: 'wave', wave: 1, arrives: null },
       { type: 'bossWarning', boss: 'choir', lead: 3000 },
-      { type: 'runOver', result: { won: false, elapsed: 1000, level: 1, kills: 0, weapons: [] } },
+      { type: 'runOver', result: { won: false, elapsed: 1000, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, weapons: [] } },
     ]
     emitEvents(system, quiet, AT, FULL, half)
     emitEvents(system, [], AT, FULL, half)

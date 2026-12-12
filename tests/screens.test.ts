@@ -1,8 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Choice, RunResult } from '../src/game/types.ts'
-import { resultView, screenFor } from '../src/ui/screens.ts'
+import { payView, resultView, screenFor } from '../src/ui/screens.ts'
 
-const LOSS: RunResult = { won: false, elapsed: 154_000, level: 1, kills: 0, weapons: [] }
+const LOSS: RunResult = {
+  won: false,
+  elapsed: 154_000,
+  level: 1,
+  kills: 0,
+  hitsTaken: 4,
+  evolutions: 0,
+  bossesBeaten: 0,
+  coins: 0,
+  weapons: [],
+}
 const CHOICE: Choice = {
   level: 4,
   offers: [
@@ -60,7 +70,17 @@ describe('screenFor', () => {
 })
 
 describe('resultView', () => {
-  const WIN: RunResult = { won: true, elapsed: 452_000, level: 21, kills: 1840, weapons: ['red-card', 'final-whistle'] }
+  const WIN: RunResult = {
+    won: true,
+    elapsed: 452_000,
+    level: 21,
+    kills: 1840,
+    hitsTaken: 12,
+    evolutions: 2,
+    bossesBeaten: 3,
+    coins: 15,
+    weapons: ['red-card', 'final-whistle'],
+  }
 
   it('a loss: the street won, this time', () => {
     expect(resultView(LOSS)).toEqual({ won: false, title: 'הרחוב ניצח', tagline: 'הפעם. חאגאי עוד יחזור.' })
@@ -84,5 +104,15 @@ describe('resultView', () => {
       expect(view.title.length).toBeLessThanOrEqual(12)
       expect(view.tagline.length).toBeLessThanOrEqual(40)
     }
+  })
+})
+
+describe('payView', () => {
+  it('the coins a run paid, with a plus, and the bank after it', () => {
+    expect(payView({ coins: 85, bank: 1240 })).toEqual({ earned: '+85', bank: 'בקופה: 1240' })
+  })
+
+  it('a run that paid nothing still shows +0', () => {
+    expect(payView({ coins: 0, bank: 0 })).toEqual({ earned: '+0', bank: 'בקופה: 0' })
   })
 })

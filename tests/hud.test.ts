@@ -257,6 +257,13 @@ describe('the chest’s banner', () => {
     expect(words.evolve).toBe('אבולוציה!')
   })
 
+  it('coins: "+15" under "מטבעות", in gold, kept left to right', () => {
+    const view = chestBanner({ kind: 'coins', amount: 15 }, cards, words)!
+    expect(view).toEqual({ tone: 'chest', small: 'מטבעות', big: '\u2066+15\u2069' })
+    expect(plain(view.big)).toBe('+15')
+    expect(words.coins).toBe('מטבעות')
+  })
+
   it('health puts up nothing (the heal sign shows it)', () => {
     expect(chestBanner({ kind: 'health', amount: 30 }, cards, words)).toBeNull()
   })

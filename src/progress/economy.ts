@@ -1,0 +1,90 @@
+// Coins and the lifetime stats, settled once when a run ends (win or lose), never during one: a
+// run the browser drops in the background is gone with its coins (accepted for 7-minute runs).
+//
+// A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
+// per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
+// found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
+// the run's counts and one more run to a save (pure); `settleRun` loads the save, records the run
+// and writes it back through `KeyValueStorage`.
+
+import type { RunResult } from '../game/types.ts'
+import { COINS_PER_BOSS, COINS_PER_MINUTE, COINS_WIN_BONUS, KILLS_PER_COIN } from '../game/tuning.ts'
+import type { KeyValueStorage } from '../storage.ts'
+import { loadSave, writeSave, type Save } from './save.ts'
+
+/** What a run pays, so places (and tests) can pass changed copies. */
+export interface EconomyTuning {
+  /** One coin per this many shouters silenced (rounded down). */
+  readonly killsPerCoin: number
+  /** Coins per full minute survived. */
+  readonly perMinute: number
+  /** Coins per boss beaten. */
+  readonly perBoss: number
+  /** Added for a win. */
+  readonly winBonus: number
+}
+
+export const ECONOMY: EconomyTuning = {
+  killsPerCoin: KILLS_PER_COIN,
+  perMinute: COINS_PER_MINUTE,
+  perBoss: COINS_PER_BOSS,
+  winBonus: COINS_WIN_BONUS,
+}
+
+/** A whole, non-negative count from a number that may be fractional, negative or not finite. */
+function whole(n: number): number {
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+}
+
+/** The coins a run pays when it ends, found coins included: a whole number, 0 or more. */
+export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): number {
+  const kills = tuning.killsPerCoin > 0 ? whole(result.kills / tuning.killsPerCoin) : 0
+  const minutes = whole(result.elapsed / 60_000)
+  return (
+    kills +
+    whole(minutes * tuning.perMinute) +
+    whole(result.bossesBeaten * tuning.perBoss) +
+    (result.won ? whole(tuning.winBonus) : 0) +
+    whole(result.coins)
+  )
+}
+
+/** `save` with a finished run added: its coins, its counts in the lifetime stats, one more run. */
+export function recordRun(save: Save, result: RunResult, coins: number = coinsFor(result)): Save {
+  const stats = save.stats
+  return {
+    ...save,
+    coins: save.coins + whole(coins),
+    stats: {
+      kills: stats.kills + whole(result.kills),
+      hitsTaken: stats.hitsTaken + whole(result.hitsTaken),
+      evolutions: stats.evolutions + whole(result.evolutions),
+      bossesBeaten: stats.bossesBeaten + whole(result.bossesBeaten),
+      wins: stats.wins + (result.won ? 1 : 0),
+      timePlayed: stats.timePlayed + Math.max(0, result.elapsed),
+      bestLevel: Math.max(stats.bestLevel, whole(result.level)),
+    },
+    runs: save.runs + 1,
+  }
+}
+
+/** A run settled into the save. */
+export interface Settled {
+  /** What the run paid (found coins included). */
+  readonly coins: number
+  /** The save with the run in it (what was written, or would have been). */
+  readonly save: Save
+  /** False when nothing could be written (no storage, a full or blocked one, a newer game's save). */
+  readonly saved: boolean
+}
+
+/** Loads the save, adds the run that just ended (`recordRun`) and writes it back. Call once per run. */
+export function settleRun(
+  storage: KeyValueStorage | undefined,
+  result: RunResult,
+  tuning: EconomyTuning = ECONOMY,
+): Settled {
+  const coins = coinsFor(result, tuning)
+  const save = recordRun(loadSave(storage), result, coins)
+  return { coins, save, saved: writeSave(storage, save) }
+}

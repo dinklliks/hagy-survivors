@@ -368,7 +368,7 @@ describe('losing', () => {
     collect(run, 10, 16)
     place(run, KID, 0.7)
     const events = step(run, 16, NONE, FULL_LIMITS)
-    const result = { won: false, elapsed: 176, level: 1, kills: 0, weapons: [] }
+    const result = { won: false, elapsed: 176, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, weapons: [] }
     expect(events).toEqual([
       { type: 'hurt', damage: kid.damage, health: 0 },
       { type: 'runOver', result },
@@ -385,6 +385,8 @@ describe('losing', () => {
     for (let i = 0; i < 1000 && run.result === null; i++) events.push(...step(run, 16, NONE, FULL_LIMITS))
     const hits = Math.ceil(HAGY_TUNING.maxHealth / megaphone.damage)
     expect(hurts(events).length).toBe(hits)
+    expect(run.hitsTaken).toBe(hits)
+    expect(run.result?.hitsTaken).toBe(hits)
     expect(events.at(-1)?.type).toBe('runOver')
     expect(events.filter((e) => e.type === 'runOver').length).toBe(1)
     // One hit per protection window: at least (hits - 1) × 500 ms passed.
@@ -414,7 +416,17 @@ describe('losing', () => {
     run.hagy.health = 1
     place(run, KID, 0.7)
     step(run, 20, NONE, FULL_LIMITS)
-    expect(run.result).toEqual({ won: false, elapsed: 2020, level: 1, kills: 0, weapons: [] })
+    expect(run.result).toEqual({
+      won: false,
+      elapsed: 2020,
+      level: 1,
+      kills: 0,
+      hitsTaken: 1,
+      evolutions: 0,
+      bossesBeaten: 0,
+      coins: 0,
+      weapons: [],
+    })
   })
 })
 

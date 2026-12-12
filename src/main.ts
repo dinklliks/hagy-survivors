@@ -9,7 +9,9 @@
 // banner for a level or an evolution (a longer, larger one); its health shows only as the heal
 // sign. A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
 // "+25 <food>" sign. Beating The Choir ends the run with
-// `runOver` like a loss, and the result screen shows its win form. Each step's events sound their
+// `runOver` like a loss, and the result screen shows its win form. Either way, right then and only
+// then, the run is settled into the save (progress/economy.ts: its coins, the lifetime stats, one
+// more run) and the result screen shows the coins it paid. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -28,7 +30,7 @@ import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { createRun, step, type Run } from './game/run.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, ChestReward, GameEvent } from './game/types.ts'
+import type { BossKindId, ChestReward, GameEvent, RunResult } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -46,6 +48,8 @@ import {
 } from './render/particles.ts'
 import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
 import { createScene } from './render/scene.ts'
+import { settleRun } from './progress/economy.ts'
+import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
@@ -96,7 +100,7 @@ const loop = createLoop(
     for (const slot of slotsForStep(events, stepSlots)) audio.play(slot)
     audio.setChantGain(chantGain(liveCount(run.enemies)))
     for (const event of events) {
-      if (event.type === 'runOver') loop.stop()
+      if (event.type === 'runOver') endRun(event.result)
       else if (event.type === 'levelUp') offerCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
       else if (event.type === 'chest') showChestBanner(event.reward)
@@ -159,6 +163,16 @@ function draw(): void {
     boss === null ? null : bossName(CONTENT.bosses, boss),
     bossHealthShare(run),
   )
+}
+
+/**
+ * The run is over: settle it into the save (its coins, the lifetime stats, the run count; never
+ * during a run) and show what it paid on the result screen, which the loop's stop brings up.
+ */
+function endRun(result: RunResult): void {
+  const settled = settleRun(defaultStorage(), result)
+  screens.setPay({ coins: settled.coins, bank: settled.save.coins })
+  loop.stop()
 }
 
 /** The crowd's next wave (a short banner) or a boss's warning (until it arrives). */

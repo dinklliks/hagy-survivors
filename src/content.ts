@@ -39,7 +39,7 @@ export interface CardText {
 /**
  * The words of the banner a mini-boss's chest puts up when Hagy opens it. A level reads
  * "+1 <item's card name>" over "<level> <n>"; an evolution `evolve` over the evolved form's card
- * name. Health puts up no banner (the heal sign under the health bar shows it). Short: one line on
+ * name; coins "+15" under `coins`. Health puts up no banner (the heal sign under the health bar shows it). Short: one line on
  * a 320 px phone.
  */
 export interface ChestWords {
@@ -47,6 +47,8 @@ export interface ChestWords {
   readonly evolve: string
   /** Before the new level's number, such as "רמה" ("רמה 3"). */
   readonly level: string
+  /** Over the coins it gave ("+15"), such as "מטבעות". */
+  readonly coins: string
 }
 
 /** The words on every level-up card, by what the card gives. */
@@ -143,6 +145,7 @@ export const CONTENT: Content = {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },
       rage: { name: 'עוד עצבים', text: 'ממלא חלק ממד העצבים' },
       vacuum: { name: 'שקט כללי', text: 'כל השקט ברחוב עף לחאגאי' },
+      coins: { name: 'קופת מטבעות', text: 'עוד קצת מטבעות לסוף הריצה' },
     },
   },
   foods: {
@@ -153,5 +156,6 @@ export const CONTENT: Content = {
   chest: {
     evolve: 'אבולוציה!',
     level: 'רמה',
+    coins: 'מטבעות',
   },
 }

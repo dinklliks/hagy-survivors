@@ -115,7 +115,8 @@ const LTR = (text: string): string => `\u2066${text}\u2069`
  * The banner for what an opened chest gave (`reward`), with the items' names from `cards` and the
  * banner's own `words` (content.ts): a level is "+1 <item's name>" (big) under "<level> <n>", its
  * new level; an evolution is `words.evolve` ("אבולוציה!") over the evolved form's name, `grand`.
- * Health gives `null`: no banner, the heal sign shows it. A name content.ts lacks shows its id.
+ * Coins are "+15" (big) under `words.coins`. Health gives `null`: no banner, the heal sign shows
+ * it. A name content.ts lacks shows its id.
  */
 export function chestBanner(reward: ChestReward, cards: CardContent, words: ChestWords): BannerView | null {
   const named = (text: { readonly name: string } | undefined, id: string): string => text?.name.trim() || id
@@ -127,6 +128,8 @@ export function chestBanner(reward: ChestReward, cards: CardContent, words: Ches
       const text = reward.kind === 'weapon' ? cards.weapons[reward.id] : cards.passives[reward.id]
       return { tone: 'chest', small: `${words.level} ${reward.level}`, big: `${LTR('+1')} ${named(text, reward.id)}` }
     }
+    case 'coins':
+      return { tone: 'chest', small: words.coins, big: LTR(`+${reward.amount}`) }
     case 'health':
       return null
   }

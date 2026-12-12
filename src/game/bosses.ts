@@ -65,7 +65,7 @@ function latestBoss(state: BossState): number {
 /**
  * The bosses' turn, after this step's hits (so a boss that went down is noticed before its slot
  * can be handed to a new shouter): every tracked boss found dead is forgotten, with a `bossDown`
- * event where it fell, in slot order, and a chest laid there (none for The Choir, whose fall ends
+ * event where it fell, in slot order, counted in `run.bossesBeaten`, and a chest laid there (none for The Choir, whose fall ends
  * the run before this turn; checked by kind all the same); if the shown one went, the bar moves to the latest arrival
  * still up. The next one's warning goes out `warning` ms before its time; at its time it appears
  * straight up the street from Hagy, on the
@@ -90,6 +90,7 @@ export function stepBosses(run: Run): number {
       if (pool.alive[i] === 0 && kind.boss) {
         const event: GameEvent = { type: 'bossDown', boss: kind.id as BossKindId, x: pool.x[i], y: pool.y[i] }
         run.events.push(event)
+        run.bossesBeaten++
         if (kind.id !== 'choir') placeLoot(run.loot, pool.x[i], pool.y[i], LOOT_CHEST, 0, run.config.loot)
       }
       state.arrival[i] = 0

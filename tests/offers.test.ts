@@ -14,7 +14,7 @@ import {
 import { PASSIVE_IDS, givePassive, passiveLevel, type OwnedPassive } from '../src/game/passives.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
-import { MAX_PASSIVES, MAX_WEAPONS, OFFER_COUNT, PASSIVE_LEVELS, WEAPON_LEVELS } from '../src/game/tuning.ts'
+import { FILLER_COINS, MAX_PASSIVES, MAX_WEAPONS, OFFER_COUNT, PASSIVE_LEVELS, WEAPON_LEVELS } from '../src/game/tuning.ts'
 import type { Offer } from '../src/game/types.ts'
 import { WEAPONS, WEAPON_IDS, giveWeapon } from '../src/game/weapons.ts'
 import { dropXp, liveTokens, xpToNext } from '../src/game/xp.ts'
@@ -263,17 +263,28 @@ describe('rollOffers', () => {
     }
   })
 
-  it('everything full: 3 fillers, each once, in a seeded order', () => {
+  it('the fillers are health, rage, the vacuum and coins', () => {
+    expect(FILLER_IDS).toEqual(['health', 'rage', 'vacuum', 'coins'])
+  })
+
+  it('everything full: 3 different fillers, drawn from all 4, in a seeded order', () => {
     const run = createRun(9, QUIET)
     maxedOut(run)
     run.weapons[0].evolved = true // no evolution left either
+    const all = new Set(FILLER_IDS.map((id) => `filler:${id}`))
     const seen = new Set<string>()
+    const shown = new Set<string>()
     for (let k = 0; k < 40; k++) {
       const offers = rollOffers(run)
       expect(offers.every((o) => o.kind === 'filler')).toBe(true)
-      expect(new Set(keys(offers))).toEqual(new Set(FILLER_IDS.map((id) => `filler:${id}`)))
+      expect(new Set(keys(offers)).size).toBe(OFFER_COUNT)
+      for (const key of keys(offers)) {
+        expect(all.has(key)).toBe(true)
+        shown.add(key)
+      }
       seen.add(keys(offers).join(','))
     }
+    expect(shown).toEqual(all) // coins come up too
     expect(seen.size).toBeGreaterThan(1) // the order is drawn, not fixed
 
     const a = createRun(9, QUIET)
@@ -327,6 +338,20 @@ describe('applyOffer', () => {
     run.weapons[0].level = WEAPON_LEVELS
     applyOffer(run, { kind: 'evolve', id: 'card' })
     expect(run.weapons).toMatchObject([{ id: 'card', level: WEAPON_LEVELS, evolved: true }])
+    expect(run.evolutions).toBe(1)
+    // Already evolved: nothing more happens, nothing more counts.
+    applyOffer(run, { kind: 'evolve', id: 'card' })
+    expect(run.evolutions).toBe(1)
+  })
+
+  it('coins add to the run’s coins, and send nothing', () => {
+    const run = createRun(1, QUIET)
+    expect(run.coins).toBe(0)
+    applyOffer(run, { kind: 'filler', id: 'coins' })
+    applyOffer(run, { kind: 'filler', id: 'coins' })
+    expect(run.coins).toBe(2 * OFFER_TUNING.fillerCoins)
+    expect(OFFER_TUNING.fillerCoins).toBe(FILLER_COINS)
+    expect(run.events).toEqual([])
   })
 
   it('health gives some back, never above max', () => {

@@ -8,9 +8,10 @@
 //    not evolved, or a passive below its top level, picked with one draw from the objects' stream
 //    (`run.objects.rng`, never `run.rng`, so a chest never shifts the cards), also through
 //    `applyOffer`;
-// 3. otherwise health, as much as the level-up health filler gives, with a `heal` from `chest`. If
-//    less than `loot.foodMinMissing` health is missing (food's rule, so a crumb of regen can't use
-//    one up) the chest isn't opened and stays on the ground until he is hurt.
+// 3. otherwise health, as much as the level-up health filler gives, with a `heal` from `chest`,
+//    when at least `loot.foodMinMissing` health is missing (food's rule);
+// 4. otherwise coins, as many as the level-up coins filler gives, added to the run's coins. So a
+//    chest always opens: it never stays on the ground.
 //
 // After 1 or 2 the run's numbers are recomputed (`run.stats = statsFor(run)`), as after a pick.
 // Opening sends `{ type: 'chest', reward, x, y }` (where the chest lay) after what the reward itself sent.
@@ -43,11 +44,10 @@ export function chestLevels(run: Run): ChestLevel[] {
 }
 
 /**
- * What a chest opened now would give, by the order above, or `null` when it would give nothing
- * (everything full and not enough health missing). Picking a level takes one draw from the
+ * What a chest opened now would give, by the order above. Picking a level takes one draw from the
  * objects' stream, so call this only to open a chest (`openChest`); the other rules draw nothing.
  */
-export function chestReward(run: Run): ChestReward | null {
+export function chestReward(run: Run): ChestReward {
   const evolution = readyEvolutions(run)[0]
   if (evolution !== undefined && evolution.kind === 'evolve') {
     const evolved = run.config.weapons[evolution.id].evolved
@@ -59,19 +59,17 @@ export function chestReward(run: Run): ChestReward | null {
   }
   const { hagy } = run
   const max = run.stats.hagy.maxHealth
-  if (!(max - hagy.health >= run.config.loot.foodMinMissing)) return null
+  if (!(max - hagy.health >= run.config.loot.foodMinMissing)) return { kind: 'coins', amount: run.config.offers.fillerCoins }
   const amount = Math.min(max, hagy.health + run.config.offers.fillerHealth) - hagy.health
   return { kind: 'health', amount }
 }
 
 /**
  * Opens a chest lying at (`x`, `y`; Hagy's feet if not given): decides its reward (`chestReward`),
- * gives it and sends `chest` with that place. Returns the reward, or `null` when there was nothing
- * to give (the chest stays where it lies).
+ * gives it and sends `chest` with that place. Returns the reward.
  */
-export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy.y): ChestReward | null {
+export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy.y): ChestReward {
   const reward = chestReward(run)
-  if (reward === null) return null
   switch (reward.kind) {
     case 'evolve':
       applyOffer(run, { kind: 'evolve', id: reward.weapon })
@@ -88,6 +86,9 @@ export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy
       run.events.push({ type: 'heal', amount: reward.amount, health: hagy.health, from: 'chest', look: null })
       break
     }
+    case 'coins':
+      run.coins += reward.amount
+      break
   }
   run.events.push({ type: 'chest', reward, x, y })
   return reward

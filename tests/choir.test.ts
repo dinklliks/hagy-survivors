@@ -493,6 +493,8 @@ describe('winning', () => {
     expect(run.result!.kills).toBe(run.kills)
     expect(run.result!.kills).toBeGreaterThanOrEqual(1)
     expect(run.result!.weapons).toEqual(['card'])
+    // The Choir counts as a boss beaten.
+    expect(run.result!.bossesBeaten).toBe(1)
     expect(run.choir.slot).toBe(-1)
     // Over: nothing moves again.
     const digest = runDigest(run)

@@ -3,7 +3,8 @@
 // crowd, his weapons and what they threw, the kills, the "שקט" tokens they dropped, his level and
 // XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
 // calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave and the bosses' chests (loot.ts, chest.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
-// (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended.
+// (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended, and the counts its summary
+// reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found).
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts) and a letter of The Choir's rings. A fans' bus that goes down splits into its fans
@@ -174,6 +175,14 @@ export interface Run extends LevelProgress {
   readonly beam: VarBeam
   /** Shouters silenced so far. */
   kills: number
+  /** Hits that cost Hagy health so far (`hurt` events). */
+  hitsTaken: number
+  /** Weapons evolved so far (by a card or a chest; offers.ts `applyOffer`). */
+  evolutions: number
+  /** Bosses gone down so far (bosses.ts `stepBosses`; The Choir here). */
+  bossesBeaten: number
+  /** Coins found so far (the coins filler, a chest's coins); the run's pay is added when it ends (progress/economy.ts). */
+  coins: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
   /** This step's XP picked up, refilled every step and sent as the `xp` event when any was. */
@@ -243,6 +252,10 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     waves: createWhistleWaves(),
     beam: createVarBeam(),
     kills: 0,
+    hitsTaken: 0,
+    evolutions: 0,
+    bossesBeaten: 0,
+    coins: 0,
     stepKills: createKillsEvent(),
     stepXp: { type: 'xp', amount: 0 },
     tokens,
@@ -309,6 +322,7 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
       // Its freed slot still holds where it fell (stepBosses won't see it: the run ends here).
       const slot = run.choir.slot
       run.events.push({ type: 'bossDown', boss: 'choir', x: run.enemies.x[slot], y: run.enemies.y[slot] })
+      run.bossesBeaten++
       run.choir.slot = -1
       run.result = runResult(run, true)
       run.events.push({ type: 'runOver', result: run.result })
@@ -396,6 +410,7 @@ function hurtHagy(run: Run, ms: Ms): void {
   if (damage <= 0) return
   hagy.health = Math.max(0, hagy.health - damage)
   hagy.protection = run.stats.hagy.protection
+  run.hitsTaken++
   run.events.push({ type: 'hurt', damage, health: hagy.health })
   if (hagy.health === 0) {
     run.result = runResult(run, false)
@@ -427,13 +442,17 @@ export function touchDamage(run: Run, kinds: readonly EnemyKindTuning[] = run.co
   return most
 }
 
-/** The run's result as it stands now. */
+/** The run's result (its summary) as it stands now. */
 export function runResult(run: Run, won: boolean): RunResult {
   return {
     won,
     elapsed: run.elapsed,
     level: run.level,
     kills: run.kills,
+    hitsTaken: run.hitsTaken,
+    evolutions: run.evolutions,
+    bossesBeaten: run.bossesBeaten,
+    coins: run.coins,
     weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
   }
 }
@@ -480,7 +499,7 @@ export function runDigest(run: Run): string {
     }
   }
   parts.push(e.fallCount)
-  parts.push('|', run.kills)
+  parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
   for (const w of run.weapons) parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
   const p = run.projectiles
   parts.push('|', p.carry)
