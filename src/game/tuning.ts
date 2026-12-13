@@ -586,6 +586,19 @@ export const DAILY_LONE_WOLF_WEAPONS = 1
 /** `early-bosses`: every boss (the final one too) comes this much earlier, in ms. */
 export const DAILY_EARLY_BOSSES: Ms = 30_000
 
+// ---------- Playable characters (characters.ts) ----------
+// Who walks the street instead of Hagy: each changes a few of the run's numbers (scales on top of
+// the place's and the shop's) and has a weapon of his own. Hagy himself changes nothing.
+
+/** הקוון: Hagy's top speed times this... */
+export const LINESMAN_SPEED = 1.2
+/** ...and his max health times this. */
+export const LINESMAN_HEALTH = 0.75
+/** השופט הרביעי: the "שקט" tokens' pickup radius times this. */
+export const FOURTH_PICKUP = 1.6
+/** שופט ה-VAR: the rage meter starts at this (0..1). */
+export const VAR_REF_START_RAGE = 0.5
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.

@@ -19,6 +19,7 @@
 // and with no event.
 
 import { stepBossMoves, takeBossHurt } from './boss-moves.ts'
+import type { CharacterId } from './characters.ts'
 import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
 import { splitFallen } from './bus.ts'
 import { CHEST_TUNING, closeChest, type ChestTuning } from './chest.ts'
@@ -161,6 +162,11 @@ export interface RunConfig {
   readonly startRage: number
   /** A daily run's day and first try (game/daily.ts `dailyConfig`); the result carries it. `null`: not a daily run. */
   readonly daily: DailyRun | null
+  /**
+   * Who is played (characters.ts `withCharacter` folds his numbers in and sets this): `hagy` by
+   * default, and always for a daily run.
+   */
+  readonly character: CharacterId
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -185,6 +191,7 @@ export const RUN_CONFIG: RunConfig = {
   damageScale: 1,
   startRage: 0,
   daily: null,
+  character: 'hagy',
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */

@@ -4,9 +4,9 @@
 // weapon is picked (the crowd has its own stream, run.ts `crowdRng`), and the day's place and
 // twist (`dailyOf`: two draws from a stream seeded by the key; any of the 4 places, open or not).
 //
-// A daily run ignores the shop: base health, speed and XP, no revive and no reroll (`dailyConfig`
-// builds on RUN_CONFIG, not on the upgraded config), so everyone starts equal; the player picks only
-// the starting weapon. The twist (`applyTwist`) changes a few of the config's numbers (tuning.ts
+// A daily run ignores the shop and the character picked: base health, speed and XP, no revive and
+// no reroll, always played as Hagy (`dailyConfig` builds on RUN_CONFIG, not on the upgraded config,
+// and never folds a character in), so everyone starts equal; the player picks only the starting weapon. The twist (`applyTwist`) changes a few of the config's numbers (tuning.ts
 // `DAILY_*`). The config carries `daily` (the day and whether it is that day's first try), and the
 // run's result carries it on, for settling and sharing. Whether a try is the first is the save's
 // business (progress/save.ts); this file is pure.
@@ -154,7 +154,8 @@ export function applyTwist(config: RunConfig, twist: DailyTwistId): RunConfig {
 
 /**
  * The daily run's config for the day `key`: the day's place on the base config (RUN_CONFIG: none of
- * the shop's upgrades, so base health, speed and XP, no revive and no reroll), Hagy starting with
+ * the shop's upgrades, so base health, speed and XP, no revive and no reroll, and played as Hagy
+ * whatever character is picked), Hagy starting with
  * `weapon`, the day's twist, and `daily` (the day, and whether this is its first try). Its seed is
  * `daySeed(key)`.
  */
