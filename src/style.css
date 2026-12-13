@@ -2223,6 +2223,67 @@ body {
   flex: none;
 }
 
+/* A card's place: the card, and on its top inline-end corner the block button (a sibling, since a
+   button can't hold a button). */
+.lu-slot {
+  position: relative;
+  display: flex;
+}
+
+/* The block (BLOCKS_PER_RUN a run): a small ban-sign tag with the blocks left, straddling the
+   card's top corner (the card's rounded, empty corner), so the card keeps its full width at 320 px.
+   Its tap area reaches past the tag sideways and down (not up, into the card above). */
+.lu-block {
+  position: absolute;
+  top: -11px;
+  inset-inline-end: -6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  margin: 0;
+  padding: 0 9px 0 7px;
+  border: 2px solid #ff8a8a;
+  border-radius: 999px;
+  background: #2b2130;
+  color: #ff8a8a;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.45);
+  touch-action: manipulation;
+  cursor: pointer;
+  animation: lu-card-in 300ms cubic-bezier(0.2, 1.35, 0.4, 1) calc(var(--i, 0) * 50ms) backwards;
+}
+
+.lu-block::before {
+  content: '';
+  position: absolute;
+  inset: -3px -8px -12px;
+}
+
+.lu-block:active {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.45);
+}
+
+.lu-block:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.lu-block-icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.lu-block-count {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The card's key, on a laptop only. */
 .lu-key {
   flex: none;

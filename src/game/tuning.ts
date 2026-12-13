@@ -944,6 +944,11 @@ export const FILLER_HEALTH = 30
 export const FILLER_RAGE = 0.35
 /** The coins filler card adds this many coins to the run's pay; a chest with nothing else to give, the same. */
 export const FILLER_COINS = 15
+/**
+ * Blocks a run starts with: each one takes a weapon or passive card off the open level-up (that
+ * item is never offered again in the run) and deals a new card in its place (offers.ts `blockOffer`).
+ */
+export const BLOCKS_PER_RUN = 3
 
 // ---------- Coins (progress/economy.ts) ----------
 // Paid when a run ends, win or lose, on top of the coins found during it. Tuned with the shop's

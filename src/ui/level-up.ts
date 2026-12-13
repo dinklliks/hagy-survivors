@@ -5,11 +5,14 @@
 // (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`. With
 // the run's reroll left (the shop's one-time purchase), a "חלוקה מחדש" button under the cards calls
 // `onReroll`; main sends the `reroll` action (`loop.act`) and shows the new cards, without it.
+// While the run has a block left, each weapon or passive card has a small block button by it (with
+// the blocks left): it calls `onBlock`, main sends the `block` action (`loop.act`) and shows the
+// cards with the new one in the blocked one's place.
 //
-// A pick, and the reroll, count only for a press that *began* at least LEVEL_UP_TAP_DELAY after
+// A pick, the reroll and a block count only for a press that *began* at least LEVEL_UP_TAP_DELAY after
 // the cards appeared (`pickAllowed`), so a thumb that was steering, or a key already down, never
 // picks by accident, even when it lifts over a card. The cards' entrance takes the same time
-// (style.css). Cards dealt again by a reroll appear afresh, so the delay starts over.
+// (style.css). Cards dealt again by a reroll or a block appear afresh, so the delay starts over.
 //
 // The layer covers the play column above the touch pad and under the HUD (so the pause button
 // still works), and takes every tap over it, so no stick starts under the cards. Its content sits
@@ -21,7 +24,7 @@ import { isTouchDevice } from '../device.ts'
 import type { RunConfig } from '../game/run.ts'
 import { LEVEL_UP_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, EvolvedWeaponId, FillerId, Ms, Offer, PassiveId, WeaponId } from '../game/types.ts'
-import { offerKey, type PairHint } from '../game/offers.ts'
+import { blockId, offerKey, type PairHint } from '../game/offers.ts'
 import { topLevel } from '../game/weapons.ts'
 
 /**
@@ -53,6 +56,8 @@ export interface CardView {
   readonly pips: { readonly level: number; readonly top: number } | null
   /** The pair hint ("אבולוציה עם כיס גדול", from `pairHint` via `hintText`); `null` hides it. */
   readonly hint: string | null
+  /** Whether a block can take it off (a weapon or passive card; evolutions and fillers can't be blocked). */
+  readonly blockable: boolean
 }
 
 /** The layer's content: the level reached and its cards, in order (the keys 1, 2, 3). */
@@ -61,6 +66,8 @@ export interface LevelUpView {
   readonly cards: readonly CardView[]
   /** Whether the reroll button shows (the run has a reroll left). */
   readonly reroll: boolean
+  /** The run's blocks left: the blockable cards' block buttons show while any is. */
+  readonly blocks: number
 }
 
 const BADGES = {
@@ -92,6 +99,7 @@ export function cardView(
 ): CardView {
   const key = offerKey(offer)
   const hint = pair === null ? null : hintText(pair, text)
+  const blockable = blockId(offer) !== null
   switch (offer.kind) {
     case 'weapon': {
       const words = text.weapons[offer.id]
@@ -104,6 +112,7 @@ export function cardView(
         text: words.text,
         pips: { level: offer.level, top: topLevel(config.weapons[offer.id]) },
         hint,
+        blockable,
       }
     }
     case 'passive': {
@@ -117,6 +126,7 @@ export function cardView(
         text: words.text,
         pips: { level: offer.level, top: config.offers.passiveLevels },
         hint,
+        blockable,
       }
     }
     case 'evolve': {
@@ -124,11 +134,11 @@ export function cardView(
       const evolved = config.weapons[offer.id].evolved
       const words = evolved === null ? text.weapons[offer.id] : text.evolved[evolved]
       const icon = evolved ?? offer.id
-      return { key, tone: 'evolve', icon, badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint: null }
+      return { key, tone: 'evolve', icon, badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint: null, blockable }
     }
     case 'filler': {
       const words = text.fillers[offer.id]
-      return { key, tone: 'filler', icon: offer.id, badge: BADGES.filler, name: words.name, text: words.text, pips: null, hint: null }
+      return { key, tone: 'filler', icon: offer.id, badge: BADGES.filler, name: words.name, text: words.text, pips: null, hint: null, blockable }
     }
   }
 }
@@ -136,7 +146,8 @@ export function cardView(
 /**
  * The layer's content for an open choice. `pair` gives each offer's pair hint (main passes
  * `(offer) => pairHint(run, offer)`); without it no card shows one. `rerolls` is the run's rerolls
- * left (`run.rerolls`): the reroll button shows while any is.
+ * left (`run.rerolls`): the reroll button shows while any is. `blocks` is the run's blocks left
+ * (`run.blocks`): the blockable cards' block buttons show while any is.
  */
 export function levelUpView(
   choice: Choice,
@@ -144,21 +155,28 @@ export function levelUpView(
   text: CardContent = CONTENT.cards,
   pair: (offer: Offer) => PairHint | null = () => null,
   rerolls = 0,
+  blocks = 0,
 ): LevelUpView {
   return {
     level: choice.level,
     cards: choice.offers.map((offer) => cardView(offer, config, text, pair(offer))),
     reroll: rerolls > 0,
+    blocks,
   }
 }
 
 /**
- * Equal for two views of the same cards dealt the same way (level, cards, reroll button), so
- * showing them again changes nothing, while a reroll's new deal (even of the same cards: its
- * button is gone) shows afresh.
+ * Equal for two views of the same cards dealt the same way (level, cards, reroll button, blocks
+ * left), so showing them again changes nothing, while a reroll's or a block's new deal (even of the
+ * same cards: its button is gone, or the count is down) shows afresh.
  */
 export function dealKey(view: LevelUpView): string {
-  return [view.level, view.reroll ? 'reroll' : '-', ...view.cards.map((c) => c.key)].join(' ')
+  return [view.level, view.reroll ? 'reroll' : '-', view.blocks, ...view.cards.map((c) => c.key)].join(' ')
+}
+
+/** The block button's spoken form: "חסימה, נשארו 3". */
+export function blockLabel(blocks: number): string {
+  return `חסימה, נשארו ${blocks}`
 }
 
 /** The pips' spoken form: "רמה 3 מתוך 5". */
@@ -349,6 +367,7 @@ export function cardIconSvg(icon: CardIcon): string {
 
 const STAR_ICON = `<svg class="lu-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z" /></svg>`
 const REROLL_ICON = `<svg class="lu-reroll-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9a7.5 7.5 0 0 0-13.4-2.2M5 15a7.5 7.5 0 0 0 13.4 2.2" /><path d="M5 3v4.5h4.5M19 21v-4.5h-4.5" /></g></svg>`
+const BLOCK_ICON = `<svg class="lu-block-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M6 6l12 12" /></g></svg>`
 const LINK_ICON = `<svg class="lu-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" /></g></svg>`
 
 export interface LevelUpHandlers {
@@ -356,6 +375,8 @@ export interface LevelUpHandlers {
   onPick(index: number): void
   /** The reroll button was pressed (shown only with a reroll left), by a press that began late enough. */
   onReroll(): void
+  /** Card `index`'s block button was pressed (shown only with a block left), by a press that began late enough. */
+  onBlock(index: number): void
 }
 
 export interface LevelUp {
@@ -363,7 +384,7 @@ export interface LevelUp {
   readonly el: HTMLDivElement
   /**
    * Shows `view`'s cards, or hides the layer for `null`. Cards that appear (from hidden, for a new
-   * level, or dealt again by a reroll) start the LEVEL_UP_TAP_DELAY afresh; showing the same deal
+   * level, or dealt again by a reroll or a block) start the LEVEL_UP_TAP_DELAY afresh; showing the same deal
    * again (`dealKey`) changes nothing.
    */
   show(view: LevelUpView | null): void
@@ -409,6 +430,8 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
   const pressedAt: (Ms | null)[] = []
   /** When the press on the reroll button began (null: none since the cards appeared). */
   let rerollPressedAt: Ms | null = null
+  /** Per card, when the press on its block button began (null: none since it appeared). */
+  const blockPressedAt: (Ms | null)[] = []
 
   // The layer itself takes every tap over it (style.css), so none reaches the stick under it. A
   // press on a card notes when it began.
@@ -418,6 +441,11 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
       rerollPressedAt = now()
       return
     }
+    const block = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-block')
+    if (block !== null && block !== undefined) {
+      blockPressedAt[Number(block.dataset.index)] = now()
+      return
+    }
     const card = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-card')
     if (card === null || card === undefined) return
     const index = Number(card.dataset.index)
@@ -425,6 +453,15 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
   })
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   list.addEventListener('click', (e) => {
+    const block = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-block')
+    if (block !== null && block !== undefined) {
+      const index = Number(block.dataset.index)
+      // Enter or Space on the focused button (detail 0) begins its press now.
+      const began = e.detail === 0 ? now() : blockPressedAt[index]
+      if (el.hidden || began === null || began === undefined || index < 0 || index >= count) return
+      if (pickAllowed(shownAt, began)) handlers.onBlock(index)
+      return
+    }
     const card = (e.target as Element | null)?.closest<HTMLButtonElement>('.lu-card')
     if (card === null || card === undefined) return
     const index = Number(card.dataset.index)
@@ -446,7 +483,7 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
     handlers.onPick(index)
   }
 
-  function cardHtml(view: CardView, index: number): string {
+  function cardHtml(view: CardView, index: number, blocks: number): string {
     const pips =
       view.pips === null
         ? ''
@@ -456,8 +493,14 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
           ).join('')}</span>`
     const hint = view.hint === null ? '' : `<span class="lu-hint">${LINK_ICON}<span>${escapeHtml(view.hint)}</span></span>`
     const foot = pips === '' && hint === '' ? '' : `<span class="lu-foot">${pips}${hint}</span>`
+    const blockable = view.blockable && blocks > 0
+    // A sibling of the card (a button can't hold a button), on its top inline-end corner.
+    const block = blockable
+      ? `<button type="button" class="lu-block" data-index="${index}" aria-label="${blockLabel(blocks)}">${BLOCK_ICON}<span class="lu-block-count" dir="ltr">${blocks}</span></button>`
+      : ''
     return `
-      <button type="button" class="lu-card" data-index="${index}" data-tone="${view.tone}" style="--i: ${index}">
+      <div class="lu-slot" style="--i: ${index}">
+      <button type="button" class="lu-card" data-index="${index}" data-tone="${view.tone}">
         <span class="lu-icon" aria-hidden="true"><svg viewBox="0 0 48 48">${ICONS[view.icon]}</svg></span>
         <span class="lu-body">
           <span class="lu-name-row"><span class="lu-name">${escapeHtml(view.name)}</span><span class="lu-badge">${escapeHtml(view.badge)}</span></span>
@@ -465,7 +508,9 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
           ${foot}
         </span>
         <kbd class="lu-key" aria-hidden="true">${index + 1}</kbd>
-      </button>`
+      </button>
+      ${block}
+      </div>`
   }
 
   return {
@@ -483,9 +528,10 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
       shownDeal = deal
       count = view.cards.length
       pressedAt.length = 0
+      blockPressedAt.length = 0
       rerollPressedAt = null
       levelText.textContent = String(view.level)
-      list.innerHTML = view.cards.map(cardHtml).join('')
+      list.innerHTML = view.cards.map((card, k) => cardHtml(card, k, view.blocks)).join('')
       rerollButton.hidden = !view.reroll
       // Read each time: a laptop with a touch screen may switch.
       const isTouch = touch()

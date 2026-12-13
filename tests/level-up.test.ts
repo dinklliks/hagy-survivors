@@ -50,6 +50,7 @@ describe('cardView', () => {
       text: CONTENT.cards.weapons.card.text,
       pips: { level: 1, top: WEAPON_LEVELS },
       hint: null,
+      blockable: true,
     })
   })
 
@@ -94,6 +95,7 @@ describe('cardView', () => {
       text: CONTENT.cards.passives['second-wind'].text,
       pips: { level: 1, top: PASSIVE_LEVELS },
       hint: null,
+      blockable: true,
     })
     expect(view.name).toBe('נשימה שנייה')
     expect(view.text.length).toBeLessThan(40)

@@ -12,7 +12,8 @@
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
 // Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
-// advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again. A chest
+// advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again, and a
+// `block` (BLOCKS_PER_RUN a run) takes a weapon or passive card off for the run and deals another. A chest
 // opened with its reel holds the run the same way (chest.ts) until a `closeChest`. With
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
@@ -50,7 +51,7 @@ import {
   type StreetObjects,
 } from './objects.ts'
 import { createProjectilePool, stepProjectiles, type ProjectilePool } from './projectiles.ts'
-import { OFFER_TUNING, chooseOffer, offerKey, openChoice, rerollChoice, type OfferTuning } from './offers.ts'
+import { OFFER_TUNING, blockOffer, chooseOffer, offerKey, openChoice, rerollChoice, type OfferTuning } from './offers.ts'
 import {
   PICKUP_TUNING,
   createHagiPickups,
@@ -130,7 +131,7 @@ export interface RunConfig {
   readonly startWeapons: readonly WeaponId[]
   /** Picking up tokens and the level curve (the XP-gain upgrade, task 34, changes it). */
   readonly xp: XpTuning
-  /** The level-up cards: the caps, the fillers' sizes and the rerolls a run has (the shop's reroll). */
+  /** The level-up cards: the caps, the fillers' sizes, the rerolls a run has (the shop's reroll) and its blocks. */
   readonly offers: OfferTuning
   /** What each passive level gives (passives.ts folds it into `run.stats`). */
   readonly passives: PassiveTuning
@@ -286,6 +287,10 @@ export interface Run extends LevelProgress {
   chest: OpenChest | null
   /** Rerolls of the level-up's cards left this run (`config.offers.rerolls` at the start). */
   rerolls: number
+  /** Blocks of a level-up card left this run (`config.offers.blocks` at the start). */
+  blocks: number
+  /** What the run's blocks took off (`weapon:<id>` / `passive:<id>`, in order): never offered again. */
+  readonly blocked: string[]
   /** Revives left this run (`config.revive.count` at the start). */
   revives: number
   /** Where the stick or keys point now (the last `move`), length 0..1. */
@@ -344,6 +349,8 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     choice: null,
     chest: null,
     rerolls: config.offers.rerolls,
+    blocks: config.offers.blocks,
+    blocked: [],
     revives: config.revive.count,
     move: { x: 0, y: 0 },
     elapsed: 0,
@@ -364,24 +371,28 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
  * nothing. A `choose` picks a card; at most one counts per step, so a second one can't pick from
  * a choice that the first one's pick opened. A `reroll` rolls the open choice's cards again (with
  * a reroll left); one counts per step, and none after that step's pick, so it never rolls a
- * choice the player hasn't seen. If the pick leaves no choice open, the step goes on with its
- * time as usual.
+ * choice the player hasn't seen. A `block` takes one card off and deals another in its place
+ * (with a block left); a reroll or a block counts once per step between them, and neither after
+ * that step's pick, so neither touches a card the player hasn't seen. If the pick leaves no choice
+ * open, the step goes on with its time as usual.
  *
  * While a chest's reel is open (`run.chest`) the run holds the same way (`held`). A `closeChest`
- * closes it and opens a level-up reached meanwhile; a `choose` or `reroll` after it in the same
- * step doesn't count, so neither touches cards the player hasn't seen.
+ * closes it and opens a level-up reached meanwhile; a `choose`, `reroll` or `block` after it in
+ * the same step doesn't count, so neither touches cards the player hasn't seen.
  */
 export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): readonly GameEvent[] {
   run.events.length = 0
   if (run.result !== null) return run.events
   let picked = false
-  let rerolled = false
+  let dealt = false
   let closed = false
   for (const action of input) {
     if (action.type === 'choose') {
       if (!picked && !closed && run.choice !== null) picked = chooseOffer(run, action.index)
     } else if (action.type === 'reroll') {
-      if (!picked && !rerolled && !closed) rerolled = rerollChoice(run)
+      if (!picked && !dealt && !closed) dealt = rerollChoice(run)
+    } else if (action.type === 'block') {
+      if (!picked && !dealt && !closed) dealt = blockOffer(run, action.index)
     } else if (action.type === 'closeChest') {
       if (!closed) closed = closeChest(run)
     } else {
@@ -571,7 +582,7 @@ export function runResult(run: Run, won: boolean): RunResult {
   }
 }
 
-/** Applies a `move` or `releaseAll` (a `choose`, `reroll` or `closeChest` goes through `step`, which allows one per step). */
+/** Applies a `move` or `releaseAll` (a `choose`, `reroll`, `block` or `closeChest` goes through `step`, which allows one per step). */
 function applyAction(run: Run, action: InputAction): void {
   switch (action.type) {
     case 'move': {
@@ -588,6 +599,7 @@ function applyAction(run: Run, action: InputAction): void {
       break
     case 'choose':
     case 'reroll':
+    case 'block':
     case 'closeChest':
       break
   }
@@ -689,7 +701,7 @@ export function runDigest(run: Run): string {
   const st = run.stats
   parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.regen, st.hagy.maxSpeed)
   parts.push(st.damageScale, st.cooldownScale, st.pickupScale, st.xp.pickupRadius)
-  parts.push('|', run.rerolls, run.revives, run.chestsOpened)
+  parts.push('|', run.rerolls, run.revives, run.chestsOpened, run.blocks, ...run.blocked)
   if (run.chest === null) parts.push('|', 'no chest')
   else parts.push('|', 'chest', run.chest.size, ...run.chest.rewards.map(rewardKey))
   if (run.choice === null) parts.push('|', 'no choice')

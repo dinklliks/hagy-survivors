@@ -4,7 +4,8 @@
 // (and the `?debug` panel), screens, rotate overlay. When a step ends the run (`runOver`), the loop
 // stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
 // still (`loop.offer()`) under the cards until one is picked (`loop.choose`); the reroll button
-// (with the run's reroll left) deals them again (`loop.act`, then `reroll` redraws them). A revive
+// (with the run's reroll left) deals them again (`loop.act`, then `reroll` redraws them), and a
+// card's block button (with a block left) swaps that card (`loop.act`, then `block`). A revive
 // (`revive`: the shop's one-time purchase) needs nothing here: its burst and sound come from the
 // events and the health bar follows the run. The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
@@ -217,7 +218,7 @@ const loop = createLoop(
     for (const event of events) {
       if (event.type === 'runOver') endRun(event.result)
       else if (event.type === 'levelUp') offerCards()
-      else if (event.type === 'reroll') showCards()
+      else if (event.type === 'reroll' || event.type === 'block') showCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
       else if (event.type === 'chest') {
         if (event.reel) openChest(event)
@@ -266,7 +267,7 @@ const shop = createShop({ onBuy: buy, onClose: closeShop })
 const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onDaily: openDaily, onClose: closePlaces })
 const daily = createDaily({ onPlay: startDaily, onClose: closeDaily })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
-const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
+const levelUp = createLevelUp({ onPick: pick, onReroll: reroll, onBlock: block })
 const chestReel = createChestReel(
   { onClose: closeChest, onLand: landChest },
   { reducedMotion: () => reducedMotion.matches },
@@ -453,12 +454,12 @@ function offerCards(): void {
   controls.clear()
 }
 
-/** The level-up layer's content for `choice`, with the pair hints and the run's reroll. */
+/** The level-up layer's content for `choice`, with the pair hints and the run's reroll and blocks. */
 function cardsView(choice: Choice): LevelUpView {
-  return levelUpView(choice, run.config, CONTENT.cards, (o) => pairHint(run, o), run.rerolls)
+  return levelUpView(choice, run.config, CONTENT.cards, (o) => pairHint(run, o), run.rerolls, run.blocks)
 }
 
-/** The cards were dealt again (`reroll`): the layer shows the new ones, its tap delay afresh. */
+/** The cards were dealt again (`reroll`, `block`): the layer shows the new ones, its tap delay afresh. */
 function showCards(): void {
   if (run.choice !== null) levelUp.show(cardsView(run.choice))
 }
@@ -466,6 +467,12 @@ function showCards(): void {
 /** The reroll button (late enough): the run rolls the open choice's cards again, staying on them. */
 function reroll(): void {
   loop.act({ type: 'reroll' })
+}
+
+/** A card's block button (late enough): the run blocks that card and deals another, staying on them. */
+function block(index: number): void {
+  if (index !== 0 && index !== 1 && index !== 2) return
+  loop.act({ type: 'block', index })
 }
 
 /** A card was picked (a tap or 1 / 2 / 3, late enough): the run goes on at once with it. */

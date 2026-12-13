@@ -9,6 +9,9 @@
 // already covers the next level opens the next choice in the same step, before any time passes.
 // With a reroll left (the shop's one-time purchase: once a run), the open choice's 3 cards can be
 // rolled again by the same rules and the same generator (`rerollChoice`); the choice stays open.
+// With a block left (BLOCKS_PER_RUN a run), a weapon or passive card can be blocked (`blockOffer`):
+// that item (`weapon:<id>` / `passive:<id>`, `run.blocked`) is never offered again in the run, and
+// the card is dealt again in its place by the same rules and generator; the choice stays open.
 //
 // Before a pair is complete, a card whose other half he already holds says so (`pairHint`): a
 // weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
@@ -17,6 +20,7 @@
 import { PASSIVE_IDS, givePassive, passiveLevel, statsFor } from './passives.ts'
 import type { Run } from './run.ts'
 import {
+  BLOCKS_PER_RUN,
   FILLER_COINS,
   FILLER_HEALTH,
   FILLER_RAGE,
@@ -45,6 +49,8 @@ export interface OfferTuning {
   readonly fillerCoins: number
   /** Rerolls of the cards a run starts with: 0 until the shop's reroll is bought, then 1. */
   readonly rerolls: number
+  /** Blocks a run starts with (`blockOffer`): each takes a weapon or passive card off for the rest of the run. */
+  readonly blocks: number
 }
 
 export const OFFER_TUNING: OfferTuning = {
@@ -55,6 +61,7 @@ export const OFFER_TUNING: OfferTuning = {
   fillerRage: FILLER_RAGE,
   fillerCoins: FILLER_COINS,
   rerolls: 0,
+  blocks: BLOCKS_PER_RUN,
 }
 
 /** The fillers, in a fixed order (the draw among them is seeded). */
@@ -70,6 +77,14 @@ export function offerKey(offer: Offer): string {
     case 'filler':
       return `${offer.kind}:${offer.id}`
   }
+}
+
+/**
+ * The id a block puts in `run.blocked` for `offer` (`weapon:<id>` / `passive:<id>`), or `null` for
+ * an evolution or a filler, which can't be blocked.
+ */
+export function blockId(offer: Offer): string | null {
+  return offer.kind === 'weapon' || offer.kind === 'passive' ? `${offer.kind}:${offer.id}` : null
 }
 
 /**
@@ -90,12 +105,14 @@ export function readyEvolutions(run: Run): Offer[] {
 /**
  * The real choices other than evolutions, in a fixed order (weapons by registry, then passives):
  * for each one he holds below its top level, its next level; for each one he doesn't hold, a new
- * one while he holds fewer than the cap. An evolved weapon levels no further.
+ * one while he holds fewer than the cap. An evolved weapon levels no further. Nothing blocked
+ * (`run.blocked`) is offered.
  */
 export function realOffers(run: Run): Offer[] {
   const tuning = run.config.offers
   const offers: Offer[] = []
   for (const id of WEAPON_IDS) {
+    if (run.blocked.includes(`weapon:${id}`)) continue
     const held = run.weapons.find((w) => w.id === id)
     if (held === undefined) {
       if (run.weapons.length < tuning.maxWeapons) offers.push({ kind: 'weapon', id, level: 1 })
@@ -104,6 +121,7 @@ export function realOffers(run: Run): Offer[] {
     }
   }
   for (const id of PASSIVE_IDS) {
+    if (run.blocked.includes(`passive:${id}`)) continue
     const level = passiveLevel(run.passives, id)
     if (level === 0) {
       if (run.passives.length < tuning.maxPassives) offers.push({ kind: 'passive', id, level: 1 })
@@ -254,6 +272,35 @@ export function rerollChoice(run: Run): boolean {
   const offers = rollOffers(run)
   run.choice = { level: choice.level, offers }
   run.events.push({ type: 'reroll', level: choice.level, offers })
+  return true
+}
+
+/**
+ * Blocks card `index` of the open choice: a weapon or passive card, with a block left. Uses up a
+ * block, adds its item to `run.blocked` (never offered again this run), deals a new card in its
+ * place by `rollOffers`' rules (a ready evolution not on the cards first, then a real choice, then
+ * a filler) from the run's generator, never one of the other cards nor anything blocked, and sends
+ * `block`. The choice stays open. Returns false (and changes nothing) when no choice is open, there
+ * is no such card, it is an evolution or a filler, or no block is left.
+ */
+export function blockOffer(run: Run, index: number): boolean {
+  const choice = run.choice
+  if (choice === null || run.blocks <= 0) return false
+  const offer = choice.offers[index]
+  if (offer === undefined) return false
+  const id = blockId(offer)
+  if (id === null) return false
+  run.blocks--
+  run.blocked.push(id)
+  const others = new Set(choice.offers.filter((_, k) => k !== index).map(offerKey))
+  const fresh = (list: Offer[]) => list.filter((o) => !others.has(offerKey(o)))
+  const drawn: Offer[] = fresh(readyEvolutions(run)).slice(0, 1)
+  drawInto(run, fresh(realOffers(run)), drawn, 1 - drawn.length)
+  drawInto(run, fresh(FILLER_IDS.map((f): Offer => ({ kind: 'filler', id: f }))), drawn, 1 - drawn.length)
+  const offers = choice.offers.slice()
+  offers[index] = drawn[0]
+  run.choice = { level: choice.level, offers }
+  run.events.push({ type: 'block', level: choice.level, index, blocked: id, offers })
   return true
 }
 

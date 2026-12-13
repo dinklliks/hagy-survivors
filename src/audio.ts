@@ -230,7 +230,7 @@ const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
  * sounds, the level-up filler's has the cards' sound; the magnet is silent, its tokens' pickup
  * sounds as `xp`; a chest with its reel sounds `reel` (the reel spinning; main plays `jackpot` when
  * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
- * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode; the hits list is
+ * and a block sound like a level-up, cards dealt again; a revive bursts like Hagy Mode; the hits list is
  * silent, its step sounds through `kills`; a boss's move sounds by its kind (`MOVE_SLOT`), and its
  * weak moment opening is the referee's short whistle).
  */
@@ -244,6 +244,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
       return 'hurt'
     case 'levelUp':
     case 'reroll':
+    case 'block':
       return 'level-up'
     case 'evolve':
       return 'evolve'

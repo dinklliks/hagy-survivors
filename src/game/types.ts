@@ -624,6 +624,11 @@ export type InputAction =
   | { type: 'choose'; index: 0 | 1 | 2 }
   /** Roll the open level-up's 3 cards again (only with a reroll left this run; offers.ts `rerollChoice`). */
   | { type: 'reroll' }
+  /**
+   * Block card `index` of the open level-up (a weapon or passive card, with a block left this run;
+   * offers.ts `blockOffer`): its item is never offered again and a new card takes its place.
+   */
+  | { type: 'block'; index: 0 | 1 | 2 }
   /** Close the open chest's reel (chest.ts `closeChest`): the run goes on, or a level-up reached meanwhile opens. */
   | { type: 'closeChest' }
 
@@ -727,6 +732,12 @@ export type GameEvent =
    * now holds these `offers` and stays open.
    */
   | { type: 'reroll'; level: number; offers: readonly Offer[] }
+  /**
+   * Card `index` of the open level-up was blocked: `blocked` (`weapon:<id>` / `passive:<id>`) is
+   * never offered again this run, and the choice for `level` now holds these `offers` (a new card
+   * at `index`) and stays open.
+   */
+  | { type: 'block'; level: number; index: number; blocked: string; offers: readonly Offer[] }
   /**
    * A level-up card turned weapon `weapon` into its evolved form `evolved` (it keeps its slot and
    * is used at once in its new form).
