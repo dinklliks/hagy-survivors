@@ -954,6 +954,8 @@ export const COINS_PER_MINUTE = 10
 export const COINS_PER_BOSS = 25
 /** Beating The Choir adds this. */
 export const COINS_WIN_BONUS = 150
+/** The daily game's first try of the day adds this, win or lose (a practice try doesn't). */
+export const DAILY_FIRST_BONUS = 50
 
 // ---------- Shop upgrades (progress/upgrades.ts) ----------
 // Permanent, bought between runs with coins: 5 levels each, each level dearer than the last (a

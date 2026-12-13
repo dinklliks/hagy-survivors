@@ -3,16 +3,24 @@
 //
 // A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
-// found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
-// the run's counts, one more run, whether a chest has ever been opened, for a win the place won (which opens the next place:
+// found on the way (the coins filler, a chest with nothing else to give), and DAILY_FIRST_BONUS for
+// the daily game's first try of the day. `recordRun` adds the pay, the run's counts, one more run,
+// whether a chest has ever been opened, for a win the place won (which opens the next place:
 // progress/unlocks.ts), for extra time, the place's best time if it beat it
-// (progress/records.ts), and the achievements the run (or the new totals) earned, each opening a
-// starting weapon (progress/achievements.ts), to a save (pure); `settleRun` loads the save,
-// records the run and writes it back through `KeyValueStorage`, saying whether an extra-time run
-// set a record and which achievements it earned.
+// (progress/records.ts) (a daily run does neither: it only pays and counts), and the achievements
+// the run (or the new totals) earned, each opening a starting weapon (progress/achievements.ts),
+// to a save (pure); `settleRun` loads the save, records the run and writes it back through
+// `KeyValueStorage`, saying whether an extra-time run set a record and which achievements it
+// earned.
 
 import type { PlaceId, RunResult } from '../game/types.ts'
-import { COINS_PER_BOSS, COINS_PER_MINUTE, COINS_WIN_BONUS, KILLS_PER_COIN } from '../game/tuning.ts'
+import {
+  COINS_PER_BOSS,
+  COINS_PER_MINUTE,
+  COINS_WIN_BONUS,
+  DAILY_FIRST_BONUS,
+  KILLS_PER_COIN,
+} from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { withAchievements, type AchievementId } from './achievements.ts'
 import { withExtraTime, type ExtraRecord } from './records.ts'
@@ -43,7 +51,10 @@ function whole(n: number): number {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 }
 
-/** The coins a run pays when it ends, found coins included: a whole number, 0 or more. */
+/**
+ * The coins a run pays when it ends, found coins included, plus DAILY_FIRST_BONUS for a daily
+ * game's first try: a whole number, 0 or more.
+ */
 export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): number {
   const kills = tuning.killsPerCoin > 0 ? whole(result.kills / tuning.killsPerCoin) : 0
   const minutes = whole(result.elapsed / 60_000)
@@ -52,6 +63,7 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
     whole(minutes * tuning.perMinute) +
     whole(result.bossesBeaten * tuning.perBoss) +
     (result.won ? whole(tuning.winBonus) : 0) +
+    (result.daily?.first === true ? DAILY_FIRST_BONUS : 0) +
     whole(result.coins)
   )
 }
@@ -60,6 +72,8 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
  * in `place` (when given) for a win, that place won, and for extra time, its time as the place's
  * best when it is longer; then the achievements it earned (a total checked with the run counted).
+ * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
+ * nor as its extra time, only in the coins, stats, runs and achievements.
  */
 export function recordRun(
   save: Save,
@@ -68,8 +82,10 @@ export function recordRun(
   place: PlaceId | null = null,
 ): Save {
   const stats = save.stats
-  const won = result.won && place !== null ? withWin(save, place) : save
-  const timed = result.extra && place !== null ? withExtraTime(won, place, result.elapsed).save : won
+  // A daily run is played in a place but never counts for it.
+  const inPlace = result.daily === null ? place : null
+  const won = result.won && inPlace !== null ? withWin(save, inPlace) : save
+  const timed = result.extra && inPlace !== null ? withExtraTime(won, inPlace, result.elapsed).save : won
   const counted: Save = {
     ...timed,
     coins: save.coins + whole(coins),
@@ -115,7 +131,10 @@ export function settleRun(
   const coins = coinsFor(result, tuning)
   const before = loadSave(storage)
   const save = recordRun(before, result, coins, place)
-  const record = result.extra && place !== null ? withExtraTime(before, place, result.elapsed).record : null
+  const record =
+    result.extra && result.daily === null && place !== null
+      ? withExtraTime(before, place, result.elapsed).record
+      : null
   const earned = save.achievements.filter((id): id is AchievementId => !before.achievements.includes(id))
   return { coins, save, saved: writeSave(storage, save), record, earned }
 }
