@@ -17,6 +17,10 @@
 // Beside the result's "חנות", a "שתפו" button (laptops: "העתיקו את התוצאה", share.ts `shareLabel`)
 // shares the run (main.ts: the score card through the share sheet, or the text line copied); it
 // waits out the same tap delay, and a note under it says "הועתק" or that it failed (`setShareNote`).
+// When a new version of the game waits (pwa/register.ts, `setUpdateReady`), the start and result
+// screens show an "עדכון" chip at the top, across from the mute and gear chips; never the pause,
+// the countdown or the cards (`offersUpdate`). Tapped (on the result screen, after the same delay),
+// it says "מעדכן…" and main loads the new version.
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -30,6 +34,7 @@ import { RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
 import type { ExtraRecord } from '../progress/records.ts'
+import { offersUpdate } from '../pwa/register.ts'
 import { shareLabel } from '../share.ts'
 import { formatClock } from './hud.ts'
 import { createMuteButton } from './mute-button.ts'
@@ -127,6 +132,8 @@ export interface ScreenHandlers {
   onSettings(): void
   /** The result screen's share button: share the run (the card image or the text line; see share.ts). */
   onShare(): void
+  /** The update chip on the start and result screens: load the new version that waits. */
+  onUpdate(): void
 }
 
 export interface Screens {
@@ -142,6 +149,8 @@ export interface Screens {
   setRecord(record: ExtraRecord | null): void
   /** A note under the share button after a share ("הועתק"), `''` to hide it. Showing a result clears it. */
   setShareNote(note: string): void
+  /** Whether a new version waits: the update chip shows on the start and result screens only. */
+  setUpdateReady(ready: boolean): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -179,6 +188,7 @@ const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14
 const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><span>חנות</span><span class="shop-button-bank" dir="ltr">0</span>`
 const GEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.6 1.7.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.7 2.6.5v3.4l-2.6.5-.8 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.8-.5 2.6h-3.4l-.5-2.6-1.7-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.7-2.6-.5v-3.4l2.6-.5.8-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.8z" /><circle cx="12" cy="12" r="3.4" /></svg>`
 const SHARE_ICON = `<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /><path d="M7.5 7.5 12 3l4.5 4.5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></g></svg>`
+const UPDATE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5" /><path d="M19.4 10A8 8 0 1 0 20 14" /></g></svg>`
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
 
 /** How to walk: a thumb on a phone, the keys on a laptop. */
@@ -286,8 +296,34 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   gear.hidden = true
   gear.addEventListener('click', () => handlers.onSettings())
   el.append(gear)
+  const update = document.createElement('button')
+  update.type = 'button'
+  update.className = 'screen-update'
+  update.innerHTML = `${UPDATE_ICON}<span class="screen-update-label"></span>`
+  update.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
+  update.hidden = true
+  const updateLabel = update.querySelector<HTMLSpanElement>('.screen-update-label')!
+  el.append(update)
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
+  let updateReady = false
+  let updating = false
+
+  /** The chip's words: "עדכון" (a new version waits) or "מעדכן…" once tapped. */
+  const showUpdate = (): void => {
+    update.hidden = !offersUpdate(updateReady, current)
+    update.disabled = updating
+    updateLabel.textContent = updating ? 'מעדכן…' : 'עדכון'
+    update.setAttribute('aria-label', updating ? 'מעדכן את המשחק' : 'יש גרסה חדשה של המשחק: לעדכן')
+  }
+  showUpdate()
+  update.addEventListener('click', () => {
+    if (updating) return
+    if (current === 'result' && performance.now() - resultShownAt < RESULT_TAP_DELAY) return
+    updating = true
+    showUpdate()
+    handlers.onUpdate()
+  })
 
   const setShareNote = (note: string): void => {
     resultShareNote.textContent = note
@@ -308,6 +344,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       result.hidden = screen.kind !== 'result'
       mute.el.hidden = screen.kind !== 'start' && screen.kind !== 'pause' && screen.kind !== 'result'
       gear.hidden = screen.kind !== 'start' && screen.kind !== 'result'
+      showUpdate()
       if (screen.kind === 'result') {
         const view = resultView(screen.result, record)
         // The win form (and a new record's) swaps the red card for the golden one and lights the screen up (style.css).
@@ -351,5 +388,11 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       record = next
     },
     setShareNote,
+    setUpdateReady(ready) {
+      updateReady = ready
+      // Nothing waits any more (main couldn't send the update): the chip can be tapped again later.
+      if (!ready) updating = false
+      showUpdate()
+    },
   }
 }

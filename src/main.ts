@@ -31,7 +31,9 @@
 // soon as the run is settled, so the tap never waits) through the phone's share sheet, or copies
 // the text line and the link (laptops, a card not drawn yet, a sheet that won't take it). In a
 // build, the service worker (pwa/register.ts, pwa/sw.ts) is registered once the page has loaded,
-// so the next visit plays offline. Each step's events sound their
+// so the next visit plays offline. A new version found later waits; the start and result screens
+// offer it (never a run, its pause or the cards), and accepted, the page reloads into it once the
+// new worker is in charge, still between runs. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -77,7 +79,7 @@ import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { restoreSave } from './progress/savecode.ts'
-import { registerWorker } from './pwa/register.ts'
+import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
@@ -131,6 +133,14 @@ function newRun(): Run {
 /** The run being played, or Hagy standing on the street behind the start screen. */
 let run: Run = newRun()
 
+/** The new version waiting behind this page's worker, once the worker is registered (a build only). */
+let updates: Updates | null = null
+/**
+ * The new version took over while a run went on (the offer is between runs, but the switch comes
+ * a moment after the tap): reload once the run is over.
+ */
+let reloadDue = false
+
 const loop = createLoop(
   (dt, input) => {
     const events = step(run, dt, input, quality.limits)
@@ -182,6 +192,7 @@ const screens = createScreens({
   onShop: openShop,
   onSettings: openSettings,
   onShare: shareRun,
+  onUpdate: acceptUpdate,
 })
 const settings = createSettings({ onCopy: copyCode, onRestore: restoreCode, onMute: toggleMute, onClose: closeSettings })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
@@ -310,6 +321,7 @@ function onStatus(status: LoopStatus): void {
   if (status.kind === 'running') resendMove()
   if (status.kind === 'stopped') startAfterglow()
   const screen = screenFor(status, run.result, run.choice)
+  if (reloadDue && betweenRuns(screen.kind)) location.reload()
   screens.show(screen)
   levelUp.show(screen.kind === 'levelUp' ? cardsView(screen.choice) : null)
   hud.setVisible(status.kind !== 'stopped')
@@ -571,9 +583,30 @@ screens.show(screenFor(loop.status(), run.result))
 screens.setBank(loadSave(defaultStorage()).coins)
 syncMute()
 
+// ---------- Updates ----------
+
+/** The update chip was tapped: the waiting worker takes over, then `reloadBetweenRuns`. */
+function acceptUpdate(): void {
+  if (updates === null || !updates.accept()) screens.setUpdateReady(false)
+}
+
+/** The new version is in charge: load it now if between runs, otherwise when the run is over. */
+function reloadBetweenRuns(): void {
+  if (betweenRuns(screenFor(loop.status(), run.result, run.choice).kind)) location.reload()
+  else reloadDue = true
+}
+
 // The service worker, in a build only (the dev server has none), once the page's own loads are done.
 if (import.meta.env.PROD) {
-  const register = () => void registerWorker('serviceWorker' in navigator ? navigator.serviceWorker : undefined, import.meta.env.BASE_URL)
-  if (document.readyState === 'complete') register()
-  else window.addEventListener('load', register, { once: true })
+  const register = async (): Promise<void> => {
+    const container = 'serviceWorker' in navigator ? navigator.serviceWorker : undefined
+    const registration = await registerWorker(container, import.meta.env.BASE_URL)
+    if (container === undefined || registration === null) return
+    updates = watchUpdates(registration, container, {
+      onReady: (ready) => screens.setUpdateReady(ready),
+      reload: reloadBetweenRuns,
+    })
+  }
+  if (document.readyState === 'complete') void register()
+  else window.addEventListener('load', () => void register(), { once: true })
 }

@@ -310,6 +310,75 @@ body {
   fill: rgb(18 18 26);
 }
 
+/* The update offer (start and result screens, pwa/register.ts `offersUpdate`): a glass pill with a
+   gold rim across the top from the mute and gear chips, so it never pushes the screen's content.
+   On the result screen it fades in over the same delay its taps are ignored for (--tap-delay). */
+.screen-update {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inset-top) + 8px);
+  inset-inline-end: calc(var(--inset-left) + 12px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - var(--inset-left) - var(--inset-right) - 176px);
+  height: 44px;
+  padding: 0 14px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(18 18 26 / 0.72);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 210 63 / 0.6),
+    0 2px 8px rgb(0 0 0 / 0.3);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: scale 80ms ease-out;
+  animation: again-in 200ms ease-out var(--tap-delay, 600ms) backwards;
+}
+
+.screen-update[hidden] {
+  display: none;
+}
+
+.screen-update:active {
+  scale: 0.95;
+}
+
+.screen-update:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.screen-update:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+
+.screen-update svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: var(--yellow);
+}
+
+.screen-update-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-update {
+    animation: again-in-still 1ms linear var(--tap-delay, 600ms) backwards;
+  }
+}
+
 .mute-button svg {
   display: block;
   width: 100%;

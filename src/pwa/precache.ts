@@ -15,6 +15,12 @@ export const WORKER_FILE = 'sw.js'
 /** The page every navigation gets from the cache: the game is one page, whatever the query. */
 export const APP_PAGE = 'index.html'
 
+/**
+ * The page's message that tells a waiting worker to take over now (the update offer between runs).
+ * pwa/register.ts keeps its own copy, since the page mustn't import this file; the test ties them.
+ */
+export const SKIP_WAITING = 'survivors:skip-waiting'
+
 /** The cache for one build: `survivors-<build hash>`. */
 export function cacheName(buildHash: string): string {
   return `${CACHE_PREFIX}${buildHash}`
