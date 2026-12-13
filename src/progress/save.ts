@@ -26,6 +26,8 @@ export const MIGRATIONS: readonly Migration[] = [
   // 1 → 2: `openedChest`. Every chest so far came from a beaten boss, so a save with a boss beaten
   // has opened one, and one with none never has (and still gets the guaranteed first chest).
   (old) => ({ ...old, openedChest: readStats(old.stats).bossesBeaten >= 1 }),
+  // 2 → 3: `daily`, nothing played yet (a value already there is kept; the reader checks it).
+  (old) => ({ daily: EMPTY_DAILY, ...old }),
 ]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
@@ -39,6 +41,16 @@ export interface LifetimeStats {
   readonly wins: number
   readonly timePlayed: Ms
   readonly bestLevel: number
+}
+
+/** The daily game ("המשחק של היום") as far as the save knows it. Day keys are `YYYY-MM-DD` (`dayKey`). */
+export interface DailySave {
+  /** The last day whose first try was started ('' = never); a later try that day is practice. */
+  readonly tried: string
+  /** Days in a row with a first try, up to `last`. */
+  readonly streak: number
+  /** The last day the streak counted ('' = never). */
+  readonly last: string
 }
 
 export interface Save {
@@ -59,6 +71,7 @@ export interface Save {
   readonly runs: number
   /** A chest has ever been opened in a finished run (until then a run's first chest holds 3). */
   readonly openedChest: boolean
+  readonly daily: DailySave
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -70,6 +83,8 @@ export const EMPTY_STATS: LifetimeStats = {
   timePlayed: 0,
   bestLevel: 0,
 }
+
+export const EMPTY_DAILY: DailySave = { tried: '', streak: 0, last: '' }
 
 export const DEFAULT_START_WEAPON: WeaponId = 'card'
 
@@ -85,6 +100,7 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     stats: EMPTY_STATS,
     runs: 0,
     openedChest: false,
+    daily: EMPTY_DAILY,
   }
 }
 
@@ -131,6 +147,34 @@ function readStats(value: unknown): LifetimeStats {
   }
 }
 
+const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** The UTC midnight of a `YYYY-MM-DD` key, or `null` when it isn't one (a real date, zero-padded). */
+function dayTime(key: string): number | null {
+  const match = DAY_KEY.exec(key)
+  if (!match) return null
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])]
+  const time = Date.UTC(year, month - 1, day)
+  const date = new Date(time)
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day ? time : null
+}
+
+function readDayKey(value: unknown): string {
+  return typeof value === 'string' && dayTime(value) !== null ? value : ''
+}
+
+function readDaily(value: unknown): DailySave {
+  const saved = isObject(value) ? value : {}
+  return { tried: readDayKey(saved.tried), streak: count(saved.streak), last: readDayKey(saved.last) }
+}
+
+/** Whether day key `before` is the calendar day just before `key` (false if either isn't a key). */
+function isDayBefore(before: string, key: string): boolean {
+  const a = dayTime(before)
+  const b = dayTime(key)
+  return a !== null && b !== null && b - a === 86_400_000
+}
+
 function readWeapon(value: unknown): WeaponId {
   return WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
 }
@@ -167,6 +211,7 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     stats: readStats(saved.stats),
     runs: count(saved.runs),
     openedChest: saved.openedChest === true,
+    daily: readDaily(saved.daily),
   }
 }
 
@@ -198,4 +243,28 @@ export function writeSave(storage: KeyValueStorage | undefined, save: Save): boo
   } catch {
     return false
   }
+}
+
+/** A daily try started (`startDailyTry`). */
+export interface DailyTry {
+  /** The day's first try (it counts: the bonus and the streak); false = practice. */
+  readonly first: boolean
+  /** The save with the try in it (what was written, or would have been). */
+  readonly save: Save
+  /** Whether this call wrote the save: false on practice (nothing changes) or when storage refused. */
+  readonly saved: boolean
+}
+
+/**
+ * Starts a try of day `key`'s daily game. The day's first call marks the day tried and moves the
+ * streak (+1 when `last` was the day before `key`, otherwise back to 1) and `last` to `key`, then
+ * writes; it counts as first even if the save can't be written. Any later call that day is practice
+ * and writes nothing. Playing means starting, so a run left mid-way still keeps the streak.
+ */
+export function startDailyTry(storage: KeyValueStorage | undefined, key: string): DailyTry {
+  const before = loadSave(storage)
+  if (before.daily.tried === key) return { first: false, save: before, saved: false }
+  const streak = isDayBefore(before.daily.last, key) ? before.daily.streak + 1 : 1
+  const save: Save = { ...before, daily: { tried: key, streak, last: key } }
+  return { first: true, save, saved: writeSave(storage, save) }
 }

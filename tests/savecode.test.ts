@@ -29,6 +29,7 @@ const FULL: Save = {
   stats: { kills: 4210, hitsTaken: 88, evolutions: 7, bossesBeaten: 9, wins: 2, timePlayed: 3_400_000, bestLevel: 31 },
   runs: 17,
   openedChest: true,
+  daily: { tried: '2026-12-12', streak: 4, last: '2026-12-12' },
 }
 
 /** A code made by hand: `head` signed with the real checksum. */
@@ -55,7 +56,7 @@ describe('encodeSave / decodeSave', () => {
   it('a full save is still one short line', () => {
     const code = encodeSave(FULL)
     expect(code).not.toMatch(/\s/)
-    expect(code.length).toBeLessThan(500)
+    expect(code.length).toBeLessThan(600)
   })
 
   it('starts with the game and the save version, and ends with a checksum', () => {
