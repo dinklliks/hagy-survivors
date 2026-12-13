@@ -6,6 +6,7 @@
 // never written over, so going back to the newer game loses nothing.
 // Only `survivors:` keys are ever read or written (the mute setting is audio.ts's own key).
 
+import { CHARACTER_IDS, type CharacterId } from '../game/characters.ts'
 import type { Ms, WeaponId } from '../game/types.ts'
 import { START_WEAPON_IDS } from '../game/weapons.ts'
 import type { KeyValueStorage } from '../storage.ts'
@@ -28,6 +29,10 @@ export const MIGRATIONS: readonly Migration[] = [
   (old) => ({ ...old, openedChest: readStats(old.stats).bossesBeaten >= 1 }),
   // 2 → 3: `daily`, nothing played yet (a value already there is kept; the reader checks it).
   (old) => ({ daily: EMPTY_DAILY, ...old }),
+  // 3 → 4: `character` (Hagy) and `characters` (none opened yet). A save that already won a place
+  // has its characters open at once all the same (progress/characters.ts `characterOpen` reads the
+  // conditions too), and the next settled run lists them.
+  (old) => ({ character: DEFAULT_CHARACTER, characters: [], ...old }),
 ]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
@@ -72,6 +77,13 @@ export interface Save {
   /** A chest has ever been opened in a finished run (until then a run's first chest holds 3). */
   readonly openedChest: boolean
   readonly daily: DailySave
+  /** The character the next run is played as (progress/characters.ts `characterFor` checks it is open). */
+  readonly character: CharacterId
+  /**
+   * Ids of characters opened, in the order they were opened (Hagy is always open and never listed).
+   * Once listed a character stays open, whatever later opens it (progress/characters.ts).
+   */
+  readonly characters: readonly string[]
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -88,6 +100,8 @@ export const EMPTY_DAILY: DailySave = { tried: '', streak: 0, last: '' }
 
 export const DEFAULT_START_WEAPON: WeaponId = 'card'
 
+export const DEFAULT_CHARACTER: CharacterId = 'hagy'
+
 export function emptySave(version: number = SAVE_VERSION): Save {
   return {
     version,
@@ -101,6 +115,8 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     runs: 0,
     openedChest: false,
     daily: EMPTY_DAILY,
+    character: DEFAULT_CHARACTER,
+    characters: [],
   }
 }
 
@@ -179,6 +195,10 @@ function readWeapon(value: unknown): WeaponId {
   return START_WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
 }
 
+function readCharacter(value: unknown): CharacterId {
+  return CHARACTER_IDS.find((id) => id === value) ?? DEFAULT_CHARACTER
+}
+
 /** The version a saved object claims; a missing or bad one reads as 1, the first ever written. */
 export function savedVersion(value: unknown): number {
   const version = isObject(value) ? value.version : undefined
@@ -212,6 +232,8 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     runs: count(saved.runs),
     openedChest: saved.openedChest === true,
     daily: readDaily(saved.daily),
+    character: readCharacter(saved.character),
+    characters: ids(saved.characters),
   }
 }
 

@@ -7,8 +7,8 @@
 // the daily game's first try of the day. `recordRun` adds the pay, the run's counts, one more run,
 // whether a chest has ever been opened, for a win the place won (which opens the next place:
 // progress/unlocks.ts), for extra time, the place's best time if it beat it
-// (progress/records.ts) (a daily run does neither: it only pays and counts), and the achievements
-// the run (or the new totals) earned, each opening a starting weapon (progress/achievements.ts),
+// (progress/records.ts) (a daily run does neither: it only pays and counts), the characters now
+// opened (progress/characters.ts), and the achievements the run (or the new totals) earned, each opening a starting weapon (progress/achievements.ts),
 // to a save (pure); `settleRun` loads the save, records the run and writes it back through
 // `KeyValueStorage`, saying whether an extra-time run set a record and which achievements it
 // earned.
@@ -23,6 +23,7 @@ import {
 } from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { withAchievements, type AchievementId } from './achievements.ts'
+import { withCharacters } from './characters.ts'
 import { withExtraTime, type ExtraRecord } from './records.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
 import { withWin } from './unlocks.ts'
@@ -71,7 +72,8 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
 /**
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
  * in `place` (when given) for a win, that place won, and for extra time, its time as the place's
- * best when it is longer; then the achievements it earned (a total checked with the run counted).
+ * best when it is longer; every character whose condition is now met (`withCharacters`); then the
+ * achievements it earned (a total checked with the run counted).
  * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
  * nor as its extra time, only in the coins, stats, runs and achievements.
  */
@@ -101,7 +103,7 @@ export function recordRun(
     runs: save.runs + 1,
     openedChest: save.openedChest || result.chests > 0,
   }
-  return withAchievements(counted, result).save
+  return withAchievements(withCharacters(counted), result).save
 }
 
 /** A run settled into the save. */

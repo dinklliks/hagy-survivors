@@ -30,6 +30,8 @@ const FULL: Save = {
   runs: 17,
   openedChest: true,
   daily: { tried: '2026-12-12', streak: 4, last: '2026-12-12' },
+  character: 'linesman',
+  characters: ['linesman'],
 }
 
 /** A code made by hand: `head` signed with the real checksum. */
@@ -50,7 +52,7 @@ describe('encodeSave / decodeSave', () => {
   it('an empty save makes a short code that reads back empty', () => {
     const code = encodeSave(emptySave())
     expect(decodeSave(code)).toEqual({ ok: true, save: emptySave() })
-    expect(code.length).toBeLessThan(50)
+    expect(code.length).toBeLessThan(70)
   })
 
   it('a full save is still one short line', () => {
@@ -72,7 +74,7 @@ describe('encodeSave / decodeSave', () => {
     const save: Save = { ...emptySave(), coins: 5 }
     const payload = encodeSave(save).split('.')[1]
     const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (payload.length % 4)) % 4))
-    expect(JSON.parse(json)).toEqual({ coins: 5, startWeapon: 'card' })
+    expect(JSON.parse(json)).toEqual({ coins: 5, startWeapon: 'card', character: 'hagy' })
   })
 
   it('reads a code pasted with spaces and line breaks around and inside it', () => {

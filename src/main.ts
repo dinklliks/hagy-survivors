@@ -70,6 +70,7 @@ import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
 import { dailyConfig, dayKey, daySeed } from './game/daily.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
+import { withCharacter } from './game/characters.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
@@ -106,6 +107,7 @@ import type { ExtraRecord } from './progress/records.ts'
 import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
+import { characterFor } from './progress/characters.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
@@ -163,15 +165,16 @@ let place: PlaceId = 'street'
 let extra = false
 
 /**
- * The run's config for the place (or its extra time), with the upgrades bought in the shop and the
- * starting weapon picked, read from the save each time; until a chest has ever been opened, its
- * first chest holds 3 (`chest.first`).
+ * The run's config for the place (or its extra time), with the upgrades bought in the shop, the
+ * starting weapon picked and the character picked (his scales on top of the upgraded numbers), read
+ * from the save each time; until a chest has ever been opened, its first chest holds 3
+ * (`chest.first`). The daily game never comes through here, so it is always played as Hagy.
  */
 function upgradedConfig(): RunConfig {
   const save = loadSave(defaultStorage())
   const upgraded = applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(save))
   const base = { ...upgraded, chest: { ...upgraded.chest, first: !save.openedChest } }
-  return withStartWeapon(base, startWeaponFor(save))
+  return withCharacter(withStartWeapon(base, startWeaponFor(save)), characterFor(save))
 }
 
 /**
