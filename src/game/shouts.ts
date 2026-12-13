@@ -5,6 +5,7 @@
 // cone, the shout's damage counts toward his hurt this step (run.ts `hurtHagy`: the hardest hit,
 // his usual protection, nothing in Hagy Mode). Its next shout is `every` away.
 // During the "חגי" calm the crowd stands still mid-shout: nothing counts down and nobody shouts.
+// A shouter frozen by the stopwatch (`stun`) holds its shout the same way until it thaws.
 // The shout touches no street object. Nothing here allocates.
 
 import type { Run } from './run.ts'
@@ -38,19 +39,19 @@ export function inCone(
 /**
  * The shouters' turn for `ms`: timers count down, ready shouters with Hagy in range aim and wind
  * up, and wind-ups that end shout. Returns the most damage a shout that caught Hagy deals this
- * step, or 0. Nothing happens during the "חגי" calm.
+ * step, or 0. Nothing happens during the "חגי" calm, nor for a frozen (stunned) shouter.
  */
 export function stepShouts(run: Run, ms: number): number {
   if (run.hagiLeft > 0 || !(ms > 0)) return 0
   const pool = run.enemies
   const { kinds } = run.config.crowd
-  const { x, y, alive, kind, shoutIn, shoutLeft, shoutDir } = pool
+  const { x, y, alive, kind, stun, shoutIn, shoutLeft, shoutDir } = pool
   const hx = run.hagy.x
   const hy = run.hagy.y
   const hr = run.stats.hagy.radius
   let most = 0
   for (let i = 0; i < pool.capacity; i++) {
-    if (alive[i] === 0) continue
+    if (alive[i] === 0 || stun[i] > 0) continue
     const stats = kinds[kind[i]]
     const shout = stats.shout
     if (shout === undefined) continue

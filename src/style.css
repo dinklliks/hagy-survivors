@@ -2117,10 +2117,13 @@ body {
   min-width: 0;
 }
 
+/* A long name pushes its badge onto a line of its own (at 320 px "ספר החוקים המלא" and the
+   "אבולוציה!" tag don't fit side by side) instead of cutting the name short. */
 .lu-name-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   min-width: 0;
 }
 

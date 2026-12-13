@@ -9,10 +9,10 @@
 // 1. a ready evolution (the first of `readyEvolutions`, in the order he got the weapons; no draw),
 //    applied through `applyOffer` like the card, so the weapon is used at once and `evolve` is sent;
 //    with none, a ready merge (the first of `readyMerges`; no draw), the same way, sending `merge`;
-// 2. otherwise one level on something he holds that isn't full: a weapon below its top level and
-//    not evolved, or a passive below its top level, picked with one draw from the objects' stream
-//    (`run.objects.rng`, never `run.rng`, so a chest never shifts the cards), also through
-//    `applyOffer`;
+// 2. otherwise one level on something he holds that isn't full and isn't blocked: a weapon below
+//    its top level and not evolved, or a passive below its top level, picked with one draw from
+//    the objects' stream (`run.objects.rng`, never `run.rng`, so a chest never shifts the cards),
+//    also through `applyOffer`;
 // 3. otherwise health, as much as the level-up health filler gives, with a `heal` from `chest`,
 //    when at least `loot.foodMinMissing` health is missing (food's rule);
 // 4. otherwise coins, as many as the level-up coins filler gives, added to the run's coins. So a
@@ -62,16 +62,19 @@ export type ChestLevel = Extract<ChestReward, { kind: 'weapon' | 'passive' }>
 /**
  * The levels a chest can give now (each the card that would give it, at its new level), in a fixed order (weapons
  * in the order he got them, then passives in the order he got them): each weapon he holds below
- * its top level and not evolved, each passive he holds below the top passive level.
+ * its top level and not evolved, each passive he holds below the top passive level. Nothing
+ * blocked (`run.blocked`) is levelled: a block holds for the chest as for the cards.
  */
 export function chestLevels(run: Run): ChestLevel[] {
   const levels: ChestLevel[] = []
   for (const w of run.weapons) {
+    if (run.blocked.includes(`weapon:${w.id}`)) continue
     if (!w.evolved && w.level < topLevel(run.config.weapons[w.id])) {
       levels.push({ kind: 'weapon', id: w.id, level: w.level + 1 })
     }
   }
   for (const p of run.passives) {
+    if (run.blocked.includes(`passive:${p.id}`)) continue
     if (p.level < run.config.offers.passiveLevels) levels.push({ kind: 'passive', id: p.id, level: p.level + 1 })
   }
   return levels

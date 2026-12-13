@@ -1,10 +1,11 @@
 // The stopwatch, "שעון עצר": every cooldown the referee stops the clock. A pulse round Hagy
 // freezes every shouter whose body reaches into the level's radius for the level's freeze time:
 // it stands still (the pool's `stun`, counted down as the crowd moves; a longer one it already has
-// is kept). A boss is never frozen, only slowed for the same time (the pool's `slow`), and a boss's
-// guard keeps its place on the ring (it is frozen with its boss, so it isn't stunned). A static
-// thing is never touched. The plain stopwatch hurts nobody. With nobody in reach it waits, ready,
-// and pulses the moment someone steps in (like steam).
+// is kept) and holds its shout (shouts.ts), but its touch still hurts. A boss is never frozen, only
+// slowed for the same time (the pool's `slow`), and a boss's guard keeps its place on the ring (it
+// is frozen with its boss, so it isn't stunned). A static thing is never touched. The plain
+// stopwatch hurts nobody. With nobody in reach it waits, ready, and pulses the moment someone steps
+// in (like steam).
 //
 // With the "amount" passive each use pulses more than once, STOPWATCH_PULSE_GAP apart, each round
 // Hagy where he is then; with duration the freeze lasts longer.

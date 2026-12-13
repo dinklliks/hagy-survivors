@@ -899,7 +899,7 @@ export const PENALTY_TRAP_POOL = 16
 /**
  * The stopwatch's 5 levels: every `cooldown` ms (once a shouter is within reach: it waits, ready,
  * like steam) a pulse round Hagy freezes every shouter whose body reaches into `radius` for
- * `freeze` ms: it stands still (the pool's `stun`), still shouting and still hurting on touch.
+ * `freeze` ms: it stands still (the pool's `stun`) and holds its shout, but still hurts on touch.
  * Bosses aren't frozen, only slowed (SLOWED_SPEED) for the same time. The plain stopwatch hurts
  * nobody (damage 0): it buys room, the other weapons do the silencing.
  */
@@ -919,15 +919,15 @@ export const STOPWATCH_PULSE_GAP: Ms = 500
  * The rulebook's 5 levels: every `cooldown` ms (once a shouter is within RULEBOOK_TARGET_RANGE: it
  * waits, ready, like the flag) `count` books circle Hagy at `radius` for `orbit` ms, evenly spaced,
  * and every body a book passes takes `damage` (each body at most once per RULEBOOK_REHIT ms, whichever
- * book). Below the top level the orbit ends a little before the next use; the duration passive
- * closes that gap.
+ * book). Below the top level the orbit ends a little before the next use (the duration passive
+ * closes that gap); at the top it lasts the whole cooldown, so the books never stop.
  */
 export const RULEBOOK_LEVELS: readonly RulebookLevel[] = [
   { damage: 10, cooldown: 4500, count: 1, radius: 1.8, orbit: 3000 },
   { damage: 12, cooldown: 4300, count: 2, radius: 1.9, orbit: 3100 },
   { damage: 14, cooldown: 4100, count: 2, radius: 2.05, orbit: 3200 },
   { damage: 17, cooldown: 3900, count: 3, radius: 2.2, orbit: 3300 },
-  { damage: 21, cooldown: 3600, count: 4, radius: 2.4, orbit: 3400 },
+  { damage: 21, cooldown: 3600, count: 4, radius: 2.4, orbit: 3600 },
 ]
 /** rad/s the books turn round Hagy (positive: clockwise on screen, +x toward +y): about one turn in 2 s. */
 export const RULEBOOK_SPIN = 3.2
