@@ -9,6 +9,9 @@
 // (`resultView`, in the words of the place the run was in). Extra time always ends in a loss; its
 // time is its score: a new record for the place takes the golden form ("שיא חדש!"), otherwise the
 // line under the title gives the place's best (`setRecord`, from the settled run).
+// A daily run (game/daily.ts) swaps the tagline for its day and time: when the final boss fell on a
+// win, how long he held on a loss (`dailyResultView`); a line under it gives the first try's bonus
+// and the streak (`setStreak`, from the settled save), or "אימון" for a later try that day.
 // Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
 // the coins it paid and how many are in the bank now (`payView`).
 // The start and result screens also have a smaller "חנות" button showing the coins in the bank
@@ -34,13 +37,14 @@
 
 import { CONTENT, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
-import { RESULT_TAP_DELAY } from '../game/tuning.ts'
+import { DAILY_FIRST_BONUS, RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, OpenChest, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
 import { ACHIEVEMENTS, type AchievementId } from '../progress/achievements.ts'
 import type { ExtraRecord } from '../progress/records.ts'
 import { betweenRuns, offersUpdate } from '../pwa/register.ts'
-import { shareLabel } from '../share.ts'
+import { dayLabel, shareLabel } from '../share.ts'
+import { streakLine } from './daily.ts'
 import { formatClock } from './hud.ts'
 import { installChipView, type InstallOffer } from './install.ts'
 import { createMuteButton } from './mute-button.ts'
@@ -152,6 +156,35 @@ export function resultView(
   return { won: false, record: false, title: place.beats, tagline: 'הפעם. חאגאי עוד יחזור.' }
 }
 
+/** A daily run's lines on the result screen: its day and time, and the bonus and streak or practice. */
+export interface DailyResultView {
+  /** "המשחק של 13.12: הבוס נפל ב-6:12" on a win, "…: חאגאי החזיק 4:32" on a loss (the time isolated left to right). */
+  readonly tagline: string
+  /** The first try's bonus and the streak ("בונוס יומי +50 · רצף: 3 ימים"), or "אימון". */
+  readonly tryLine: string
+  readonly practice: boolean
+}
+
+/** Left to right inside a right-to-left line, so "+50" doesn't show as "50+". */
+const LTR = (text: string): string => `\u2066${text}\u2069`
+
+/**
+ * The result screen's daily lines for `result`, `streak` the days in a row after it (the settled
+ * save's); `null` for a run that isn't the daily game.
+ */
+export function dailyResultView(
+  result: Pick<RunResult, 'won' | 'elapsed' | 'daily'>,
+  streak: number,
+  words: typeof CONTENT.daily = CONTENT.daily,
+): DailyResultView | null {
+  if (result.daily === null) return null
+  const time = LTR(formatClock(result.elapsed))
+  const day = `המשחק של ${dayLabel(result.daily.day)}`
+  const tagline = result.won ? `${day}: הבוס נפל ב-${time}` : `${day}: חאגאי החזיק ${time}`
+  if (!result.daily.first) return { tagline, tryLine: 'אימון', practice: true }
+  return { tagline, tryLine: `בונוס יומי ${LTR(`+${DAILY_FIRST_BONUS}`)} · ${streakLine(streak, words)}`, practice: false }
+}
+
 export interface ScreenHandlers {
   /** The start screen's button and the result screen's "עוד פעם": a new run. */
   onStart(): void
@@ -182,6 +215,8 @@ export interface Screens {
   setBank(coins: number): void
   /** How the extra-time run that just ended stands against its place's best; `null` for any other run. */
   setRecord(record: ExtraRecord | null): void
+  /** The daily streak after the run that just ended (shown only for a daily first try). */
+  setStreak(streak: number): void
   /** A note under the share button after a share ("הועתק"), `''` to hide it. Showing a result clears it. */
   setShareNote(note: string): void
   /** The achievements the run just earned (progress/economy.ts `Settled.earned`); none hides the lines. */
@@ -265,6 +300,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       ${WIN_ART}
       <h2 id="result-title">הרחוב ניצח</h2>
       <p class="screen-tagline result-tagline">הפעם. חאגאי עוד יחזור.</p>
+      <p class="result-daily" hidden></p>
       <dl class="result-stats">
         <div class="result-stat"><dt>זמן</dt><dd class="result-time" dir="ltr">0:00</dd></div>
         <div class="result-stat"><dt>רמה</dt><dd class="result-level">1</dd></div>
@@ -293,6 +329,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const result = el.querySelector<HTMLElement>('.screen-result')!
   const resultTitle = el.querySelector<HTMLElement>('#result-title')!
   const resultTagline = el.querySelector<HTMLElement>('.result-tagline')!
+  const resultDaily = el.querySelector<HTMLParagraphElement>('.result-daily')!
   const resultTime = el.querySelector<HTMLElement>('.result-time')!
   const resultLevel = el.querySelector<HTMLElement>('.result-level')!
   const resultKills = el.querySelector<HTMLElement>('.result-kills')!
@@ -356,6 +393,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   el.append(install)
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
+  let streak = 0
   let updateReady = false
   let updating = false
   let installOffer: InstallOffer = null
@@ -416,6 +454,11 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         result.classList.toggle('won', view.won || view.record)
         resultTitle.textContent = view.title
         resultTagline.textContent = view.tagline
+        const daily = dailyResultView(screen.result, streak)
+        if (daily !== null) resultTagline.textContent = daily.tagline
+        resultDaily.hidden = daily === null
+        resultDaily.textContent = daily?.tryLine ?? ''
+        resultDaily.classList.toggle('practice', daily?.practice === true)
         resultTime.textContent = formatClock(screen.result.elapsed)
         resultLevel.textContent = String(screen.result.level)
         resultKills.textContent = String(screen.result.kills)
@@ -451,6 +494,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     },
     setRecord(next) {
       record = next
+    },
+    setStreak(next) {
+      streak = next
     },
     setShareNote,
     setEarned(earned) {

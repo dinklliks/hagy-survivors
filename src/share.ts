@@ -1,19 +1,23 @@
 // Sharing a result: the score card image (render/share-card.ts) through the phone's share sheet, or
 // the text line and the site link copied to the clipboard (laptops, and phones that can't share an
 // image). Ported from chagai2's `share.ts`: `share()`, its outcomes and the route logic are
-// unchanged; `ShareResult` and `shareText` are this game's (a win, a loss, extra time).
+// unchanged; `ShareResult` and `shareText` are this game's (a win, a loss, extra time, the daily game).
 // `isTouchDevice` lives in device.ts. `navigator` is injected so tests run in plain Node.
 
 import { CONTENT } from './content.ts'
-import type { EvolvedWeaponId, Ms, PlaceId, RunResult } from './game/types.ts'
+import type { DailyRun, EvolvedWeaponId, Ms, PlaceId, RunResult } from './game/types.ts'
 import type { ExtraRecord } from './progress/records.ts'
 import type { CardWords } from './render/share-card.ts'
 import { formatClock } from './ui/hud.ts'
 
-/** A finished run as the text line tells it: a win over The Choir, a loss, or an extra-time run. */
+/**
+ * A finished run as the text line tells it: a win over the place's final boss, a loss, an
+ * extra-time run, or the daily game (`day` its key, `practice` a later try that day).
+ */
 export type ShareResult =
   | { kind: 'win' | 'loss'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[] }
   | { kind: 'extra'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[]; record: boolean }
+  | { kind: 'daily'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[]; day: string; won: boolean; practice: boolean }
 
 /** What the share button sends: the text line, and the card image once it has been drawn. */
 export interface ShareContent {
@@ -30,12 +34,19 @@ function isEvolved(id: string, words: ShareWords): id is EvolvedWeaponId {
   return Object.prototype.hasOwnProperty.call(words.evolved, id)
 }
 
+/** A day's key (`YYYY-MM-DD`) as the daily lines show it: "13.12" (day and month, no zero in front). */
+export function dayLabel(key: string): string {
+  const [, month, day] = key.split('-')
+  return `${Number(day)}.${Number(month)}`
+}
+
 /**
  * The share line's view of a run's result. Extra time always ends in a loss; it is told by its
- * time, and `record` (the settled run's, as the result screen gets it) marks a new best.
+ * time, and `record` (the settled run's, as the result screen gets it) marks a new best. A daily
+ * run is told by its day and its time (the final boss's fall on a win).
  */
 export function shareResultOf(
-  result: Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'>,
+  result: Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'> & { readonly daily?: DailyRun | null },
   record: ExtraRecord | null = null,
   words: ShareWords = WORDS,
 ): ShareResult {
@@ -45,6 +56,7 @@ export function shareResultOf(
     level: Math.max(1, Math.floor(result.level)),
     evolved: result.weapons.filter((id): id is EvolvedWeaponId => isEvolved(id, words)),
   }
+  if (result.daily) return { kind: 'daily', ...base, day: result.daily.day, won: result.won, practice: !result.daily.first }
   if (result.extra) return { kind: 'extra', ...base, record: record?.record === true }
   return { kind: result.won ? 'win' : 'loss', ...base }
 }
@@ -66,7 +78,9 @@ export function shareText(result: ShareResult, url: string, words: ShareWords = 
   const names = nameList(result.evolved.map((id) => words.evolved[id].name))
   const evolved = names === '' ? '' : `, עם ${names}`
   let line: string
-  if (result.kind === 'win') {
+  if (result.kind === 'daily') {
+    line = `המשחק של ${dayLabel(result.day)} · ${result.won ? `ניצחתי ב-${time}` : `החזקתי ${time}`}${result.practice ? ' (אימון)' : ''}`
+  } else if (result.kind === 'win') {
     line = `ניצחתי את כולם ${place.in} עם חאגאי: החזקתי ${time} והגעתי לרמה ${result.level}${evolved}. מי עוד מצליח?`
   } else if (result.kind === 'extra') {
     line = `${result.record ? 'שיא חדש! ' : ''}החזקתי ${time} בתוספת הזמן ${place.in} עם חאגאי והגעתי לרמה ${result.level}${evolved}`

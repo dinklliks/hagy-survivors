@@ -1,6 +1,6 @@
 // The score card: a canvas picture of a finished run to send through the share sheet, with Hagy's
 // face at his final anger level (his photo, or the drawn face, from hagy-face.ts), win or loss, the
-// place, the run's time, the weapons that evolved and the site address. Ported from chagai2's
+// place (or the daily game's day), the run's time, the weapons that evolved and the site address. Ported from chagai2's
 // `share-card.ts`: its pitch, stars and SVG face are gone, the face is the game's own canvas face,
 // and the words are this game's (`resultView`'s titles, the place's name, the evolved forms' card
 // names). It draws only what the site itself holds (its own photo, shapes and text, no other site's
@@ -11,8 +11,9 @@
 // in the dev server). Hagy's photo is the one main.ts already loads (`createPhoto(...).image()`).
 
 import { CONTENT, type PlaceText } from '../content.ts'
-import type { EvolvedWeaponId, PlaceId, RunResult } from '../game/types.ts'
+import type { DailyRun, EvolvedWeaponId, PlaceId, RunResult } from '../game/types.ts'
 import type { ExtraRecord } from '../progress/records.ts'
+import { dayLabel } from '../share.ts'
 import { formatClock } from '../ui/hud.ts'
 import { resultView } from '../ui/screens.ts'
 import { MOOD_EFFECTS, drawHagyFace, hagyHeadPath, moodFor, type Mood } from './hagy-face.ts'
@@ -26,7 +27,9 @@ export const CARD_HEADING = 'חאגאי נגד כולם'
 export const CARD_WEAPONS_PER_ROW = 3
 
 /** What the card reads from a run's result (a `RunResult` will do). */
-export type CardResult = Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'>
+export type CardResult = Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'> & {
+  readonly daily?: DailyRun | null
+}
 
 /** The words the card takes from content.ts (passed in by tests). */
 export interface CardWords {
@@ -41,9 +44,9 @@ export interface CardView {
   heading: string
   /** The result screen's title: "חאגאי ניצח!", "שיא חדש!" or the place's "הרחוב ניצח". */
   title: string
-  /** The place's name, or "תוספת זמן" in it. */
+  /** The place's name, "תוספת זמן" in it, or the daily game's day ("המשחק של 13.12", "(אימון)" after a practice try). */
   subtitle: string
-  /** The big number: the run's time (`m:ss`, drawn left to right). */
+  /** The big number: the run's time (`m:ss`, drawn left to right); on a win, when the final boss fell. */
   big: string
   /** The words under it, with his level. */
   bigLabel: string
@@ -88,7 +91,11 @@ export function cardView(
   return {
     heading: CARD_HEADING,
     title: screen.title,
-    subtitle: result.extra ? `תוספת זמן ${place.in}` : place.name,
+    subtitle: result.daily
+      ? `המשחק של ${dayLabel(result.daily.day)}${result.daily.first ? '' : ' (אימון)'}`
+      : result.extra
+        ? `תוספת זמן ${place.in}`
+        : place.name,
     big: formatClock(result.elapsed),
     bigLabel,
     weapons: result.weapons.filter((id) => isEvolved(id, words)).map((id) => words.evolved[id].name),

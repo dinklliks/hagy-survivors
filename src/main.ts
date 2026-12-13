@@ -102,7 +102,7 @@ import { createScene } from './render/scene.ts'
 import { cardView, drawCardFile } from './render/share-card.ts'
 import { settleRun } from './progress/economy.ts'
 import type { ExtraRecord } from './progress/records.ts'
-import { loadSave, startDailyTry } from './progress/save.ts'
+import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
@@ -334,6 +334,7 @@ function endRun(result: RunResult): void {
   const settled = settleRun(defaultStorage(), result, run.config.place)
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
   screens.setRecord(settled.record)
+  screens.setStreak(result.daily === null ? 0 : dailyStreak(settled.save.daily, result.daily.day))
   screens.setEarned(settled.earned)
   screens.setBank(settled.save.coins)
   prepareShare(result, settled.record)
