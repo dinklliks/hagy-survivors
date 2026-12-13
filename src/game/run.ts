@@ -72,7 +72,7 @@ import {
   type CrowdTuning,
   type Spawner,
 } from './spawner.ts'
-import { CRIT_CHANCE, CRIT_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
+import { CRIT_CHANCE, CRIT_SEED_MIX, CROWD_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
 import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
   BossKindId,
@@ -183,8 +183,16 @@ export const FULL_LIMITS: RunLimits = { enemyCap: ENEMY_CAP }
 export interface Run extends LevelProgress {
   readonly seed: number
   readonly config: RunConfig
-  /** The run's only source of chance, so a seed and the same frame times replay exactly. */
+  /**
+   * The cards' stream (offers.ts `drawInto`), seeded with the run's seed, so a seed and the same
+   * picks replay exactly. Nothing else draws from it.
+   */
   readonly rng: Rng
+  /**
+   * The crowd's spawns' own stream (`seed ^ CROWD_SEED_MIX`, spawner.ts `spawnCrowd`), so the cards
+   * picked never shift the crowd.
+   */
+  readonly crowdRng: Rng
   readonly hagy: Hagy
   /** The shouters (fixed-size pool, ENEMY_POOL_SIZE slots). */
   readonly enemies: EnemyPool
@@ -290,6 +298,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     seed,
     config,
     rng: createRng(seed),
+    crowdRng: createRng((seed ^ CROWD_SEED_MIX) >>> 0),
     hagy: createHagy(stats.hagy),
     enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
     grid: createGrid(ENEMY_POOL_SIZE),
@@ -382,7 +391,7 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     // has come, only it brings shouters (its spat groups).
     const wave = stepWave(run)
     if (!choirCame(run)) {
-      spawnCrowd(run.spawner, run.enemies, run.rng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
+      spawnCrowd(run.spawner, run.enemies, run.crowdRng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
     }
     // During the "חגי" calm the crowd stands still (bosses walk, slowed).
     moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0)

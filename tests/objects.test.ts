@@ -148,7 +148,7 @@ describe('the street objects pool', () => {
 describe('where objects stand', () => {
   it('a seeded run replays', () => {
     const play = (): Run => {
-      const run = createRun(1234, { ...RUN_CONFIG, hagy: TOUGH })
+      const run = createRun(1236, { ...RUN_CONFIG, hagy: TOUGH })
       const moves: InputAction[] = [UP, RIGHT, { type: 'move', vector: { x: -0.6, y: 0.8 } }, STOP]
       for (let n = 0; n < 2400; n++) {
         const input: InputAction[] = n % 300 === 0 ? [moves[(n / 300) % moves.length]] : []

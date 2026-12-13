@@ -655,6 +655,11 @@ export const CRIT_SCALE = 2
 /** Mixed into the run's seed for the critical hits' own stream (`seed ^ CRIT_SEED_MIX`). */
 export const CRIT_SEED_MIX = 0xc2b2ae35
 /**
+ * Mixed into the run's seed for the crowd's spawns' own stream (`seed ^ CROWD_SEED_MIX`), so the
+ * cards picked never shift the crowd: one seed spawns the same crowd whatever is chosen.
+ */
+export const CROWD_SEED_MIX = 0x27d4eb2f
+/**
  * Most hits a step lists for the damage numbers (the `hits` event). When the list is full, a new
  * hit takes the place of the smallest one if it is bigger.
  */

@@ -11,6 +11,7 @@ import { createRng } from '../src/game/rng.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, runResult, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
+  CROWD_SEED_MIX,
   ENEMY_KINDS,
   FILLER_COINS,
   FILLER_HEALTH,
@@ -221,8 +222,9 @@ describe('the level pick', () => {
       expect(openChest(run)).toEqual([expected])
       // The same seed picks the same.
       expect(openChest(other)).toEqual([expected])
-      // The run's generator (the cards, the crowd) is untouched.
+      // The cards' and the crowd's streams are untouched.
       expect(run.rng.next()).toBe(createRng(seed).next())
+      expect(run.crowdRng.next()).toBe(createRng((seed ^ CROWD_SEED_MIX) >>> 0).next())
       // Exactly one draw from the objects' stream past the size's.
       const stream = afterSizeDraw(seed)
       stream.next()
