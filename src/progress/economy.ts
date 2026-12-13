@@ -4,7 +4,7 @@
 // A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
 // found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
-// the run's counts, one more run, for a win the place won (which opens the next place:
+// the run's counts, one more run, whether a chest has ever been opened, for a win the place won (which opens the next place:
 // progress/unlocks.ts), for extra time, the place's best time if it beat it
 // (progress/records.ts), and the achievements the run (or the new totals) earned, each opening a
 // starting weapon (progress/achievements.ts), to a save (pure); `settleRun` loads the save,
@@ -83,6 +83,7 @@ export function recordRun(
       bestLevel: Math.max(stats.bestLevel, whole(result.level)),
     },
     runs: save.runs + 1,
+    openedChest: save.openedChest || result.chests > 0,
   }
   return withAchievements(counted, result).save
 }

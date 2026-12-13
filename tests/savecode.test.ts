@@ -28,6 +28,7 @@ const FULL: Save = {
   startWeapon: 'whistle',
   stats: { kills: 4210, hitsTaken: 88, evolutions: 7, bossesBeaten: 9, wins: 2, timePlayed: 3_400_000, bestLevel: 31 },
   runs: 17,
+  openedChest: true,
 }
 
 /** A code made by hand: `head` signed with the real checksum. */

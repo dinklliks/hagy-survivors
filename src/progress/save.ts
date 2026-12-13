@@ -22,7 +22,11 @@ export type Migration = (old: Readonly<Record<string, unknown>>) => Record<strin
  * more than the list's length. Add one when weapons, places or upgrades change what a field means;
  * a new field with an empty default needs none (the load already fills it in).
  */
-export const MIGRATIONS: readonly Migration[] = []
+export const MIGRATIONS: readonly Migration[] = [
+  // 1 → 2: `openedChest`. Every chest so far came from a beaten boss, so a save with a boss beaten
+  // has opened one, and one with none never has (and still gets the guaranteed first chest).
+  (old) => ({ ...old, openedChest: readStats(old.stats).bossesBeaten >= 1 }),
+]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
 
@@ -53,6 +57,8 @@ export interface Save {
   readonly stats: LifetimeStats
   /** Finished runs. */
   readonly runs: number
+  /** A chest has ever been opened in a finished run (until then a run's first chest holds 3). */
+  readonly openedChest: boolean
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -78,6 +84,7 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     startWeapon: DEFAULT_START_WEAPON,
     stats: EMPTY_STATS,
     runs: 0,
+    openedChest: false,
   }
 }
 
@@ -159,6 +166,7 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     startWeapon: readWeapon(saved.startWeapon),
     stats: readStats(saved.stats),
     runs: count(saved.runs),
+    openedChest: saved.openedChest === true,
   }
 }
 

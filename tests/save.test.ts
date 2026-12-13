@@ -60,6 +60,7 @@ const FULL: Save = {
   startWeapon: 'whistle',
   stats: { kills: 5120, hitsTaken: 88, evolutions: 4, bossesBeaten: 6, wins: 2, timePlayed: 1_500_000, bestLevel: 31 },
   runs: 9,
+  openedChest: true,
 }
 
 function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; keys: string[] } {
@@ -67,11 +68,11 @@ function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; 
 }
 
 describe('the save key', () => {
-  it('is survivors:v1 at version 1 with no migrations yet', () => {
+  it('is survivors:v1 at version 2 (one migration: openedChest)', () => {
     expect(SAVE_KEY).toBe('survivors:v1')
     expect(SAVE_KEY.startsWith(SAVE_PREFIX)).toBe(true)
     expect(SAVE_VERSION).toBe(MIGRATIONS.length + 1)
-    expect(SAVE_VERSION).toBe(1)
+    expect(SAVE_VERSION).toBe(2)
   })
 })
 
@@ -94,6 +95,7 @@ describe('a missing save', () => {
       startWeapon: 'card',
       stats: EMPTY_STATS,
       runs: 0,
+      openedChest: false,
     })
     expect(Object.values(save.stats).every((value) => value === 0)).toBe(true)
   })

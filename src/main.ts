@@ -157,11 +157,13 @@ let extra = false
 
 /**
  * The run's config for the place (or its extra time), with the upgrades bought in the shop and the
- * starting weapon picked, read from the save each time.
+ * starting weapon picked, read from the save each time; until a chest has ever been opened, its
+ * first chest holds 3 (`chest.first`).
  */
 function upgradedConfig(): RunConfig {
   const save = loadSave(defaultStorage())
-  const base = applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(save))
+  const upgraded = applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(save))
+  const base = { ...upgraded, chest: { ...upgraded.chest, first: !save.openedChest } }
   return withStartWeapon(base, startWeaponFor(save))
 }
 
