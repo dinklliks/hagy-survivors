@@ -57,6 +57,13 @@ export interface EnemyPool {
    */
   readonly fixed: Uint8Array
   /**
+   * A marcher's walk (a boss's marching line, boss-moves.ts), in m/s; both 0 for everyone else.
+   * `moveCrowd` walks a marcher straight along it (not at Hagy, through him and the crowd, which
+   * gives way), and it leaves the pool (no token, no kill) once it is past the spawn rectangle.
+   */
+  readonly marchX: Float64Array
+  readonly marchY: Float64Array
+  /**
    * A boss's: how many of its guards stood at the last count (boss-moves.ts). While above 0 the
    * weapons' hits do GUARDED_SCALE of their damage (hits.ts `weaponHit`).
    */
@@ -105,6 +112,8 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     guardAngle: new Float64Array(capacity),
     guardRadius: new Float64Array(capacity),
     fixed: new Uint8Array(capacity),
+    marchX: new Float64Array(capacity),
+    marchY: new Float64Array(capacity),
     guardedBy: new Uint8Array(capacity),
     shoutIn: new Float64Array(capacity),
     shoutLeft: new Float64Array(capacity),
@@ -160,6 +169,8 @@ export function spawnEnemy(
   pool.guardAngle[i] = 0
   pool.guardRadius[i] = 0
   pool.fixed[i] = stats.fixed === true ? 1 : 0
+  pool.marchX[i] = 0
+  pool.marchY[i] = 0
   pool.guardedBy[i] = 0
   pool.shoutIn[i] = stats.shout?.every ?? 0
   pool.shoutLeft[i] = 0

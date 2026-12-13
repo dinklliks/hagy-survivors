@@ -5,7 +5,7 @@
 // One left far behind is moved to the far side of the rectangle, ahead of him. Everything works in
 // place on the pool's typed arrays; nothing is allocated per frame.
 
-import { liveCount, spawnEnemy, type EnemyPool } from './enemies.ts'
+import { killEnemy, liveCount, spawnEnemy, type EnemyPool } from './enemies.ts'
 import type { Grid } from './grid.ts'
 import type { Rng } from './rng.ts'
 import {
@@ -145,11 +145,14 @@ const SPLIT_ANGLE = 2.399963229728653
  *    does a stunned one (`stun`, a boss's twist); `stun` and `vulnerable` count down here; a
  *    guard (`guard`, a boss's guard ring) stands on its ring spot round its boss instead (also
  *    during the calm, so the ring keeps its shape), or walks as usual once its boss is gone; a
- *    static thing (`fixed`: the DJ's speakers) never moves at all;
+ *    static thing (`fixed`: the DJ's speakers) never moves at all; a marcher (`marchX`, `marchY`:
+ *    a boss's marching line) walks straight along its march instead, through Hagy (slowed, stunned
+ *    and frozen like anyone);
  * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly (a static
- *    thing doesn't give: its neighbour takes the whole push);
+ *    thing or a marcher doesn't give: its neighbour takes the whole push, so a line stays in step);
  * 3. one left far behind is moved to the far side of the spawn rectangle (never a guard or a
- *    static thing).
+ *    static thing); a marcher instead leaves the pool (no token, no kill) once it is outside the
+ *    rectangle heading away from Hagy, or as far out as a straggler (outrun).
  * The pushes use `grid` as last rebuilt (the frame before), so the caller rebuilds it after this,
  * and hits that frame see the crowd where it now stands.
  */
@@ -165,7 +168,7 @@ export function moveCrowd(
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
-  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard, fixed } = pool
+  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard, fixed, marchX, marchY } = pool
   const kinds = tuning.kinds
 
   // 1. Walk at Hagy (a twist's weak moment and stun count down whatever else holds it).
@@ -187,11 +190,18 @@ export function moveCrowd(
       continue
     }
     if ((frozen && !stats.boss) || shoutLeft[i] > 0) continue
-    let speed = stats.speed
+    let pace = 1
     if (slow[i] > 0) {
-      speed *= tuning.slowedSpeed
+      pace = tuning.slowedSpeed
       slow[i] = Math.max(0, slow[i] - dt)
     }
+    if (marchX[i] !== 0 || marchY[i] !== 0) {
+      // A marcher: straight on, at its march's own speed.
+      x[i] += marchX[i] * pace * seconds
+      y[i] += marchY[i] * pace * seconds
+      continue
+    }
+    const speed = stats.speed * pace
     const dx = hx - x[i]
     const dy = hy - y[i]
     const d = Math.sqrt(dx * dx + dy * dy)
@@ -242,15 +252,16 @@ export function moveCrowd(
           dx = Math.cos(angle)
           dy = Math.sin(angle)
         }
-        // A static thing stays put: the other takes both halves.
-        const still = fixed[i] + fixed[j]
-        if (still === 2) continue
-        const push = (reach - d) * share * (still === 1 ? 2 : 1)
-        if (fixed[i] === 0) {
+        // A static thing or a marcher stays put: the other takes both halves.
+        const firmI = fixed[i] === 1 || marchX[i] !== 0 || marchY[i] !== 0
+        const firmJ = fixed[j] === 1 || marchX[j] !== 0 || marchY[j] !== 0
+        if (firmI && firmJ) continue
+        const push = (reach - d) * share * (firmI || firmJ ? 2 : 1)
+        if (!firmI) {
           x[i] -= dx * push
           y[i] -= dy * push
         }
-        if (fixed[j] === 0) {
+        if (!firmJ) {
           x[j] += dx * push
           y[j] += dy * push
         }
@@ -269,6 +280,12 @@ export function moveCrowd(
     const dy = y[i] - hy
     const outX = dx > farX || dx < -farX
     const outY = dy > farY || dy < -farY
+    if (marchX[i] !== 0 || marchY[i] !== 0) {
+      // A marcher past the rectangle on its way out (or left far behind) is gone.
+      const outside = dx > halfW || dx < -halfW || dy > halfH || dy < -halfH
+      if (outX || outY || (outside && dx * marchX[i] + dy * marchY[i] > 0)) killEnemy(pool, i)
+      continue
+    }
     if (!outX && !outY) continue
     x[i] = hx + (outX ? (dx > 0 ? -halfW : halfW) : dx < -halfW ? -halfW : dx > halfW ? halfW : dx)
     y[i] = hy + (outY ? (dy > 0 ? -halfH : halfH) : dy < -halfH ? -halfH : dy > halfH ? halfH : dy)

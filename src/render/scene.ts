@@ -33,7 +33,10 @@
 // stamped with the crowd (sprites.ts), each with a faint magenta circle on the ground at its waves'
 // reach that brightens toward the next beat (calm: steady), and the beat waves are magenta rings
 // on the ground, true to their reach (no squash), fading as they near it (drawn over the crowd,
-// like the cones).
+// like the cones). הרס״ר's marching recruits all step together (one walk frame for the whole
+// line) and face the way they march. המג״ד's strike circles are red rings on the ground with a
+// red disc filling in from the middle as the blast comes (full as it goes off) and a cross at the
+// centre, then a white-hot flash fading out (drawn over the crowd, like the cones).
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -111,6 +114,7 @@ import {
 import { choirAge } from '../game/choir.ts'
 import type { Run } from '../game/run.ts'
 import {
+  BOSS_MARK_BLAST,
   BOSS_STEP_PERIOD,
   CARD_SPIN_PERIOD,
   FACING_DEAD_BAND,
@@ -132,7 +136,7 @@ import {
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
 import type { BossKindId, EnemyKindTuning, FixedKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
-import { spinTurn } from '../game/boss-moves.ts'
+import { spinTurn, WAVE_MARK } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
@@ -490,7 +494,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const hx = run.hagy.x
-    const { x, y, alive, kind, flash, guard } = pool
+    const { x, y, alive, kind, flash, guard, marchX, marchY } = pool
 
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
@@ -501,10 +505,18 @@ export function createScene(options: SceneOptions = {}): GameScene {
       // A guard-ring fan wears its boss's colours.
       const sheet = guard[i] > 0 && kinds[k].id === 'fan' ? sheets.guardFan : sheetOf[k]
       const m = sheet.metrics
-      const right = fixedOf[k] || faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
+      // A marcher (a boss's marching line) faces its march and steps with the whole line.
+      const marching = marchX[i] !== 0 || marchY[i] !== 0
+      const right = marching
+        ? marchX[i] > 0 || (marchX[i] === 0 && facing[i] === 1)
+        : fixedOf[k] || faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
       facing[i] = right ? 1 : 0
       const frame =
-        flash[i] > 0 ? FLASH_FRAME : frozen && !bossOf[k] ? 0 : walkStep(run.elapsed, i, periodOf[k])
+        flash[i] > 0
+          ? FLASH_FRAME
+          : frozen && !bossOf[k]
+            ? 0
+            : walkStep(run.elapsed, marching ? 0 : i, periodOf[k])
       // The ground point snapped to a device pixel; the anchor is a whole sheet pixel.
       const sx = Math.round((ox + ex * scale) * dpr) / dpr - m.anchorX * px
       const sy = Math.round((oy + ey * scale) * dpr) / dpr - m.anchorY * px
@@ -676,6 +688,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawObjects(ctx, camera, run, dpr)
       drawShouts(ctx, camera, run)
       drawBeats(ctx, camera, run, still)
+      drawStrikes(ctx, camera, run)
       drawGathering(ctx, camera, run, dpr, still)
       drawSpinTrails(ctx, camera, run, still)
       drawBosses(ctx, camera, run, dpr, still)
@@ -1455,7 +1468,7 @@ function drawBeats(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm
     }
   }
   for (let w = 0; w < waves.capacity; w++) {
-    if (waves.alive[w] === 0) continue
+    if (waves.alive[w] === 0 || waves.type[w] === WAVE_MARK) continue
     const wx = waves.x[w]
     const wy = waves.y[w]
     const r = waves.radius[w]
@@ -1477,6 +1490,78 @@ function drawBeats(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm
     ctx.stroke()
   }
   ctx.restore()
+}
+
+// ---------- The base's twists ----------
+
+/** The strike circles' red (as the shouts' cones: red on the ground means "step out"). */
+const STRIKE_FILL = '255, 48, 64'
+const STRIKE_RIM = 'rgba(255, 70, 80, 0.85)'
+const STRIKE_EDGE = 'rgba(40, 6, 10, 0.45)'
+const STRIKE_BLAST_FILL = '255, 244, 236'
+
+/**
+ * המג״ד's strike circles (boss-moves.ts `strike`, the `WAVE_MARK`s in `run.boss.waves`): while one's
+ * fuse burns, the whole circle faintly with a bold red rim over a dark edge and a small cross at
+ * its centre, and a red disc filling in from the middle (`shoutWindup`'s pace) until it is full as
+ * it blows up; then a white-hot flash over the circle, fading over BOSS_MARK_BLAST. Nothing moves
+ * but the fill, so it reads the same under reduced motion.
+ */
+function drawStrikes(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void {
+  const waves = run.boss.waves
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  let saved = false
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 0 || waves.type[w] !== WAVE_MARK) continue
+    const wx = waves.x[w]
+    const wy = waves.y[w]
+    const r = waves.radius[w]
+    if (wx + r < view.minX || wx - r > view.maxX || wy + r < view.minY || wy - r > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const sx = ox + wx * scale
+    const sy = oy + wy * scale
+    const rp = r * scale
+    const fuse = waves.fuse[w]
+    if (fuse <= 0) {
+      const blast = Math.max(0, 1 + fuse / BOSS_MARK_BLAST)
+      ctx.beginPath()
+      ctx.arc(sx, sy, rp, 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(${STRIKE_BLAST_FILL}, ${0.7 * blast})`
+      ctx.fill()
+      continue
+    }
+    const fill = shoutWindup(fuse, waves.warning[w])
+    ctx.beginPath()
+    ctx.arc(sx, sy, rp, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(${STRIKE_FILL}, 0.14)`
+    ctx.fill()
+    const line = Math.max(1.5, 0.06 * scale)
+    ctx.lineWidth = line + 2
+    ctx.strokeStyle = STRIKE_EDGE
+    ctx.stroke()
+    ctx.lineWidth = line
+    ctx.strokeStyle = STRIKE_RIM
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(sx, sy, rp * fill, 0, Math.PI * 2)
+    ctx.fillStyle = `rgba(${STRIKE_FILL}, ${0.2 + 0.25 * fill})`
+    ctx.fill()
+    const c = rp * 0.22
+    ctx.beginPath()
+    ctx.moveTo(sx - c, sy)
+    ctx.lineTo(sx + c, sy)
+    ctx.moveTo(sx, sy - c)
+    ctx.lineTo(sx, sy + c)
+    ctx.strokeStyle = STRIKE_RIM
+    ctx.stroke()
+  }
+  if (saved) ctx.restore()
 }
 
 /** A cone's path from (`sx`, `sy`), `r` px long, along `dir`, `half` radians to either side. */

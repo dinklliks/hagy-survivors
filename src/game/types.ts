@@ -254,16 +254,71 @@ export interface BeatMoveTuning extends BossMoveBase {
   readonly damage: number
 }
 
-/** A move whose twist hasn't come yet (tasks 2.8–2.9): only its timing. */
+/**
+ * The sergeant major's march (`march`): once it is due and Hagy is within `range` m, he sends a
+ * line of `count` shouters of `kind` (recruits), `gap` m apart one above the other, across the
+ * street through Hagy's row: from the spawn rectangle's side he stands on to the other, walking
+ * straight at `speed` m/s (the pool's `marchX`, `marchY`), each leaving once past the rectangle.
+ * Then he stands alone, stunned and exposed, for `exposed` ms. `every` counts from the call.
+ */
+export interface MarchMoveTuning extends BossMoveBase {
+  readonly move: 'march'
+  /** The kind sent marching (the place's look of it: the base's recruits). */
+  readonly kind: ShouterKindId
+  /** How many in the line. */
+  readonly count: number
+  /** How far apart their centres are along the line, in metres. */
+  readonly gap: number
+  /** How fast the line marches, in m/s. */
+  readonly speed: number
+  /** How near Hagy must be for him to call a line, in metres from his centre. */
+  readonly range: number
+  /** ms he stands alone after calling, stunned and taking double damage (his weak moment). */
+  readonly exposed: Ms
+}
+
+/**
+ * The commander's strikes (`strike`): once it is due and Hagy is within `range` m, he stands
+ * still for `stand` ms calling them in (his weak moment: no double damage, but he holds still) and
+ * marks `count` red circles `radius` m wide on the ground near Hagy: one where Hagy stands, the
+ * others `spread` m out on either side, across the commander's line to him. Each blows up `fuse`
+ * ms later: Hagy (any part of him) inside one then loses `damage`. `every` counts from the call.
+ */
+export interface StrikeMoveTuning extends BossMoveBase {
+  readonly move: 'strike'
+  /** How many circles (the first on Hagy, then alternating to his sides, further out for more). */
+  readonly count: number
+  /** Each circle's radius, in metres. */
+  readonly radius: number
+  /** How far apart the circles' centres are, in metres. */
+  readonly spread: number
+  /** ms from marking to the blast: the warning on the ground. */
+  readonly fuse: Ms
+  /** Health Hagy loses inside a circle as it blows up (once, however many catch him). */
+  readonly damage: number
+  /** ms he stands still while calling them in. */
+  readonly stand: Ms
+  /** How near Hagy must be for him to call them, in metres from his centre. */
+  readonly range: number
+}
+
+/** A move whose twist hasn't come yet (task 2.9): only its timing. */
 export interface PlainMoveTuning extends BossMoveBase {
-  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat'>
+  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat' | 'march' | 'strike'>
 }
 
 /**
  * One boss kind's twist (`RunConfig.bosses.moves`, by kind), by its move: when the first comes,
  * how often the next, and the move's own numbers (all in tuning.ts).
  */
-export type BossMoveTuning = ConeMoveTuning | FanRingMoveTuning | SpinMoveTuning | BeatMoveTuning | PlainMoveTuning
+export type BossMoveTuning =
+  | ConeMoveTuning
+  | FanRingMoveTuning
+  | SpinMoveTuning
+  | BeatMoveTuning
+  | MarchMoveTuning
+  | StrikeMoveTuning
+  | PlainMoveTuning
 
 /** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */
 export type BossMoves = { readonly [K in BossKindId]?: BossMoveTuning }

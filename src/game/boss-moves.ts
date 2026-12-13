@@ -35,11 +35,19 @@
 //   every beat. The waves live in the small `BossWaves` pool (`run.boss.waves`): a ring growing from
 //   where it started that hurts Hagy once as its front passes him. They keep going after their boss
 //   falls, and stand still during the "חגי" calm, like the moves.
+//
+// The base's two twists:
+// - הרס״ר's `march`: he sends a line of recruits (the place's kids, the pool's `marchX`/`marchY`)
+//   marching straight across the street through Hagy's row, from his side to the other (spawner.ts
+//   `moveCrowd` walks them and lets them go once past the spawn rectangle), then stands alone,
+//   stunned and exposed.
+// - המג״ד's `strike`: he stands still calling in red circles on the ground near Hagy (marks in the
+//   `BossWaves` pool, `WAVE_MARK`), each blowing up after its fuse: Hagy inside one then is hurt.
 
 import { spawnEnemy } from './enemies.ts'
 import type { Run } from './run.ts'
 import { inCone } from './shouts.ts'
-import { BOSS_WAVE_POOL } from './tuning.ts'
+import { BOSS_MARK_BLAST, BOSS_WAVE_POOL } from './tuning.ts'
 import type {
   BeatMoveTuning,
   BossKindId,
@@ -49,8 +57,10 @@ import type {
   ConeMoveTuning,
   FanRingMoveTuning,
   GameEvent,
+  MarchMoveTuning,
   Ms,
   SpinMoveTuning,
+  StrikeMoveTuning,
 } from './types.ts'
 
 /** No twists: every boss only walks at Hagy (tests, and today's fights). */
@@ -65,6 +75,8 @@ const MOVE_STEPS: { readonly [K in BossMoveId]?: MoveStep<Extract<BossMoveTuning
   'fan-ring': stepFanRing,
   spin: stepSpin,
   beat: stepBeat,
+  march: stepMarch,
+  strike: stepStrike,
 }
 
 /**
@@ -232,17 +244,28 @@ function stepFanRing(run: Run, i: number, tuning: FanRingMoveTuning, ms: Ms): vo
 
 // ---------- The bosses' waves ----------
 
+/** A `BossWaves` slot's `type`: a growing ring (the DJ's beat wave). */
+export const WAVE_RING = 0
+/** A `BossWaves` slot's `type`: a marked circle that blows up (the commander's strike). */
+export const WAVE_MARK = 1
+
 /**
- * The bosses' waves in flight (the DJ's beat waves), by slot: a ring growing from (`x`, `y`) at
- * `speed` m/s out to `reach` m, its front `band` m thick, costing Hagy `damage` once (`hit`) as it
- * passes him. Slot `w` is in flight while `alive[w]` is 1; a free slot's entries are stale. A
- * fixed pool on `run.boss` (BOSS_WAVE_POOL slots), so nothing is made per wave.
+ * The bosses' waves and marks in flight, by slot, by `type`:
+ * - a ring (`WAVE_RING`, the DJ's beat waves): growing from (`x`, `y`) at `speed` m/s out to
+ *   `reach` m, its front `band` m thick, costing Hagy `damage` once (`hit`) as it passes him;
+ * - a mark (`WAVE_MARK`, the commander's strikes): a circle of `radius` m at (`x`, `y`) that blows
+ *   up when its `fuse` runs out (of `warning` ms in all), costing Hagy `damage` if any part of him
+ *   is inside it then; it stays BOSS_MARK_BLAST ms more (its fuse below 0) for the scene's blast.
+ * Slot `w` is in flight while `alive[w]` is 1; a free slot's entries are stale. A fixed pool on
+ * `run.boss` (BOSS_WAVE_POOL slots), so nothing is made per wave.
  */
 export interface BossWaves {
   readonly capacity: number
+  /** `WAVE_RING` or `WAVE_MARK`. */
+  readonly type: Uint8Array
   readonly x: Float64Array
   readonly y: Float64Array
-  /** The front's radius now, in metres. */
+  /** A ring's front's radius now, or a mark's radius, in metres. */
   readonly radius: Float64Array
   readonly reach: Float64Array
   readonly speed: Float64Array
@@ -250,6 +273,10 @@ export interface BossWaves {
   readonly damage: Float64Array
   /** 1 once it has caught Hagy (it hurts once). */
   readonly hit: Uint8Array
+  /** A mark's ms until it blows up (below 0: blown up, showing its blast). */
+  readonly fuse: Float64Array
+  /** A mark's whole fuse, in ms (for the scene's warning). */
+  readonly warning: Float64Array
   readonly alive: Uint8Array
 }
 
@@ -257,6 +284,7 @@ export interface BossWaves {
 export function createBossWaves(capacity: number = BOSS_WAVE_POOL): BossWaves {
   return {
     capacity,
+    type: new Uint8Array(capacity),
     x: new Float64Array(capacity),
     y: new Float64Array(capacity),
     radius: new Float64Array(capacity),
@@ -265,12 +293,14 @@ export function createBossWaves(capacity: number = BOSS_WAVE_POOL): BossWaves {
     band: new Float64Array(capacity),
     damage: new Float64Array(capacity),
     hit: new Uint8Array(capacity),
+    fuse: new Float64Array(capacity),
+    warning: new Float64Array(capacity),
     alive: new Uint8Array(capacity),
   }
 }
 
 /**
- * Starts a wave at (`x`, `y`) with radius 0 (see `BossWaves`). Returns its slot (the lowest free),
+ * Starts a ring at (`x`, `y`) with radius 0 (see `BossWaves`). Returns its slot (the lowest free),
  * or -1 when every slot is in flight (the wave is dropped).
  */
 export function startBossWave(
@@ -285,6 +315,7 @@ export function startBossWave(
   for (let w = 0; w < waves.capacity; w++) {
     if (waves.alive[w] === 1) continue
     waves.alive[w] = 1
+    waves.type[w] = WAVE_RING
     waves.x[w] = x
     waves.y[w] = y
     waves.radius[w] = 0
@@ -293,6 +324,32 @@ export function startBossWave(
     waves.band[w] = band
     waves.damage[w] = damage
     waves.hit[w] = 0
+    waves.fuse[w] = 0
+    waves.warning[w] = 0
+    return w
+  }
+  return -1
+}
+
+/**
+ * Marks a circle of `radius` m at (`x`, `y`) that blows up in `fuse` ms for `damage` (see
+ * `BossWaves`). Returns its slot (the lowest free), or -1 when every slot is in flight (dropped).
+ */
+export function startBossMark(waves: BossWaves, x: number, y: number, radius: number, fuse: Ms, damage: number): number {
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 1) continue
+    waves.alive[w] = 1
+    waves.type[w] = WAVE_MARK
+    waves.x[w] = x
+    waves.y[w] = y
+    waves.radius[w] = radius
+    waves.reach[w] = radius
+    waves.speed[w] = 0
+    waves.band[w] = 0
+    waves.damage[w] = damage
+    waves.hit[w] = 0
+    waves.fuse[w] = fuse
+    waves.warning[w] = fuse
     return w
   }
   return -1
@@ -302,15 +359,32 @@ export function startBossWave(
  * Every wave in flight grows for `ms`. One whose band swept over any part of Hagy this step (from
  * where its front was, less the band, to where it is now, never past its reach) catches him: its
  * damage counts toward his hurt (`hitHagyBy`), once per wave. One that reached its reach is gone.
+ * Every mark's fuse burns for `ms`; the step it runs out, Hagy with any part inside it is caught
+ * the same way. A mark is gone BOSS_MARK_BLAST ms after that.
  */
 export function stepBossWaves(run: Run, ms: Ms): void {
   const waves = run.boss.waves
-  const { alive, x, y, radius, reach, speed, band, hit } = waves
+  const { alive, x, y, radius, reach, speed, band, hit, fuse } = waves
   const hx = run.hagy.x
   const hy = run.hagy.y
   const hr = run.stats.hagy.radius
   for (let w = 0; w < waves.capacity; w++) {
     if (alive[w] === 0) continue
+    if (waves.type[w] === WAVE_MARK) {
+      const was = fuse[w]
+      fuse[w] -= ms
+      if (was > 0 && fuse[w] <= 0) {
+        const dx = hx - x[w]
+        const dy = hy - y[w]
+        const reachMark = radius[w] + hr
+        if (dx * dx + dy * dy < reachMark * reachMark) {
+          hit[w] = 1
+          hitHagyBy(run, waves.damage[w])
+        }
+      }
+      if (fuse[w] <= -BOSS_MARK_BLAST) alive[w] = 0
+      continue
+    }
     const from = radius[w] - band[w]
     radius[w] = Math.min(reach[w], radius[w] + (speed[w] * ms) / 1000)
     if (hit[w] === 0) {
@@ -425,4 +499,81 @@ function stepBeat(run: Run, i: number, tuning: BeatMoveTuning, ms: Ms): void {
   }
   state.timer[i] = tuning.every
   announceMove(run, i, 'beat', pool.x[i], pool.y[i])
+}
+
+// ---------- The base's twists ----------
+
+/**
+ * הרס״ר's marching line. Between moves his timer counts down; once it is out and Hagy (any part of
+ * him) is within `range`, he sends `count` of `kind` across the street through Hagy's row: they
+ * stand `gap` m apart, one above the other, centred on Hagy's row, on the spawn rectangle's side
+ * the sergeant stands on (his right when straight above), and march straight to the other side at
+ * `speed` m/s (the pool's `marchX`; `moveCrowd` walks them and lets them go); the pool may hold
+ * fewer. With a `bossMove` event at the line's middle, he then stands alone, stunned and exposed,
+ * for `exposed` ms; the next is `every` away. With no room for a single recruit he tries again
+ * `every` later.
+ */
+function stepMarch(run: Run, i: number, tuning: MarchMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  state.timer[i] = Math.max(0, state.timer[i] - ms)
+  if (state.timer[i] > 0) return
+  const hx = run.hagy.x
+  const hy = run.hagy.y
+  const dx = hx - pool.x[i]
+  const dy = hy - pool.y[i]
+  const near = tuning.range + run.stats.hagy.radius
+  if (dx * dx + dy * dy > near * near) return
+  state.timer[i] = tuning.every
+  const kinds = run.config.crowd.kinds
+  const kind = kinds.findIndex((k) => k.id === tuning.kind)
+  if (kind < 0 || !(tuning.count > 0)) return
+  const side = pool.x[i] < hx ? -1 : 1
+  const sx = hx + (side * run.config.crowd.spawnWidth) / 2
+  let sent = 0
+  for (let n = 0; n < tuning.count; n++) {
+    const j = spawnEnemy(pool, kind, sx, hy + (n - (tuning.count - 1) / 2) * tuning.gap, kinds)
+    if (j < 0) break
+    pool.marchX[j] = -side * tuning.speed
+    sent++
+  }
+  if (sent === 0) return
+  announceMove(run, i, 'march', sx, hy)
+  stunBoss(run, i, tuning.exposed)
+  exposeBoss(run, i, tuning.exposed)
+}
+
+/**
+ * המג״ד's strikes. Between moves his timer counts down; once it is out and Hagy (any part of him)
+ * is within `range`, he stands still for `stand` ms (stunned, not exposed) and marks `count`
+ * circles near Hagy (`startBossMark`): the first where Hagy stands, the rest `spread` m out to
+ * alternate sides of it across the commander's line to Hagy (further out for more), each blowing
+ * up `fuse` ms later; a `bossMove` event at Hagy. The pool may hold fewer. The next is `every` away.
+ */
+function stepStrike(run: Run, i: number, tuning: StrikeMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  state.timer[i] = Math.max(0, state.timer[i] - ms)
+  if (state.timer[i] > 0) return
+  const hx = run.hagy.x
+  const hy = run.hagy.y
+  const dx = hx - pool.x[i]
+  const dy = hy - pool.y[i]
+  const near = tuning.range + run.stats.hagy.radius
+  const d2 = dx * dx + dy * dy
+  if (d2 > near * near) return
+  state.timer[i] = tuning.every
+  if (!(tuning.count > 0)) return
+  // Across his line to Hagy (straight across the street when Hagy stands on him).
+  const d = Math.sqrt(d2)
+  const ax = d > 1e-9 ? -dy / d : 1
+  const ay = d > 1e-9 ? dx / d : 0
+  state.tx[i] = hx
+  state.ty[i] = hy
+  for (let n = 0; n < tuning.count; n++) {
+    const out = tuning.spread * Math.ceil(n / 2) * (n % 2 === 1 ? 1 : -1)
+    startBossMark(run.boss.waves, hx + ax * out, hy + ay * out, tuning.radius, tuning.fuse, tuning.damage)
+  }
+  stunBoss(run, i, tuning.stand)
+  announceMove(run, i, 'strike', hx, hy)
 }

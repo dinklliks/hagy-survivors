@@ -10,6 +10,7 @@ import type {
   EnemyKindTuning,
   FanRingMoveTuning,
   FoodLook,
+  MarchMoveTuning,
   Ms,
   ObjectKindTuning,
   ShoutTuning,
@@ -18,6 +19,7 @@ import type {
   SpinMoveTuning,
   SplitTuning,
   SteamLevel,
+  StrikeMoveTuning,
   VarLevel,
   Wave,
   WhistleLevel,
@@ -397,20 +399,62 @@ export const DJ_SPEAKERS: BeatMoveTuning = {
   damage: 15,
 }
 /**
- * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's and
- * the hall's so far (tasks 2.8–2.9 add the base's and the beach's).
+ * הרס״ר's twist: every 10 s, with Hagy within 9 m (in sight), he sends a line of 8 recruits (the
+ * place's kids), 1.2 m apart, marching across the street through Hagy's row at 3 m/s (from his
+ * side of the street, so about 2.5 s before it reaches Hagy); then he stands alone, stunned and
+ * exposed, for 4 s. The recruits are ordinary kids: silenced, each drops its token.
+ */
+export const SERGEANT_MARCH: MarchMoveTuning = {
+  move: 'march',
+  first: 3000,
+  every: 10000,
+  kind: 'kid',
+  count: 8,
+  gap: 1.2,
+  speed: 3,
+  range: 9,
+  exposed: 4000,
+}
+/**
+ * המג״ד's twist: every 8 s, with Hagy within 9 m, he stands still for 2 s and marks 3 red circles
+ * (1.5 m radius) in a row across his line to Hagy, the middle one on Hagy, 3 m apart (touching, so
+ * the way out is toward him or away); they blow up 1.5 s later, 30 damage inside.
+ */
+export const COMMANDER_STRIKE: StrikeMoveTuning = {
+  move: 'strike',
+  first: 3000,
+  every: 8000,
+  count: 3,
+  radius: 1.5,
+  spread: 3,
+  fuse: 1500,
+  damage: 30,
+  stand: 2000,
+  range: 9,
+}
+/**
+ * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's, the
+ * hall's and the base's so far (task 2.9 adds the beach's).
  */
 export const BOSS_MOVES: BossMoves = {
   'mini-boss': HEAD_SHOUTER_CONE,
   'mini-boss-2': CHAIRMAN_RING,
   uncle: UNCLE_SPIN,
   dj: DJ_SPEAKERS,
+  sergeant: SERGEANT_MARCH,
+  commander: COMMANDER_STRIKE,
 }
 /**
- * The bosses' waves and thrown things in flight at once (boss-moves.ts `BossWaves`): the DJ's beat
- * waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once) with room to spare.
+ * The bosses' waves, marks and thrown things in flight at once (boss-moves.ts `BossWaves`): the
+ * DJ's beat waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once) or
+ * the commander's strike circles (3 at a time, each about 1.8 s long, every 8 s), with room to spare.
  */
 export const BOSS_WAVE_POOL = 8
+/**
+ * ms a strike circle (boss-moves.ts) stays after it blows up, so the scene can show the blast; it
+ * hurts only at the moment it goes off.
+ */
+export const BOSS_MARK_BLAST: Ms = 300
 /**
  * A boss guarded by its ring (its pool slot's `guardedBy`, a twist's guard ring standing): the
  * weapons' hits do this share of their damage.
