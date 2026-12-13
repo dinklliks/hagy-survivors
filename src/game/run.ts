@@ -69,7 +69,7 @@ import {
   type Spawner,
 } from './spawner.ts'
 import { ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
-import { stepWave, waveAt } from './waves.ts'
+import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
   Choice,
   EnemyKindTuning,
@@ -106,6 +106,11 @@ export interface RunConfig {
    * bosses, Choir twist and objects); the scene draws its floor, and winning it opens the next.
    */
   readonly place: PlaceId
+  /**
+   * Extra time (places.ts `extraConfig`): no Choir, the crowd's table keeps rising
+   * (`crowd.growth`) and the mini-bosses keep coming (`bosses.repeat`); the result says so.
+   */
+  readonly extra: boolean
   readonly hagy: HagyTuning
   /** The crowd's kinds, its table by minute and how it walks. */
   readonly crowd: CrowdTuning
@@ -137,6 +142,7 @@ export interface RunConfig {
 
 export const RUN_CONFIG: RunConfig = {
   place: 'street',
+  extra: false,
   hagy: HAGY_TUNING,
   crowd: CROWD_TUNING,
   bosses: BOSS_TUNING,
@@ -172,8 +178,13 @@ export interface Run extends LevelProgress {
   /** The shouters by cell, rebuilt at the end of every step's crowd move, so hits see them where they stand. */
   readonly grid: Grid
   readonly spawner: Spawner
-  /** The row of `config.crowd.waves` the run is in (from 0; -1 for an empty table). */
+  /**
+   * The row of `config.crowd.waves` the run is in (from 0; -1 for an empty table); in extra time it
+   * goes on past the table's end, into rows grown from the last one.
+   */
   wave: number
+  /** The grown row the crowd spawns from once extra time is past the table (waves.ts `grownRow`). */
+  readonly grown: GrownWave
   /** Where the run is in `config.bosses`, and the boss whose bar shows. */
   readonly boss: BossState
   /** The Choir's fight: when it came, its slot, its letters in flight, the crowd it pulled in. */
@@ -261,7 +272,8 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
     grid: createGrid(ENEMY_POOL_SIZE),
     spawner: createSpawner(config.crowd.kinds.length),
-    wave: waveAt(config.crowd.waves, 0),
+    wave: waveAt(config.crowd.waves, 0, config.crowd.growth),
+    grown: createGrownWave(config.crowd.kinds.length),
     boss: createBossState(),
     choir: createChoirState(),
     weapons,
@@ -474,6 +486,8 @@ export function touchDamage(run: Run, kinds: readonly EnemyKindTuning[] = run.co
 export function runResult(run: Run, won: boolean): RunResult {
   return {
     won,
+    place: run.config.place,
+    extra: run.config.extra,
     elapsed: run.elapsed,
     level: run.level,
     kills: run.kills,

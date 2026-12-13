@@ -2,6 +2,7 @@
 // been won (beating its Choir). A win is recorded in the save's `placesWon` when the run is
 // settled (progress/economy.ts `settleRun`), never during the run. Ids the game doesn't know (a
 // newer game's place in an old save, or a broken one) are kept in the save but open nothing.
+// A place's extra time (game/places.ts `extraConfig`) opens once that place itself is won.
 // All pure.
 
 import { PLACE_IDS } from '../game/places.ts'
@@ -24,6 +25,11 @@ export function placeOpen(save: Pick<Save, 'placesWon'>, id: PlaceId, order: rea
   if (!order.includes(id)) return false
   const needs = placeNeeds(id, order)
   return needs === null || placeWon(save, needs)
+}
+
+/** Whether `id`'s extra time is open: once that place has been won (the first win opens the first). */
+export function extraOpen(save: Pick<Save, 'placesWon'>, id: PlaceId, order: readonly PlaceId[] = PLACE_IDS): boolean {
+  return order.includes(id) && placeWon(save, id)
 }
 
 /** The open places, in order. */

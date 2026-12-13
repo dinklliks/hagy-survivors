@@ -5,10 +5,10 @@ import { emptySave } from '../src/progress/save.ts'
 import { lockLine, placesView } from '../src/ui/places.ts'
 
 const WORDS: Record<PlaceId, PlaceText> = {
-  street: { name: 'רחוב', text: 'שורה', in: 'ברחוב' },
-  hall: { name: 'אולם', text: 'שורה', in: 'באולם' },
-  base: { name: 'בסיס', text: 'שורה', in: 'בבסיס' },
-  beach: { name: 'חוף', text: 'שורה', in: 'בחוף' },
+  street: { name: 'רחוב', text: 'שורה', in: 'ברחוב', beats: 'ניצח' },
+  hall: { name: 'אולם', text: 'שורה', in: 'באולם', beats: 'ניצח' },
+  base: { name: 'בסיס', text: 'שורה', in: 'בבסיס', beats: 'ניצח' },
+  beach: { name: 'חוף', text: 'שורה', in: 'בחוף', beats: 'ניצח' },
 }
 
 describe('placesView', () => {

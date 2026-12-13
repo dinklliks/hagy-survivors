@@ -327,8 +327,12 @@ export type StepInput = readonly InputAction[]
  * (progress/economy.ts) and later the share card.
  */
 export interface RunResult {
-  /** True only for beating The Choir (choir.ts); health 0 is a loss. */
+  /** True only for beating The Choir (choir.ts); health 0 is a loss (and how extra time always ends). */
   readonly won: boolean
+  /** The place it was played in. */
+  readonly place: PlaceId
+  /** An extra-time run (no Choir; its time is its score, the best one per place kept in the save). */
+  readonly extra: boolean
   /** Run time when it ended, in ms. */
   readonly elapsed: Ms
   /** Hagy's level when it ended, from 1. */

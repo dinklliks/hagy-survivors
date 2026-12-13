@@ -2735,6 +2735,55 @@ body {
   flex: none;
 }
 
+/* A won place's extra time: a slim pill under its row (at the row's start), with a stopwatch and
+   the place's best. A list of won places grows by one of these each, so a short phone scrolls. */
+.places-rows > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.place-extra {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin-inline-start: 12px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(110 231 197 / 0.16);
+  box-shadow:
+    inset 0 0 0 2px rgb(110 231 197 / 0.55),
+    0 3px 0 rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.place-extra:active {
+  translate: 0 2px;
+  box-shadow:
+    inset 0 0 0 2px rgb(110 231 197 / 0.55),
+    0 1px 0 rgb(0 0 0 / 0.35);
+}
+
+.place-extra:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.place-extra-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: rgb(110 231 197);
+}
+
 .places-close {
   margin-top: 2px;
 }

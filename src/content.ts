@@ -30,8 +30,8 @@ export interface BossContent {
 }
 
 /**
- * A place's words on the places screen (ui/places.ts). Short: the name on one line and the text
- * on two on a 320 px phone.
+ * A place's words on the places screen (ui/places.ts) and the result screen (ui/screens.ts).
+ * Short: the name on one line and the text on two on a 320 px phone.
  */
 export interface PlaceText {
   /** Its name, such as "הרחוב". */
@@ -43,6 +43,11 @@ export interface PlaceText {
    * "in the" into one letter, so it is written out here rather than built from the name.
    */
   readonly in: string
+  /**
+   * The result screen's title when the place got him, such as "הרחוב ניצח": at most 12
+   * characters. Written out (not built from the name) for the short form and the verb's gender.
+   */
+  readonly beats: string
 }
 
 /** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
@@ -155,10 +160,10 @@ export const CONTENT: Content = {
     { id: 'matkot', name: 'אלוף המטקות', photo: null },
   ],
   places: {
-    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב' },
-    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם' },
-    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס' },
-    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף' },
+    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח' },
+    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח' },
+    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח' },
+    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח' },
   },
   crowdNames: {
     kid: 'ילדים',

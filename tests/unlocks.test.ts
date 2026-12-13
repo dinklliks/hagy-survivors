@@ -21,6 +21,8 @@ function saveWith(placesWon: string[]): Save {
 
 const WIN: RunResult = {
   won: true,
+  place: 'street',
+  extra: false,
   elapsed: 430_000,
   level: 24,
   kills: 1520,

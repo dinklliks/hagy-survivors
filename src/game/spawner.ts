@@ -20,6 +20,7 @@ import {
   STREET_WAVES,
 } from './tuning.ts'
 import type { EnemyKindTuning, Ms, Wave } from './types.ts'
+import type { WaveGrowth } from './waves.ts'
 
 /** The crowd's numbers, so places and later tasks can pass changed copies without touching `tuning.ts`. */
 export interface CrowdTuning {
@@ -30,6 +31,8 @@ export interface CrowdTuning {
    * `kinds`, and its health scale. An empty table spawns nobody.
    */
   readonly waves: readonly Wave[]
+  /** How the table keeps rising past its last row (extra time, waves.ts); `null`: it doesn't. */
+  readonly growth: WaveGrowth | null
   /** The spawn rectangle around Hagy, in metres. */
   readonly spawnWidth: number
   readonly spawnHeight: number
@@ -48,6 +51,7 @@ export interface CrowdTuning {
 export const CROWD_TUNING: CrowdTuning = {
   kinds: ENEMY_KINDS,
   waves: STREET_WAVES,
+  growth: null,
   spawnWidth: SPAWN_WIDTH,
   spawnHeight: SPAWN_HEIGHT,
   stragglerMargin: STRAGGLER_MARGIN,

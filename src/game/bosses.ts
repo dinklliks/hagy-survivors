@@ -7,8 +7,9 @@
 // when it goes down, and every boss but The Choir leaves a chest where it fell (loot.ts, chest.ts).
 // The run tracks every live boss by its pool slot (one arrival number per
 // slot), reports each one's fall (`bossDown`, The Choir's from run.ts), and shows one bar in the
-// HUD: the latest arrival still alive. Nothing here allocates per frame (an event is made once
-// per boss).
+// HUD: the latest arrival still alive. In extra time (places.ts `extraConfig`) the schedule is the
+// place's mini-bosses only and it comes round again every `repeat` (`bossTime`), with no end.
+// Nothing here allocates per frame (an event is made once per boss).
 
 import { spawnEnemy } from './enemies.ts'
 import { LOOT_CHEST, placeLoot } from './loot.ts'
@@ -22,6 +23,11 @@ export interface BossTuning {
   readonly schedule: readonly BossSpec[]
   /** How long before its arrival a boss is announced, in ms. */
   readonly warning: Ms
+  /**
+   * Extra time: the whole schedule comes again this long after each time round, in ms (arrival n
+   * is spec n mod length at its `at` plus `repeat` × the rounds before). Unset or 0: once.
+   */
+  readonly repeat?: Ms
 }
 
 export const BOSS_TUNING: BossTuning = { schedule: STREET_BOSSES, warning: BOSS_WARNING }
@@ -51,6 +57,18 @@ export interface BossState {
 /** `capacity`: the enemy pool's slot count. */
 export function createBossState(capacity: number = ENEMY_POOL_SIZE): BossState {
   return { next: 0, warned: false, slot: -1, arrival: new Int32Array(capacity), tracked: 0 }
+}
+
+/**
+ * When arrival `n` (from 0) of `tuning` comes, in run time; `Infinity` when there is none (past
+ * the schedule's end without a `repeat`, or an empty schedule).
+ */
+export function bossTime(tuning: BossTuning, n: number): Ms {
+  const count = tuning.schedule.length
+  if (count === 0 || n < 0) return Infinity
+  const repeat = tuning.repeat ?? 0
+  if (n >= count && !(repeat > 0)) return Infinity
+  return tuning.schedule[n % count].at + Math.floor(n / count) * repeat
 }
 
 /** The tracked slot with the biggest arrival number (the latest arrival still up), or -1. */
@@ -100,15 +118,16 @@ export function stepBosses(run: Run): number {
     if (gone) state.slot = latestBoss(state)
   }
 
-  const { schedule, warning } = run.config.bosses
-  const spec = schedule[state.next]
-  if (spec === undefined) return -1
-  if (!state.warned && run.elapsed >= spec.at - warning) {
+  const tuning = run.config.bosses
+  const at = bossTime(tuning, state.next)
+  if (at === Infinity) return -1
+  const spec = tuning.schedule[state.next % tuning.schedule.length]
+  if (!state.warned && run.elapsed >= at - tuning.warning) {
     state.warned = true
-    const event: GameEvent = { type: 'bossWarning', boss: spec.kind, lead: Math.max(0, spec.at - run.elapsed) }
+    const event: GameEvent = { type: 'bossWarning', boss: spec.kind, lead: Math.max(0, at - run.elapsed) }
     run.events.push(event)
   }
-  if (run.elapsed < spec.at) return -1
+  if (run.elapsed < at) return -1
   const kind = kinds.findIndex((k) => k.id === spec.kind)
   if (kind < 0) throw new Error(`stepBosses: no kind ${spec.kind}`)
   const ahead = spec.ahead ?? run.config.crowd.spawnHeight / 2

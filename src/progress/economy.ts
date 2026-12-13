@@ -4,13 +4,15 @@
 // A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
 // found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
-// the run's counts, one more run and, for a win, the place won (which opens the next place:
-// progress/unlocks.ts) to a save (pure); `settleRun` loads the save, records the run and writes
-// it back through `KeyValueStorage`.
+// the run's counts, one more run, for a win the place won (which opens the next place:
+// progress/unlocks.ts) and, for extra time, the place's best time if it beat it
+// (progress/records.ts) to a save (pure); `settleRun` loads the save, records the run and writes
+// it back through `KeyValueStorage`, saying whether an extra-time run set a record.
 
 import type { PlaceId, RunResult } from '../game/types.ts'
 import { COINS_PER_BOSS, COINS_PER_MINUTE, COINS_WIN_BONUS, KILLS_PER_COIN } from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
+import { withExtraTime, type ExtraRecord } from './records.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
 import { withWin } from './unlocks.ts'
 
@@ -53,7 +55,8 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
 
 /**
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
- * for a win in `place` (when given), that place won.
+ * in `place` (when given) for a win, that place won, and for extra time, its time as the place's
+ * best when it is longer.
  */
 export function recordRun(
   save: Save,
@@ -63,8 +66,9 @@ export function recordRun(
 ): Save {
   const stats = save.stats
   const won = result.won && place !== null ? withWin(save, place) : save
+  const timed = result.extra && place !== null ? withExtraTime(won, place, result.elapsed).save : won
   return {
-    ...won,
+    ...timed,
     coins: save.coins + whole(coins),
     stats: {
       kills: stats.kills + whole(result.kills),
@@ -87,6 +91,8 @@ export interface Settled {
   readonly save: Save
   /** False when nothing could be written (no storage, a full or blocked one, a newer game's save). */
   readonly saved: boolean
+  /** For extra time in a place: how its time stands against the place's best; otherwise `null`. */
+  readonly record: ExtraRecord | null
 }
 
 /**
@@ -100,6 +106,8 @@ export function settleRun(
   tuning: EconomyTuning = ECONOMY,
 ): Settled {
   const coins = coinsFor(result, tuning)
-  const save = recordRun(loadSave(storage), result, coins, place)
-  return { coins, save, saved: writeSave(storage, save) }
+  const before = loadSave(storage)
+  const save = recordRun(before, result, coins, place)
+  const record = result.extra && place !== null ? withExtraTime(before, place, result.elapsed).record : null
+  return { coins, save, saved: writeSave(storage, save), record }
 }

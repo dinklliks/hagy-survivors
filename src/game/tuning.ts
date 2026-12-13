@@ -316,6 +316,27 @@ export const BOSS_WARNING: Ms = 3000
 /** As drawn: one step of a boss's heavy stomp, in ms (reduced motion: it glides). */
 export const BOSS_STEP_PERIOD: Ms = 380
 
+// ---------- Extra time ----------
+// The endless mode of a place already won (places.ts `extraConfig`): no Choir. Past the place's
+// last row (6:00) its table keeps rising: a new row every EXTRA_WAVE_EVERY, each with the last
+// row's rates times EXTRA_RATE_GROWTH once more (never above EXTRA_RATE_MAX times them; the cap on
+// the crowd bites first anyway) and EXTRA_HEALTH_STEP more health. Health is what keeps it from
+// being endless: with "נשימה שנייה" at its top (1.5 health a second) and no cap on time, only a
+// crowd that takes longer and longer to silence brings him down. The place's two mini-bosses keep
+// coming: the pair again every EXTRA_BOSS_REPEAT (the street's at 2:30, 5:00, 7:30, 10:00, ...),
+// each leaving its chest. Placeholders for the checkpoint's tuning.
+
+/** A new row of the crowd's table this often once the place's own rows run out, in ms. */
+export const EXTRA_WAVE_EVERY: Ms = 60_000
+/** Each new row's rates are the last row's times this once more per row. */
+export const EXTRA_RATE_GROWTH = 1.08
+/** ... but never above the last row's times this. */
+export const EXTRA_RATE_MAX = 2
+/** Each new row's health scale is this much above the one before. */
+export const EXTRA_HEALTH_STEP = 0.3
+/** The place's mini-bosses come again, in the same order, this long after their last time, in ms. */
+export const EXTRA_BOSS_REPEAT: Ms = 300_000
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.

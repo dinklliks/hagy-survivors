@@ -153,6 +153,8 @@ describe('slotsForStep', () => {
   })
   const result = (won: boolean): RunResult => ({
     won,
+    place: 'street',
+    extra: false,
     elapsed: 90_000,
     level: 4,
     kills: 30,

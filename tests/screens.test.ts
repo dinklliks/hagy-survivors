@@ -4,6 +4,8 @@ import { payView, resultView, screenFor } from '../src/ui/screens.ts'
 
 const LOSS: RunResult = {
   won: false,
+  place: 'street',
+  extra: false,
   elapsed: 154_000,
   level: 1,
   kills: 0,
@@ -72,6 +74,8 @@ describe('screenFor', () => {
 describe('resultView', () => {
   const WIN: RunResult = {
     won: true,
+    place: 'street',
+    extra: false,
     elapsed: 452_000,
     level: 21,
     kills: 1840,
@@ -83,7 +87,7 @@ describe('resultView', () => {
   }
 
   it('a loss: the street won, this time', () => {
-    expect(resultView(LOSS)).toEqual({ won: false, title: 'הרחוב ניצח', tagline: 'הפעם. חאגאי עוד יחזור.' })
+    expect(resultView(LOSS)).toEqual({ won: false, record: false, title: 'הרחוב ניצח', tagline: 'הפעם. חאגאי עוד יחזור.' })
   })
 
   it('a win over The Choir has its own form and words', () => {

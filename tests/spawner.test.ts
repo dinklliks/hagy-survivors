@@ -65,6 +65,7 @@ describe('the crowd tuning', () => {
     expect(CROWD_TUNING).toEqual({
       kinds: ENEMY_KINDS,
       waves: STREET_WAVES,
+      growth: null,
       spawnWidth: SPAWN_WIDTH,
       spawnHeight: SPAWN_HEIGHT,
       stragglerMargin: STRAGGLER_MARGIN,

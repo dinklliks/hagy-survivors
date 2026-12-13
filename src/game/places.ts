@@ -6,13 +6,17 @@
 // in every place.
 //
 // `placeConfig` builds a run's config for a place on top of a base config (RUN_CONFIG, or one the
-// shop's upgrades changed), spreading the base so every other field comes along untouched. Which
-// places are open is the save's business (progress/unlocks.ts); this file is pure data.
+// shop's upgrades changed), spreading the base so every other field comes along untouched.
+// `extraConfig` builds the same place's extra time: no Choir, its table rising past its last row
+// and its two mini-bosses coming round again and again. Which places are open, and which have
+// extra time (a place already won), is the save's business (progress/unlocks.ts); this file is
+// pure data.
 
 import { BOSS_TUNING, type BossTuning } from './bosses.ts'
 import { CHOIR_TUNING, type ChoirTuning } from './choir.ts'
 import { OBJECT_TUNING, type ObjectTuning } from './objects.ts'
 import { RUN_CONFIG, type RunConfig } from './run.ts'
+import { EXTRA_GROWTH } from './waves.ts'
 import {
   BASE_BOSSES,
   BASE_CHOIR_LETTER_LIFE,
@@ -38,6 +42,7 @@ import {
   BEACH_OBJECT_KINDS,
   BEACH_WAVES,
   BOSS_WARNING,
+  EXTRA_BOSS_REPEAT,
   HALL_BOSSES,
   HALL_CHOIR_LETTER_SPEED,
   HALL_CHOIR_RING_EVERY,
@@ -160,8 +165,8 @@ export function placeById(id: string): Place {
 }
 
 /**
- * A run's config for `place` on top of `base`: the place's id, crowd table, bosses, Choir and
- * objects; everything else (the crowd's kinds and walk, Hagy, the weapons, the upgrades' changes,
+ * A run's config for `place` on top of `base`: the place's id, crowd table (not rising: a run of
+ * 7 minutes and The Choir), bosses, Choir and objects; everything else (the crowd's kinds and walk, Hagy, the weapons, the upgrades' changes,
  * the revive, the rerolls, the loot) as `base` has it.
  */
 export function placeConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG): RunConfig {
@@ -169,9 +174,27 @@ export function placeConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
   return {
     ...base,
     place: p.id,
-    crowd: { ...base.crowd, waves: p.waves },
+    extra: false,
+    crowd: { ...base.crowd, waves: p.waves, growth: null },
     bosses: p.bosses,
     choir: p.choir,
     objects: p.objects,
+  }
+}
+
+/**
+ * A run's config for `place`'s extra time on top of `base`: as `placeConfig`, with `extra` set,
+ * no Choir (its bosses are the place's mini-bosses only, coming round again every
+ * EXTRA_BOSS_REPEAT, each leaving its chest as usual) and the crowd's table rising past its last
+ * row (`EXTRA_GROWTH`). Whether the place has extra time open is unlocks.ts `extraOpen`.
+ */
+export function extraConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG): RunConfig {
+  const config = placeConfig(place, base)
+  const { schedule, warning } = config.bosses
+  return {
+    ...config,
+    extra: true,
+    crowd: { ...config.crowd, growth: EXTRA_GROWTH },
+    bosses: { schedule: schedule.filter((b) => b.kind !== 'choir'), warning, repeat: EXTRA_BOSS_REPEAT },
   }
 }

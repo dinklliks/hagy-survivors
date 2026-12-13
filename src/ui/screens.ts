@@ -3,8 +3,11 @@
 // the run's result) calls for (`screenFor`, pure for tests). Buttons only call back; main.ts wires
 // them to the loop. `screenFor` also says when the level-up cards show, but they are their own
 // layer (ui/level-up.ts, under the HUD); here that screen shows nothing. The result has two forms:
-// a loss (a red card, "הרחוב ניצח") and a win over The Choir (a golden card in a burst of rays,
-// confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם" (`resultView`).
+// a loss (a red card, the place's "הרחוב ניצח") and a win over The Choir (a golden card in a burst
+// of rays, confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם"
+// (`resultView`, in the words of the place the run was in). Extra time always ends in a loss; its
+// time is its score: a new record for the place takes the golden form ("שיא חדש!"), otherwise the
+// line under the title gives the place's best (`setRecord`, from the settled run).
 // Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
 // the coins it paid and how many are in the bank now (`payView`).
 // The start and result screens also have a smaller "חנות" button showing the coins in the bank
@@ -17,10 +20,12 @@
 // countdown takes none, so a thumb can land on the touch pad under it and be ready when the run
 // goes on.
 
+import { CONTENT, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import { RESULT_TAP_DELAY } from '../game/tuning.ts'
-import type { Choice, RunResult } from '../game/types.ts'
+import type { Choice, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
+import type { ExtraRecord } from '../progress/records.ts'
 import { formatClock } from './hud.ts'
 import { createMuteButton } from './mute-button.ts'
 
@@ -61,6 +66,8 @@ export function screenFor(
 /** The result screen's words and form for a run's result. */
 export interface ResultView {
   readonly won: boolean
+  /** An extra-time run that set the place's record (shown in the golden form, like a win). */
+  readonly record: boolean
   readonly title: string
   readonly tagline: string
 }
@@ -78,11 +85,28 @@ export function payView(pay: ResultPay): { readonly earned: string; readonly ban
   return { earned: `+${pay.coins}`, bank: `בקופה: ${pay.bank}` }
 }
 
-/** A loss: the street got him (this time). A win: The Choir is silenced. */
-export function resultView(result: RunResult): ResultView {
-  return result.won
-    ? { won: true, title: 'חאגאי ניצח!', tagline: 'המקהלה השתתקה. סוף סוף שקט ברחוב.' }
-    : { won: false, title: 'הרחוב ניצח', tagline: 'הפעם. חאגאי עוד יחזור.' }
+/**
+ * A loss: the place got him (this time). A win: The Choir is silenced, quiet at last in the place.
+ * Extra time: a new record (`record`, from the settled run) says so; otherwise the place got him
+ * and the line gives its best time (none yet: just "extra time").
+ */
+export function resultView(
+  result: RunResult,
+  record: ExtraRecord | null = null,
+  words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
+): ResultView {
+  const place = words[result.place] ?? words.street
+  if (result.won) {
+    return { won: true, record: false, title: 'חאגאי ניצח!', tagline: `המקהלה השתתקה. סוף סוף שקט ${place.in}.` }
+  }
+  if (result.extra && record !== null && record.record) {
+    return { won: false, record: true, title: 'שיא חדש!', tagline: `תוספת הזמן הכי ארוכה ${place.in}` }
+  }
+  if (result.extra) {
+    const best = record !== null && record.best > 0 ? ` השיא ${place.in}: ${formatClock(record.best)}` : ''
+    return { won: false, record: false, title: place.beats, tagline: `תוספת זמן.${best}` }
+  }
+  return { won: false, record: false, title: place.beats, tagline: 'הפעם. חאגאי עוד יחזור.' }
 }
 
 export interface ScreenHandlers {
@@ -105,6 +129,8 @@ export interface Screens {
   setPay(pay: ResultPay | null): void
   /** The coins in the bank, shown on the "חנות" buttons. */
   setBank(coins: number): void
+  /** How the extra-time run that just ended stands against its place's best; `null` for any other run. */
+  setRecord(record: ExtraRecord | null): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -228,6 +254,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   mute.el.hidden = true
   el.append(mute.el)
   let current: Screen['kind'] = 'none'
+  let record: ExtraRecord | null = null
 
   return {
     el,
@@ -240,9 +267,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       result.hidden = screen.kind !== 'result'
       mute.el.hidden = screen.kind !== 'start' && screen.kind !== 'pause' && screen.kind !== 'result'
       if (screen.kind === 'result') {
-        const view = resultView(screen.result)
-        // The win form swaps the red card for the golden one and lights the screen up (style.css).
-        result.classList.toggle('won', view.won)
+        const view = resultView(screen.result, record)
+        // The win form (and a new record's) swaps the red card for the golden one and lights the screen up (style.css).
+        result.classList.toggle('won', view.won || view.record)
         resultTitle.textContent = view.title
         resultTagline.textContent = view.tagline
         resultTime.textContent = formatClock(screen.result.elapsed)
@@ -276,6 +303,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     },
     setBank(coins) {
       for (const bank of shopBanks) bank.textContent = String(coins)
+    },
+    setRecord(next) {
+      record = next
     },
   }
 }

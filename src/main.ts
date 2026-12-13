@@ -17,7 +17,9 @@
 // more run, and a win opens the next place) and the result screen shows the coins it paid. The
 // start screen's button and the result screen's "עוד פעם" open the places screen (ui/places.ts):
 // picking an open place starts the run there (game/places.ts `placeConfig`: its crowd, bosses,
-// Choir, floor and objects). The start and result screens open the
+// Choir, floor and objects), and a won place's "תוספת זמן" starts its extra time (`extraConfig`:
+// no Choir, the crowd rising, the mini-bosses coming again), whose time is settled as the place's
+// best when longer, the result screen marking a new record. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
 // created with the bought levels folded into its config (`applyUpgrades`). Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
@@ -36,7 +38,7 @@ import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
-import { placeConfig } from './game/places.ts'
+import { extraConfig, placeConfig } from './game/places.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult } from './game/types.ts'
@@ -87,10 +89,12 @@ const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
 
 /** The place picked last (the street before any pick): the next run goes there. */
 let place: PlaceId = 'street'
+/** Whether that pick was the place's extra time. */
+let extra = false
 
-/** The run's config for the place, with the upgrades bought in the shop, read from the save each time. */
+/** The run's config for the place (or its extra time), with the upgrades bought in the shop, read from the save each time. */
 function upgradedConfig(): RunConfig {
-  return applyUpgrades(placeConfig(place), upgradeLevels(loadSave(defaultStorage())))
+  return applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(loadSave(defaultStorage())))
 }
 
 /** A new run in the place picked, with the bought upgrades; under `?stress` its crowd starts at the cap. */
@@ -149,7 +153,7 @@ const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digi
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
 const screens = createScreens({ onStart: openPlaces, onResume: resume, onMute: toggleMute, onShop: openShop })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
-const places = createPlaces({ onPick: pickPlace, onClose: closePlaces })
+const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onClose: closePlaces })
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
 const rotate = createRotateOverlay()
 const debug = flags.debug ? createDebugPanel() : null
@@ -201,12 +205,13 @@ function draw(): void {
 
 /**
  * The run is over: settle it into the save (its coins, the lifetime stats, the run count, a win in
- * its place; never during a run) and show what it paid on the result screen, which the loop's stop
- * brings up.
+ * its place, an extra-time best; never during a run) and show what it paid, and how an extra-time
+ * run stands against the place's best, on the result screen, which the loop's stop brings up.
  */
 function endRun(result: RunResult): void {
   const settled = settleRun(defaultStorage(), result, run.config.place)
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
+  screens.setRecord(settled.record)
   screens.setBank(settled.save.coins)
   loop.stop()
 }
@@ -345,6 +350,15 @@ function closePlaces(): void {
 /** An open place was picked: the run starts there. */
 function pickPlace(id: PlaceId): void {
   place = id
+  extra = false
+  closePlaces()
+  startRun()
+}
+
+/** A won place's extra time was picked: the run starts there, with no Choir and no end but his. */
+function pickExtra(id: PlaceId): void {
+  place = id
+  extra = true
   closePlaces()
   startRun()
 }

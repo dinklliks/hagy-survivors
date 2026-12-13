@@ -33,6 +33,8 @@ function memoryStorage(initial: Record<string, string> = {}): KeyValueStorage & 
 
 const LOSS: RunResult = {
   won: false,
+  place: 'street',
+  extra: false,
   elapsed: 185_000,
   level: 9,
   kills: 347,
@@ -45,6 +47,8 @@ const LOSS: RunResult = {
 
 const WIN: RunResult = {
   won: true,
+  place: 'street',
+  extra: false,
   elapsed: 430_000,
   level: 24,
   kills: 1520,

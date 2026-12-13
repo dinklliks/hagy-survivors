@@ -2,7 +2,9 @@
 // "עוד פעם" open it; each place is one big row in the order they open (game/places.ts): its
 // drawing, name and line, and a gold "ניצחתם" badge once won. An open place is a button that
 // starts the run there; a locked one is greyed, with a lock and what it needs ("נפתח אחרי ניצחון
-// ברחוב"). "חזרה" or Esc goes back to the screen it came from.
+// ברחוב"). Under a place already won, a slim "תוספת זמן" button starts its extra time (no Choir,
+// played for time) and shows the place's best time there. "חזרה" or Esc goes back to the screen it
+// came from.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
@@ -11,9 +13,11 @@
 import { CONTENT, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import { PLACE_IDS } from '../game/places.ts'
-import type { PlaceId } from '../game/types.ts'
+import type { Ms, PlaceId } from '../game/types.ts'
+import { bestExtra } from '../progress/records.ts'
 import type { Save } from '../progress/save.ts'
-import { placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { formatClock } from './hud.ts'
 
 /** One place's row. */
 export interface PlaceRow {
@@ -26,6 +30,10 @@ export interface PlaceRow {
   readonly won: boolean
   /** For a locked place, what opens it ("נפתח אחרי ניצחון ברחוב"); `null` when open. */
   readonly lock: string | null
+  /** Whether its extra time can be played (it has been won). */
+  readonly extra: boolean
+  /** Its longest extra-time run so far, in ms; 0 for none. */
+  readonly best: Ms
 }
 
 export interface PlacesView {
@@ -39,9 +47,17 @@ export function lockLine(needs: PlaceId, words: Readonly<Record<PlaceId, PlaceTe
   return `נפתח אחרי ניצחון ${words[needs].in}`
 }
 
-/** The places screen for a save: a row per place in order; `current` is the place last played. */
+/** The extra-time button's words: "תוספת זמן", with the place's best once it has one. */
+export function extraLabel(best: Ms): string {
+  return best > 0 ? `תוספת זמן · שיא ${formatClock(best)}` : 'תוספת זמן'
+}
+
+/**
+ * The places screen for a save: a row per place in order, each won one with its extra time and
+ * best (a save without `bestExtra` has none); `current` is the place last played.
+ */
 export function placesView(
-  save: Pick<Save, 'placesWon'>,
+  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra'>>,
   current: PlaceId | null = null,
   order: readonly PlaceId[] = PLACE_IDS,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
@@ -56,6 +72,8 @@ export function placesView(
       open,
       won: placeWon(save, id),
       lock: open || needs === null ? null : lockLine(needs, words),
+      extra: extraOpen(save, id, order),
+      best: bestExtra({ bestExtra: save.bestExtra ?? {} }, id),
     }
   })
   const known = current !== null && rows.some((r) => r.id === current && r.open)
@@ -65,6 +83,8 @@ export function placesView(
 export interface PlacesHandlers {
   /** An open place was picked: start a run there. */
   onPick(id: PlaceId): void
+  /** A won place's "תוספת זמן": start its extra time. */
+  onExtra(id: PlaceId): void
   /** "חזרה": back to the screen it came from. */
   onClose(): void
 }
@@ -78,6 +98,7 @@ export interface PlacesScreen {
 }
 
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
+const CLOCK_ICON = `<svg class="place-extra-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="2.6" /><path d="M12 9.5v4.4l2.8 1.8M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
 // A small picture of each place's floor: the street's road and kerbs, the hall's dance floor
 // between stone, the base's parade ground between whitewashed stones, the beach's sand and
@@ -100,6 +121,9 @@ function rowHtml(row: PlaceRow, current: boolean): string {
   const badge = row.won ? `<span class="place-won">ניצחתם</span>` : ''
   const lock = row.lock === null ? '' : `<span class="place-lock">${LOCK_ICON}<span>${escapeHtml(row.lock)}</span></span>`
   const label = row.open ? `${row.name}. ${row.text}` : `${row.name}, נעול. ${row.lock ?? ''}`
+  const extra = row.extra
+    ? `<button type="button" class="place-extra" data-id="${row.id}" aria-label="${escapeHtml(`${extraLabel(row.best)}, ${row.name}`)}">${CLOCK_ICON}<span>${escapeHtml(extraLabel(row.best))}</span></button>`
+    : ''
   return `
     <li>
       <button type="button" class="place${row.open ? '' : ' locked'}${row.won ? ' won' : ''}${current ? ' current' : ''}" data-id="${row.id}"${row.open ? '' : ' disabled'} aria-label="${escapeHtml(label)}">
@@ -110,6 +134,7 @@ function rowHtml(row: PlaceRow, current: boolean): string {
           ${lock}
         </span>
       </button>
+      ${extra}
     </li>`
 }
 
@@ -128,6 +153,12 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   close.addEventListener('click', () => handlers.onClose())
   list.addEventListener('click', (e) => {
+    const extra = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-extra')
+    const extraId = PLACE_IDS.find((p) => p === extra?.dataset.id)
+    if (extraId !== undefined) {
+      handlers.onExtra(extraId)
+      return
+    }
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.place')
     const id = PLACE_IDS.find((p) => p === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
