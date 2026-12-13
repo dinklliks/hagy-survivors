@@ -165,6 +165,7 @@ describe('slotsForStep', () => {
     bossesBeaten: 0,
     coins: 0,
     chests: 0,
+    daily: null,
     weapons: ['card'],
   })
 

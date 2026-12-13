@@ -121,7 +121,7 @@ export interface RunStats {
   readonly speedScale: number
   /** Health back per second of run time (second wind), 0 without it. */
   readonly regen: number
-  /** Every weapon's damage scale (sharp eye), 1 without it. */
+  /** Every weapon's damage scale (sharp eye, on top of the config's `damageScale`), 1 without either. */
   readonly damageScale: number
   /** Every weapon's cooldown scale (hot blood), 1 without it. */
   readonly cooldownScale: number
@@ -159,7 +159,7 @@ export function statsFor(run: {
   const areaScale = passiveValue(tuning.lungsRadius, passiveLevel(passives, 'lungs'), 1)
   const speedScale = passiveValue(tuning.legsSpeed, passiveLevel(passives, 'legs'), 1)
   const regen = passiveValue(tuning.secondWindRegen, passiveLevel(passives, 'second-wind'), 0)
-  const ds = passiveValue(tuning.sharpEyeDamage, passiveLevel(passives, 'sharp-eye'), 1)
+  const ds = config.damageScale * passiveValue(tuning.sharpEyeDamage, passiveLevel(passives, 'sharp-eye'), 1)
   const cs = passiveValue(tuning.hotBloodCooldown, passiveLevel(passives, 'hot-blood'), 1)
   const pickupScale = passiveValue(tuning.quietReachPickup, passiveLevel(passives, 'quiet-reach'), 1)
   const { card, whistle, steam, slipper } = config.weapons

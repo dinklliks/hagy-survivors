@@ -24,6 +24,7 @@ const RESULT: RunResult = {
   bossesBeaten: 0,
   coins: 12,
   chests: 0,
+  daily: null,
   weapons: [],
 }
 const CHOICE: Choice = {

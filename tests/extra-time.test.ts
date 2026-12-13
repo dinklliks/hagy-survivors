@@ -71,6 +71,7 @@ const EXTRA_LOSS: RunResult = {
   bossesBeaten: 3,
   coins: 0,
   chests: 0,
+  daily: null,
   weapons: ['card'],
 }
 

@@ -15,6 +15,7 @@ const LOSS: RunResult = {
   bossesBeaten: 0,
   coins: 0,
   chests: 0,
+  daily: null,
   weapons: [],
 }
 const CHOICE: Choice = {
@@ -86,6 +87,7 @@ describe('resultView', () => {
     bossesBeaten: 3,
     coins: 15,
     chests: 0,
+    daily: null,
     weapons: ['red-card', 'final-whistle'],
   }
 

@@ -544,6 +544,41 @@ export const EXTRA_HEALTH_STEP = 0.3
 /** The place's mini-bosses come again, in the same order, this long after their last time, in ms. */
 export const EXTRA_BOSS_REPEAT: Ms = 300_000
 
+// ---------- The daily game (daily.ts) ----------
+// One game a day, the same for everyone: the day's key (the local date) sets the run's seed, its
+// place and one twist. The twists' numbers, each a change on top of the place's base config.
+
+/** Mixed into the day's seed for the stream that draws its place and twist (apart from the run's own streams, which the same seed feeds). */
+export const DAILY_SEED_MIX = 0x165667b1
+/** `fast-crowd`: the crowd (not the bosses) walks this many times faster... */
+export const DAILY_FAST_CROWD_SPEED = 2
+/** ...and the levels need this many times less XP (twice the "שקט"). */
+export const DAILY_FAST_CROWD_XP = 2
+/** `rage-full`: the rage meter starts at this (full). */
+export const DAILY_RAGE_START = 1
+/** `glass`: Hagy's max health times this... */
+export const DAILY_GLASS_HEALTH = 0.5
+/** ...and the levels need this many times less XP. */
+export const DAILY_GLASS_XP = 2
+/** `swarm`: the crowd's spawn rates times this... */
+export const DAILY_SWARM_SPAWNS = 1.5
+/** ...and its health times this (the bosses' is kept). */
+export const DAILY_SWARM_HEALTH = 0.7
+/** `magnet`: the "שקט" tokens' pickup radius times this. */
+export const DAILY_MAGNET_PICKUP = 3
+/** `heavy`: Hagy's top speed times this... */
+export const DAILY_HEAVY_SPEED = 0.85
+/** ...and every weapon's damage times this. */
+export const DAILY_HEAVY_DAMAGE = 1.3
+/** `feast`: food heals this many times more... */
+export const DAILY_FEAST_HEAL = 2
+/** ...and a broken object's replacement comes this many times sooner. */
+export const DAILY_FEAST_RESPAWN = 2
+/** `lone-wolf`: the most weapons Hagy holds (the starting weapon alone). */
+export const DAILY_LONE_WOLF_WEAPONS = 1
+/** `early-bosses`: every boss (the final one too) comes this much earlier, in ms. */
+export const DAILY_EARLY_BOSSES: Ms = 30_000
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.

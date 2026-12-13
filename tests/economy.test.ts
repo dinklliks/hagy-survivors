@@ -43,6 +43,7 @@ const LOSS: RunResult = {
   bossesBeaten: 1,
   coins: 0,
   chests: 0,
+  daily: null,
   weapons: ['card', 'whistle'],
 }
 
@@ -58,6 +59,7 @@ const WIN: RunResult = {
   bossesBeaten: 3,
   coins: 30,
   chests: 0,
+  daily: null,
   weapons: ['red-card', 'final-whistle', 'steam', 'slipper'],
 }
 

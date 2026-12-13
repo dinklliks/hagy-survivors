@@ -402,6 +402,32 @@ export type PlaceId = 'street' | 'hall' | 'base' | 'beach'
 /** The floor a place is drawn on (render/floor.ts paints each). */
 export type FloorId = 'street' | 'hall' | 'base' | 'beach'
 
+// ---------- The daily game ----------
+
+/**
+ * The daily game's twists (game/daily.ts `DAILY_TWISTS`, `applyTwist`): one a day, drawn with the
+ * place. A day's twist is drawn by its place in that list: don't reorder or rename one.
+ */
+export type DailyTwistId =
+  | 'fast-crowd'
+  | 'no-food'
+  | 'rage-full'
+  | 'glass'
+  | 'swarm'
+  | 'magnet'
+  | 'heavy'
+  | 'feast'
+  | 'lone-wolf'
+  | 'early-bosses'
+
+/** A daily run (game/daily.ts `dailyConfig`): the day it counts for and whether it is that day's first try. */
+export interface DailyRun {
+  /** The day's key, the local date as `YYYY-MM-DD` (`dayKey`), taken when the run started. */
+  readonly day: string
+  /** The day's first try (it pays the bonus); a later one is practice. */
+  readonly first: boolean
+}
+
 // ---------- Street objects ----------
 
 /**
@@ -634,6 +660,8 @@ export interface RunResult {
   readonly chests: number
   /** The weapons he held, by id, in the order he got them (an evolved one by its evolved id). */
   readonly weapons: readonly (WeaponId | EvolvedWeaponId)[]
+  /** A daily run's day and first try (`RunConfig.daily`); `null` for any other run. */
+  readonly daily: DailyRun | null
 }
 
 // ---------- Events ----------

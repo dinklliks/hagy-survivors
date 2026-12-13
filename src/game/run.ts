@@ -78,6 +78,7 @@ import type {
   BossKindId,
   ChestReward,
   Choice,
+  DailyRun,
   EnemyKindTuning,
   GameEvent,
   InputAction,
@@ -149,6 +150,12 @@ export interface RunConfig {
   readonly revive: ReviveTuning
   /** The chance a weapon hit is critical (hits.ts), before what the run adds (`run.stats.critChance`). */
   readonly critChance: number
+  /** Every weapon's damage times this, before the passives (`statsFor`): 1, or a daily twist's. */
+  readonly damageScale: number
+  /** The rage meter when the run starts, 0..1 (`run.rage`): 0, or a daily twist's full meter. */
+  readonly startRage: number
+  /** A daily run's day and first try (game/daily.ts `dailyConfig`); the result carries it. `null`: not a daily run. */
+  readonly daily: DailyRun | null
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -170,6 +177,9 @@ export const RUN_CONFIG: RunConfig = {
   chest: CHEST_TUNING,
   revive: REVIVE_TUNING,
   critChance: CRIT_CHANCE,
+  damageScale: 1,
+  startRage: 0,
+  daily: null,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -325,7 +335,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     xp: 0,
     passives,
     stats,
-    rage: 0,
+    rage: Math.min(1, Math.max(0, config.startRage)),
     rageLeft: 0,
     pickups: createHagiPickups(seed),
     hagiLeft: 0,
@@ -557,6 +567,7 @@ export function runResult(run: Run, won: boolean): RunResult {
     coins: run.coins,
     chests: run.chestsOpened,
     weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
+    daily: run.config.daily,
   }
 }
 

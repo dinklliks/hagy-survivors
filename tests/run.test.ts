@@ -368,7 +368,7 @@ describe('losing', () => {
     collect(run, 10, 16)
     place(run, KID, 0.7)
     const events = step(run, 16, NONE, FULL_LIMITS)
-    const result = { won: false, place: 'street', extra: false, elapsed: 176, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, chests: 0, weapons: [] }
+    const result = { won: false, place: 'street', extra: false, elapsed: 176, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, chests: 0, weapons: [], daily: null }
     expect(events).toEqual([
       { type: 'hurt', damage: kid.damage, health: 0 },
       { type: 'runOver', result },
@@ -428,6 +428,7 @@ describe('losing', () => {
       bossesBeaten: 0,
       coins: 0,
       chests: 0,
+      daily: null,
       weapons: [],
     })
   })
