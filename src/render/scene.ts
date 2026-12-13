@@ -1342,6 +1342,11 @@ const BOSS_KITS: Readonly<Record<Exclude<BossKindId, 'choir'>, string>> = {
   // The beach's: the lifeguard in brick red, the matkot champion in deep teal; dark against the sand.
   lifeguard: '#9e2f17',
   matkot: '#0e4f5a',
+  // The other places' finals until their own looks (task 2.4): the bride's mother in deep wine,
+  // the chief of staff in dark army green, the beach king in royal blue.
+  'bride-mother': '#6b1240',
+  chief: '#2c3a1a',
+  'beach-king': '#1d3f8f',
 }
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'

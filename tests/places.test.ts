@@ -132,7 +132,7 @@ describe.each(PLACES.map((p) => [p.id, p] as const))('%s: its table is valid', (
 
   it('has its own two mini-bosses in order, then The Choir at 7:00, each named', () => {
     const schedule = place.bosses.schedule
-    expect(schedule.map((b) => b.kind).slice(-1)).toEqual(['choir'])
+    expect(KINDS.find((k) => k.id === schedule[schedule.length - 1].kind)?.final).toBe(true)
     expect(schedule[schedule.length - 1].at).toBe(CHOIR_AT)
     expect(schedule).toHaveLength(3)
     for (let i = 0; i < schedule.length; i++) {

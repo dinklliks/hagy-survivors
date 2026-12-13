@@ -151,7 +151,8 @@ export interface Content {
   /**
    * The bosses: on the street `mini-boss` comes at 2:30, `mini-boss-2` at 5:00; in the wedding
    * hall `uncle` and `dj` at the same times, in the army base `sergeant` and `commander`, on the
-   * beach `lifeguard` and `matkot`; `choir` (the crowd merged into one head) at 7:00 in every place.
+   * beach `lifeguard` and `matkot`. The final boss at 7:00: `choir` (the crowd merged into one
+   * head) on the street, `bride-mother` in the hall, `chief` in the base, `beach-king` on the beach.
    */
   bosses: BossContent[]
   /** The places, by id, in the order they open (game/places.ts). */
@@ -190,6 +191,9 @@ export const CONTENT: Content = {
     { id: 'commander', name: 'המג״ד', photo: null },
     { id: 'lifeguard', name: 'המציל', photo: null },
     { id: 'matkot', name: 'אלוף המטקות', photo: null },
+    { id: 'bride-mother', name: 'אמא של הכלה', photo: null },
+    { id: 'chief', name: 'הרמטכ״ל', photo: null },
+    { id: 'beach-king', name: 'מלך החוף', photo: null },
   ],
   places: {
     street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!' },

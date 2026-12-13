@@ -110,6 +110,9 @@ describe('the rage tuning', () => {
       'commander',
       'lifeguard',
       'matkot',
+      'bride-mother',
+      'chief',
+      'beach-king',
     ])
   })
 })

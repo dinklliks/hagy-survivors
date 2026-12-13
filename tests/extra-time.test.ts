@@ -124,8 +124,9 @@ describe('extraConfig', () => {
     expect(config.place).toBe(id)
     expect(config.crowd.growth).toBe(EXTRA_GROWTH)
     expect(config.crowd.waves).toBe(plain.crowd.waves)
-    expect(config.bosses.schedule.some((b) => b.kind === 'choir')).toBe(false)
-    expect(config.bosses.schedule).toEqual(plain.bosses.schedule.filter((b) => b.kind !== 'choir'))
+    const final = plain.bosses.schedule.at(-1)!.kind
+    expect(config.bosses.schedule.some((b) => b.kind === final)).toBe(false)
+    expect(config.bosses.schedule).toEqual(plain.bosses.schedule.filter((b) => b.kind !== final))
     expect(config.bosses.repeat).toBe(EXTRA_BOSS_REPEAT)
     // The repeat comes after the place's last mini-boss.
     expect(config.bosses.schedule[0].at + EXTRA_BOSS_REPEAT).toBeGreaterThan(config.bosses.schedule.at(-1)!.at)

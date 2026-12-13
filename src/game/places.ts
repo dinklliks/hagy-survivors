@@ -1,6 +1,7 @@
 // The places a run can be in, in the order they open: the street, the wedding hall, the army base,
 // the beach. A place is its crowd's table by minute, its bosses (its own
-// two mini-bosses, then The Choir at 7:00), its twist on The Choir (its own `ChoirTuning`), the
+// two mini-bosses, then its final boss at 7:00: The Choir on the street, its own elsewhere), its
+// twist on the final's fight (its own `ChoirTuning`), the
 // floor it's drawn on and its objects (their kinds and the food they leave; same rules as the
 // street's). Everything else (Hagy, the weapons, the XP curve, the upgrades bought) is the same
 // in every place.
@@ -65,7 +66,7 @@ export interface Place {
   readonly floor: FloorId
   /** The crowd by the minute, rates by place in the kinds table (`RunConfig.crowd.kinds`). */
   readonly waves: readonly Wave[]
-  /** Its mini-bosses, then The Choir, and how long ahead each is announced. */
+  /** Its mini-bosses, then its final boss, and how long ahead each is announced. */
   readonly bosses: BossTuning
   /** Its twist on The Choir: the rings and the groups it spits. */
   readonly choir: ChoirTuning

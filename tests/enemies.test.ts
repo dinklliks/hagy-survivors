@@ -44,15 +44,18 @@ describe('the kinds table', () => {
       'commander',
       'lifeguard',
       'matkot',
+      'bride-mother',
+      'chief',
+      'beach-king',
     ])
-    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true, true, true, true, true, true, true])
+    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true])
     for (const k of ENEMY_KINDS) {
       expect(k.radius).toBeGreaterThan(0)
       expect(k.speed).toBeGreaterThan(0)
       expect(k.health).toBeGreaterThan(0)
       expect(k.damage).toBeGreaterThan(0)
-      // The Choir drops nothing: beating it ends the run.
-      if (k.id === 'choir') expect(k.xp).toBe(0)
+      // A final boss drops nothing: beating it ends the run.
+      if (k.final) expect(k.xp).toBe(0)
       else expect(k.xp).toBeGreaterThan(0)
     }
   })

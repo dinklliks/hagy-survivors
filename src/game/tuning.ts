@@ -176,6 +176,15 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * mini-bosses (the last place).
    */
   { id: 'matkot', radius: 1.0, speed: 1.85, health: 3300, damage: 33, xp: 140, boss: true },
+  /**
+   * The other places' final bosses (7:00, in place of The Choir): the bride's mother in the hall,
+   * the chief of staff in the base, the beach king on the beach. Each fights with The Choir's
+   * numbers and its place's ChoirTuning (the gathering, the rings, the spat groups); only the look
+   * is its own.
+   */
+  { id: 'bride-mother', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
+  { id: 'chief', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
+  { id: 'beach-king', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -293,23 +302,23 @@ export const STREET_BOSSES: readonly BossSpec[] = [
   { kind: 'mini-boss-2', at: MINI_BOSS_2_AT },
   { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
-/** The wedding hall's bosses: the uncle and the DJ at the street's times, then The Choir. */
+/** The wedding hall's bosses: the uncle and the DJ at the street's times, then the bride's mother. */
 export const HALL_BOSSES: readonly BossSpec[] = [
   { kind: 'uncle', at: MINI_BOSS_AT },
   { kind: 'dj', at: MINI_BOSS_2_AT },
-  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+  { kind: 'bride-mother', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
-/** The army base's bosses: the sergeant major and the commander, then The Choir. */
+/** The army base's bosses: the sergeant major and the commander, then the chief of staff. */
 export const BASE_BOSSES: readonly BossSpec[] = [
   { kind: 'sergeant', at: MINI_BOSS_AT },
   { kind: 'commander', at: MINI_BOSS_2_AT },
-  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+  { kind: 'chief', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
-/** The beach's bosses: the lifeguard and the matkot champion, then The Choir. */
+/** The beach's bosses: the lifeguard and the matkot champion, then the beach king. */
 export const BEACH_BOSSES: readonly BossSpec[] = [
   { kind: 'lifeguard', at: MINI_BOSS_AT },
   { kind: 'matkot', at: MINI_BOSS_2_AT },
-  { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+  { kind: 'beach-king', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
 /** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
 export const BOSS_WARNING: Ms = 3000

@@ -22,8 +22,9 @@ export type ShouterKindId = 'kid' | 'scooter' | 'megaphone' | 'fan' | 'bus'
  * The bosses' kinds (`boss` set in their tuning). A boss kind's id is also its key in content.ts
  * `bosses` (its name and face). On the street `mini-boss` comes at 2:30, `mini-boss-2` at 5:00;
  * the wedding hall has its own two (`uncle`, `dj`) at the same times, the army base its own
- * (`sergeant`, `commander`) and the beach its own (`lifeguard`, `matkot`); `choir` is The Choir,
- * the final boss at 7:00 in every place (choir.ts; each place has its own twist on it).
+ * (`sergeant`, `commander`) and the beach its own (`lifeguard`, `matkot`). The final boss comes at
+ * 7:00 (choir.ts; each place has its own twist on its fight): `choir` (The Choir) on the street,
+ * `bride-mother` in the hall, `chief` in the base and `beach-king` on the beach.
  */
 export type BossKindId =
   | 'mini-boss'
@@ -35,6 +36,9 @@ export type BossKindId =
   | 'commander'
   | 'lifeguard'
   | 'matkot'
+  | 'bride-mother'
+  | 'chief'
+  | 'beach-king'
 
 /** Every kind the enemy pool holds. */
 export type EnemyKindId = ShouterKindId | BossKindId
