@@ -26,7 +26,7 @@ import {
   SOUND_LATE_PLAY,
   SOUND_LIMITS,
 } from './game/tuning.ts'
-import type { GameEvent, Ms } from './game/types.ts'
+import type { BossMoveId, GameEvent, Ms } from './game/types.ts'
 import type { LoopStatus } from './loop.ts'
 import { defaultStorage } from './storage.ts'
 import type { KeyValueStorage } from './storage.ts'
@@ -74,7 +74,7 @@ export const GENERIC_SOUNDS: readonly GenericSound[] = [
 
 /** A moment in the game that makes a sound once (`play`). */
 export type OneShotSlot =
-  /** Shouters silenced this step. */
+  /** Shouters silenced this step; also the DJ's beat and the matkot paddle (boss moves). */
   | 'hit'
   /** A shouter's touch cost Hagy health. */
   | 'hurt'
@@ -84,15 +84,18 @@ export type OneShotSlot =
   | 'level-up'
   /** A card turned a weapon into its evolved form. */
   | 'evolve'
-  /** The crowd's next wave (a referee's whistle). */
+  /**
+   * The crowd's next wave (a referee's whistle); also a boss's weak moment opening, and the
+   * drill's march, the lifeguard's throw and climb (boss moves).
+   */
   | 'whistle'
   /** The rage meter filled: Hagy Mode. */
   | 'rage'
   /** A "חגי" bubble picked up: the crowd freezes. */
   | 'hagi'
-  /** A boss is coming. */
+  /** A boss is coming; also a boss's big attack or call (the cone, circles, fan ring, spin). */
   | 'boss-warning'
-  /** The Choir is beaten. */
+  /** A place's final boss is beaten. */
   | 'win'
   /** Hagy's health ran out. */
   | 'lose'
@@ -204,14 +207,32 @@ export function resolveSlot(
 }
 
 /**
+ * What each boss move sounds, reusing the bundled sounds (no file of its own): the attacks that
+ * warn on the ground first (the cone, the red circles) and the big calls (the fan ring, the dance
+ * spin) the boss horn; the drill's march, the lifeguard's throw and his climb a short whistle;
+ * the DJ's beat and the matkot ball's paddle the `hit` thump.
+ */
+const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
+  cone: 'boss-warning',
+  'fan-ring': 'boss-warning',
+  spin: 'boss-warning',
+  strike: 'boss-warning',
+  march: 'whistle',
+  rescue: 'whistle',
+  climb: 'whistle',
+  beat: 'hit',
+  ball: 'hit',
+}
+
+/**
  * The one-shot slot an event sounds, or `null` (the end of Hagy Mode or of the calm is silent; a
  * boss going down sounds through its kill, and The Choir's through `runOver`; only food's heal
  * sounds, the level-up filler's has the cards' sound; the magnet is silent, its tokens' pickup
  * sounds as `xp`; a chest with its reel sounds `reel` (the reel spinning; main plays `jackpot` when
  * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
  * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode; the hits list is
- * silent, its step sounds through `kills`; a boss's move and its weak moment are silent until
- * their sound task).
+ * silent, its step sounds through `kills`; a boss's move sounds by its kind (`MOVE_SLOT`), and its
+ * weak moment opening is the referee's short whistle).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -243,11 +264,13 @@ function slotFor(event: GameEvent): OneShotSlot | null {
       return event.from === 'food' ? 'eat' : null
     case 'chest':
       return event.reel ? 'reel' : 'chest'
+    case 'bossMove':
+      return MOVE_SLOT[event.move]
+    case 'bossExposed':
+      return 'whistle'
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':
-    case 'bossMove':
-    case 'bossExposed':
     case 'magnet':
     case 'hits':
       return null

@@ -18,6 +18,25 @@ Steering is all you do: the weapons fire on their own.
 
 Held sideways, a phone (or a tablet) shows a "turn it upright" screen and pauses. On a laptop the game plays in an upright 9:16 column in the middle of the window.
 
+## Bosses
+
+Each place has two mini-bosses (at 2:30 and 5:00, each leaving a chest) and a final boss (at 7:00; beating it wins the run). Every mini-boss has a signature move, warned before it hurts, and a twist that opens a weak moment (double damage, a gold glow; a stunned boss shows stars). The twists are bonuses: the weapons fire on their own, so every boss also falls to plain damage while Hagy keeps his distance and steps out of the warnings. The numbers are in `src/game/tuning.ts` (`BOSS_MOVES`).
+
+| Place | Boss | Move | Weak moment |
+|---|---|---|---|
+| Street | ראש הצועקים (scarf, giant megaphone) | Once Hagy is within 7 m, a wide shout cone every 6 s: its red cone shows on the ground for 1.2 s first, 25 damage inside | Stunned for 3 s after each shout |
+| Street | יו"ר האוהדים (team shirt, flag) | Calls a ring of 8 fans turning around him; while any stands he takes half damage. A new ring 12 s after the last call, once the old one is gone | Break the ring: exposed for 4 s |
+| Street | המקהלה (final) | The crowd merges into one giant chanting head: rings of letters and spat groups | none |
+| Hall | הדוד הרוקד (suit, tie on his head) | Every 9 s he dances in circles across the floor for 3 s, at twice his speed | Dizzy (stunned) for 2.5 s after each dance |
+| Hall | הדי-ג׳יי (headphones, turntable) | Once Hagy is within 7 m, puts down 2 speakers (350 health) beside him; each sends a beat ring every 2.5 s (15 damage as it passes) | none: break both speakers and the waves stop |
+| Hall | אמא של הכלה (final) | Leads the hora: quicker, thinner rings and bigger groups of guests | none |
+| Base | הרס״ר (beret, clipboard) | Every 10 s, with Hagy within 9 m, marches a line of 8 recruits across the street through Hagy's row (they can be silenced for tokens) | Stands alone, stunned, for 4 s after each call |
+| Base | המג״ד (uniform, sunglasses) | Every 8 s, with Hagy within 9 m, stands still for 2 s and marks 3 red circles across his line to Hagy, which blow up 1.5 s later (30 damage inside) | Stands still while he calls them (no double damage) |
+| Base | הרמטכ״ל (final) | Leads the drill: full rings marching out fast, and squads led by officers | none |
+| Beach | המציל (red shorts, whistle, rescue ring) | Every 7 s, with Hagy within 8 m, throws his ring: a catch pulls Hagy 3 m toward him (walking away saves at most half). Puts his tower (600 health) down behind him, and every 20 s walks back to it to heal 15% | none: break the tower and he can't heal |
+| Beach | אלוף המטקות (cap, paddle) | With Hagy within 9 m, hits a ball that bounces in a 12 × 20 m box (20 damage a pass through Hagy) and comes back after 3 bounces | Stunned for 2.5 s when the ball comes back |
+| Beach | מלך החוף (final) | Leads the waves: a steady stream of thin, slow rings | none |
+
 ## Develop
 
 Node 24 (the version the deploy uses).
@@ -69,23 +88,23 @@ Hagy's face is his photo: Hagy agreed to it being in the repo and on the site. `
 
 ## Sounds
 
-Every sound is a named slot (`hit`, `hurt`, `xp`, `level-up`, `evolve`, `whistle`, `rage`, `hagi`, `boss-warning`, `win`, `lose`, `break`, `eat`, `chest`, `reel`, `jackpot`, and the `chant` loop; see `SLOT_GENERIC` in `src/audio.ts`). A slot plays the group's voice clip from `voices` in `src/content.ts` (files in `public/sounds/voices/`), or a generic sound from `public/sounds/generic/` when it has no clip or the clip won't load or decode. Generic sounds and voice clips download on page load, and everything is decoded with Web Audio on the first tap or key. A one-shot sound plays at most a few copies at once (`SOUND_LIMITS` in `src/game/tuning.ts`). The chant loops while the run is going or the level-up cards are up, louder as the crowd grows. Mute is saved in `localStorage` under `survivors:muted`.
+Every sound is a named slot (`hit`, `hurt`, `xp`, `level-up`, `evolve`, `whistle`, `rage`, `hagi`, `boss-warning`, `win`, `lose`, `break`, `eat`, `chest`, `reel`, `jackpot`, and the `chant` loop; see `SLOT_GENERIC` in `src/audio.ts`). A slot plays the group's voice clip from `voices` in `src/content.ts` (files in `public/sounds/voices/`), or a generic sound from `public/sounds/generic/` when it has no clip or the clip won't load or decode. Generic sounds and voice clips download on page load, and everything is decoded with Web Audio on the first tap or key. A one-shot sound plays at most a few copies at once (`SOUND_LIMITS` in `src/game/tuning.ts`). The bosses' moves have no sounds of their own: each reuses `boss-warning`, `whistle` or `hit` (`MOVE_SLOT` in `src/audio.ts`), and a weak moment opening blows the short whistle. The chant loops while the run is going or the level-up cards are up, louder as the crowd grows. Mute is saved in `localStorage` under `survivors:muted`.
 
 Generic sounds (24 kHz mono WAV, about 930 KB together). The first five are copied from chagai3 ([`dinklliks/hagy-chase`](https://github.com/dinklliks/hagy-chase)); the rest are synthesized here:
 
 | File | Used for | Source | Author | License |
 |---|---|---|---|---|
-| `whistle-short.wav` | `whistle` (a new wave) | Cut from [218318 referee whistle blow, gymnasium](https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav) (originally [Freesound #218318](https://freesound.org/people/SpliceSound/sounds/218318/)), via chagai2 and chagai3 | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `whistle-short.wav` | `whistle` (a new wave; a boss's weak moment opening; the sergeant major's march, the lifeguard's throw and climb) | Cut from [218318 referee whistle blow, gymnasium](https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav) (originally [Freesound #218318](https://freesound.org/people/SpliceSound/sounds/218318/)), via chagai2 and chagai3 | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `whistle-long.wav` | `lose` | Same recording, the steady part of the blow stretched to ~1.2 s | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `crowd-ooh.wav` | `hurt` | Synthesized for the original game (`dinklliks/chagai-yellow-card`) by its `scripts/make-sounds.mjs` | the original game | self-generated, no third-party rights |
 | `cheer.wav` | `hagi` (the "חגי" calm), `win` | Synthesized by chagai3's `scripts/make-sounds.mjs`: a few dozen "aah" voices through vowel formants, roar noise and claps | chagai3 | self-generated, no third-party rights |
 | `hagy-burst.wav` | `rage` (Hagy Mode) | Synthesized by chagai3's `scripts/make-sounds.mjs`: a rising whoosh and buzz into a ringing chord | chagai3 | self-generated, no third-party rights |
 | `chant-loop.wav` | `chant` (the crowd, all run long) | Synthesized by `scripts/make-sounds.mjs`: a 2.56 s loop of synthetic voices chanting "חא-גא-י" and three claps over a murmuring crowd bed, its end folded onto its start so it loops without a seam. No recorded voices | this game | self-generated, no third-party rights |
-| `hit.wav` | `hit` (shouters silenced) | Synthesized by `scripts/make-sounds.mjs`: a short soft tap with a contact click | this game | self-generated, no third-party rights |
+| `hit.wav` | `hit` (shouters silenced; the DJ's beat, the matkot champion's paddle) | Synthesized by `scripts/make-sounds.mjs`: a short soft tap with a contact click | this game | self-generated, no third-party rights |
 | `xp.wav` | `xp` ("שקט" tokens picked up) | Synthesized by `scripts/make-sounds.mjs`: two quick bell notes a fourth apart | this game | self-generated, no third-party rights |
 | `level-up.wav` | `level-up` | Synthesized by `scripts/make-sounds.mjs`: a rising C major arpeggio of bell notes and a sparkle | this game | self-generated, no third-party rights |
 | `evolve.wav` | `evolve` | Synthesized by `scripts/make-sounds.mjs`: a fast run up two octaves into a shimmering chord with twinkles | this game | self-generated, no third-party rights |
-| `boss-warning.wav` | `boss-warning` | Synthesized by `scripts/make-sounds.mjs`: two blasts of a tense, buzzy stadium horn | this game | self-generated, no third-party rights |
+| `boss-warning.wav` | `boss-warning` (a boss coming; the head shouter's cone, the chairman's fan ring, the uncle's spin, the commander's circles) | Synthesized by `scripts/make-sounds.mjs`: two blasts of a tense, buzzy stadium horn | this game | self-generated, no third-party rights |
 | `break.wav` | `break` (a street object broken) | Synthesized by `scripts/make-sounds.mjs`: a hollow knock and crack, then a few bits skittering away | this game | self-generated, no third-party rights |
 | `eat.wav` | `eat` (Hagy eats food) | Synthesized by `scripts/make-sounds.mjs`: a crunchy bite and a smaller second crunch | this game | self-generated, no third-party rights |
 | `chest.wav` | `chest` (a chest opened without its reel) | Synthesized by `scripts/make-sounds.mjs`: a short bright brass fanfare ending on a held chord, with a little sparkle | this game | self-generated, no third-party rights |

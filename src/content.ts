@@ -54,6 +54,12 @@ export interface PlaceText {
    * Optional: without it the street's line is used.
    */
   readonly heats?: string
+  /**
+   * The result screen's win line starts with this: the place's final boss silenced, such as
+   * "המקהלה השתתקה." (ui/screens.ts's resultView adds "סוף סוף שקט <in>."). Written out for the
+   * verb's gender; keep the whole line within 40 characters. Optional: without it the street's.
+   */
+  readonly silenced?: string
 }
 
 /** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
@@ -196,10 +202,10 @@ export const CONTENT: Content = {
     { id: 'beach-king', name: 'מלך החוף', photo: null },
   ],
   places: {
-    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!' },
-    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!' },
-    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח', heats: 'הבסיס מתחמם!' },
-    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח', heats: 'החוף מתחמם!' },
+    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!', silenced: 'המקהלה השתתקה.' },
+    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!', silenced: 'אמא של הכלה השתתקה.' },
+    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח', heats: 'הבסיס מתחמם!', silenced: 'הרמטכ״ל השתתק.' },
+    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח', heats: 'החוף מתחמם!', silenced: 'מלך החוף השתתק.' },
   },
   crowdNames: {
     kid: 'ילדים',

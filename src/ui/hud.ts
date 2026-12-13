@@ -111,8 +111,8 @@ export function waveBanner(
 export const WAVE_HEATS = 'הרחוב מתחמם!'
 
 /**
- * The warning banner for a boss named `name` (from `bossName`); The Choir, the run's last boss
- * (`final`), is announced as such.
+ * The warning banner for a boss named `name` (from `bossName`); a place's final boss (`final`:
+ * The Choir, the bride's mother, the chief of staff, the beach king) is announced as such.
  */
 export function bossBanner(name: string, final: boolean = false): BannerView {
   return { tone: 'boss', small: final ? 'הבוס האחרון!' : 'זהירות, בוס!', big: name }

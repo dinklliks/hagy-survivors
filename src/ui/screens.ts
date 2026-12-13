@@ -4,7 +4,7 @@
 // them to the loop. `screenFor` also says when the level-up cards or a chest's reel show, but they
 // are their own layers (ui/level-up.ts, ui/chest-reel.ts, under the HUD); here those screens show
 // nothing. The result has two forms:
-// a loss (a red card, the place's "הרחוב ניצח") and a win over The Choir (a golden card in a burst
+// a loss (a red card, the place's "הרחוב ניצח") and a win over the place's final boss (a golden card in a burst
 // of rays, confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם"
 // (`resultView`, in the words of the place the run was in). Extra time always ends in a loss; its
 // time is its score: a new record for the place takes the golden form ("שיא חדש!"), otherwise the
@@ -126,7 +126,9 @@ export function payView(pay: ResultPay): { readonly earned: string; readonly ban
 }
 
 /**
- * A loss: the place got him (this time). A win: The Choir is silenced, quiet at last in the place.
+ * A loss: the place got him (this time). A win: the place's final boss is silenced (its
+ * `silenced` words: The Choir on the street, the bride's mother in the hall...), quiet at last in
+ * the place.
  * Extra time: a new record (`record`, from the settled run) says so; otherwise the place got him
  * and the line gives its best time (none yet: just "extra time").
  */
@@ -137,7 +139,8 @@ export function resultView(
 ): ResultView {
   const place = words[result.place] ?? words.street
   if (result.won) {
-    return { won: true, record: false, title: 'חאגאי ניצח!', tagline: `המקהלה השתתקה. סוף סוף שקט ${place.in}.` }
+    const silenced = place.silenced ?? words.street.silenced ?? 'המקהלה השתתקה.'
+    return { won: true, record: false, title: 'חאגאי ניצח!', tagline: `${silenced} סוף סוף שקט ${place.in}.` }
   }
   if (result.extra && record !== null && record.record) {
     return { won: false, record: true, title: 'שיא חדש!', tagline: `תוספת הזמן הכי ארוכה ${place.in}` }
