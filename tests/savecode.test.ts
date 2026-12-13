@@ -32,6 +32,7 @@ const FULL: Save = {
   daily: { tried: '2026-12-12', streak: 4, last: '2026-12-12' },
   character: 'linesman',
   characters: ['linesman'],
+  placeLevels: { street: 2 },
 }
 
 /** A code made by hand: `head` signed with the real checksum. */
@@ -58,7 +59,7 @@ describe('encodeSave / decodeSave', () => {
   it('a full save is still one short line', () => {
     const code = encodeSave(FULL)
     expect(code).not.toMatch(/\s/)
-    expect(code.length).toBeLessThan(600)
+    expect(code.length).toBeLessThan(700)
   })
 
   it('starts with the game and the save version, and ends with a checksum', () => {

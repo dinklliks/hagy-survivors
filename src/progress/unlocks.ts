@@ -4,9 +4,13 @@
 // newer game's place in an old save, or a broken one) are kept in the save but open nothing.
 // A place's extra time (game/places.ts `extraConfig`) opens once that place itself is won, and the
 // daily game once the street is won.
+// After a win a place can be played at harder levels (game/levels.ts): level 0, the base, is
+// always open; level 1 once the place is won (at level 0, in `placesWon`), and level N once N−1 is
+// won (the save's `placeLevels` holds the highest level won per place), up to MAX_PLACE_LEVEL.
 // All pure.
 
 import { PLACE_IDS } from '../game/places.ts'
+import { MAX_PLACE_LEVEL } from '../game/tuning.ts'
 import type { PlaceId } from '../game/types.ts'
 import type { Save } from './save.ts'
 
@@ -46,4 +50,25 @@ export function openPlaces(save: Pick<Save, 'placesWon'>, order: readonly PlaceI
 /** `save` with `id` won: added to `placesWon` once (already there: the same list). */
 export function withWin(save: Save, id: PlaceId): Save {
   return placeWon(save, id) ? save : { ...save, placesWon: [...save.placesWon, id] }
+}
+
+/**
+ * Whether level `n` of `id` can be played: 0 always, 1 once the place is won, and any higher level
+ * (up to MAX_PLACE_LEVEL) once the level below it is won. Not a whole level in 0–5: false.
+ */
+export function levelOpen(save: Pick<Save, 'placesWon' | 'placeLevels'>, id: PlaceId, n: number): boolean {
+  if (!Number.isInteger(n) || n < 0 || n > MAX_PLACE_LEVEL) return false
+  if (n === 0) return true
+  if (n === 1) return placeWon(save, id)
+  return (save.placeLevels[id] ?? 0) >= n - 1
+}
+
+/**
+ * `save` with `id` won at `level`: recorded in `placeLevels` when higher than the best won there
+ * (level 0 is `placesWon`'s, so it records nothing). Not higher: the same save.
+ */
+export function withLevelWin(save: Save, id: PlaceId, level: number): Save {
+  const n = Number.isFinite(level) ? Math.min(MAX_PLACE_LEVEL, Math.floor(level)) : 0
+  if (n <= (save.placeLevels[id] ?? 0)) return save
+  return { ...save, placeLevels: { ...save.placeLevels, [id]: n } }
 }

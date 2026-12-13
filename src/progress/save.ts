@@ -33,6 +33,9 @@ export const MIGRATIONS: readonly Migration[] = [
   // has its characters open at once all the same (progress/characters.ts `characterOpen` reads the
   // conditions too), and the next settled run lists them.
   (old) => ({ character: DEFAULT_CHARACTER, characters: [], ...old }),
+  // 4 → 5: `placeLevels`, no level won yet (a place won so far was won at level 0, the base, which
+  // `placesWon` already records; a value already there is kept).
+  (old) => ({ placeLevels: {}, ...old }),
 ]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
@@ -84,6 +87,11 @@ export interface Save {
    * Once listed a character stays open, whatever later opens it (progress/characters.ts).
    */
   readonly characters: readonly string[]
+  /**
+   * The highest level (1–5, game/levels.ts) won per place id; a place with no level above the base
+   * won has no entry (its level-0 win is in `placesWon`). Unknown ids are kept (a newer game's place).
+   */
+  readonly placeLevels: Readonly<Record<string, number>>
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -117,6 +125,7 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     daily: EMPTY_DAILY,
     character: DEFAULT_CHARACTER,
     characters: [],
+    placeLevels: {},
   }
 }
 
@@ -234,6 +243,7 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     daily: readDaily(saved.daily),
     character: readCharacter(saved.character),
     characters: ids(saved.characters),
+    placeLevels: record(saved.placeLevels, isCount),
   }
 }
 

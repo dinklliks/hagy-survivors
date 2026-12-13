@@ -619,6 +619,8 @@ export const LEVEL_FINAL_SPEED = 1.3
 export const LEVEL_FINAL_RINGS = 1.2
 /** Level 5: every walking shouter's (not a boss's) speed times this. */
 export const LEVEL_CROWD_SPEED = 1.2
+/** Each level pays this many percent more than the base (level 3: +60%), found coins included (progress/economy.ts). */
+export const LEVEL_PAY_PERCENT = 20
 
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir

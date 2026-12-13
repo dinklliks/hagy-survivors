@@ -4,9 +4,10 @@
 // A run pays from its summary (`RunResult`): one coin per KILLS_PER_COIN shouters silenced, some
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
 // found on the way (the coins filler, a chest with nothing else to give), and DAILY_FIRST_BONUS for
-// the daily game's first try of the day. `recordRun` adds the pay, the run's counts, one more run,
+// the daily game's first try of the day, all of it LEVEL_PAY_PERCENT more per place level the run
+// was played at. `recordRun` adds the pay, the run's counts, one more run,
 // whether a chest has ever been opened, for a win the place won (which opens the next place:
-// progress/unlocks.ts), for extra time, the place's best time if it beat it
+// progress/unlocks.ts) and its level when higher than the best (which opens the next level), for extra time, the place's best time if it beat it
 // (progress/records.ts) (a daily run does neither: it only pays and counts), the characters now
 // opened (progress/characters.ts), and the achievements the run (or the new totals) earned, each opening a starting weapon (progress/achievements.ts),
 // to a save (pure); `settleRun` loads the save, records the run and writes it back through
@@ -20,13 +21,15 @@ import {
   COINS_WIN_BONUS,
   DAILY_FIRST_BONUS,
   KILLS_PER_COIN,
+  LEVEL_PAY_PERCENT,
+  MAX_PLACE_LEVEL,
 } from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { withAchievements, type AchievementId } from './achievements.ts'
 import { withCharacters } from './characters.ts'
 import { withExtraTime, type ExtraRecord } from './records.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
-import { withWin } from './unlocks.ts'
+import { withLevelWin, withWin } from './unlocks.ts'
 
 /** What a run pays, so places (and tests) can pass changed copies. */
 export interface EconomyTuning {
@@ -54,24 +57,28 @@ function whole(n: number): number {
 
 /**
  * The coins a run pays when it ends, found coins included, plus DAILY_FIRST_BONUS for a daily
- * game's first try: a whole number, 0 or more.
+ * game's first try, all times 1 + LEVEL_PAY_PERCENT% per place level (rounded down): a whole
+ * number, 0 or more.
  */
 export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): number {
   const kills = tuning.killsPerCoin > 0 ? whole(result.kills / tuning.killsPerCoin) : 0
   const minutes = whole(result.elapsed / 60_000)
-  return (
+  const pay =
     kills +
     whole(minutes * tuning.perMinute) +
     whole(result.bossesBeaten * tuning.perBoss) +
     (result.won ? whole(tuning.winBonus) : 0) +
     (result.daily?.first === true ? DAILY_FIRST_BONUS : 0) +
     whole(result.coins)
-  )
+  const level = Math.min(MAX_PLACE_LEVEL, whole(result.placeLevel))
+  // Whole percents, so the scale is exact (a level-3 run pays exactly 1.6×, rounded down once).
+  return Math.floor((pay * (100 + LEVEL_PAY_PERCENT * level)) / 100)
 }
 
 /**
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
- * in `place` (when given) for a win, that place won, and for extra time, its time as the place's
+ * in `place` (when given) for a win, that place won (and its level, when higher than the best
+ * there), and for extra time, its time as the place's
  * best when it is longer; every character whose condition is now met (`withCharacters`); then the
  * achievements it earned (a total checked with the run counted).
  * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
@@ -87,7 +94,9 @@ export function recordRun(
   // A daily run is played in a place but never counts for it.
   const inPlace = result.daily === null ? place : null
   const won = result.won && inPlace !== null ? withWin(save, inPlace) : save
-  const timed = result.extra && inPlace !== null ? withExtraTime(won, inPlace, result.elapsed).save : won
+  // Extra time is always the base level: it never moves the place's levels.
+  const leveled = result.won && !result.extra && inPlace !== null ? withLevelWin(won, inPlace, result.placeLevel) : won
+  const timed = result.extra && inPlace !== null ? withExtraTime(leveled, inPlace, result.elapsed).save : leveled
   const counted: Save = {
     ...timed,
     coins: save.coins + whole(coins),

@@ -64,6 +64,7 @@ const FULL: Save = {
   daily: { tried: '2026-12-12', streak: 4, last: '2026-12-12' },
   character: 'linesman',
   characters: ['linesman'],
+  placeLevels: { street: 2 },
 }
 
 function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; keys: string[] } {
@@ -71,11 +72,11 @@ function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; 
 }
 
 describe('the save key', () => {
-  it('is survivors:v1 at version 4 (migrations: openedChest, daily, characters)', () => {
+  it('is survivors:v1 at version 5 (migrations: openedChest, daily, characters, placeLevels)', () => {
     expect(SAVE_KEY).toBe('survivors:v1')
     expect(SAVE_KEY.startsWith(SAVE_PREFIX)).toBe(true)
     expect(SAVE_VERSION).toBe(MIGRATIONS.length + 1)
-    expect(SAVE_VERSION).toBe(4)
+    expect(SAVE_VERSION).toBe(5)
   })
 })
 
@@ -102,6 +103,7 @@ describe('a missing save', () => {
       daily: { tried: '', streak: 0, last: '' },
       character: 'hagy',
       characters: [],
+      placeLevels: {},
     })
     expect(Object.values(save.stats).every((value) => value === 0)).toBe(true)
   })
