@@ -12,16 +12,19 @@
 //
 // The props: a scarf, a giant megaphone, a flag, a tie tied round the head, headphones, a DJ's
 // turntable, a beret, a clipboard, sunglasses, a whistle, a rescue ring, a cap, a matkot paddle,
+// a big hairdo, a handkerchief raised for the hora, a general's cap, a general's ribbons, a crown,
 // and the body's overlays: a team shirt (a white band and a badge), a uniform (a belt, pockets, a
-// badge), a suit (a white shirt's V, lapels and a pocket square) and red swim shorts. Overlays are
-// painted in their own colours over the body's shirt colour, so the same uniform fits any shirt.
+// badge), a suit (a white shirt's V, lapels and a pocket square), red swim shorts, royal swim
+// shorts and an evening dress (a sequinned gown to the floor). Overlays are painted in their own
+// colours over the body's shirt colour, so the same uniform fits any shirt.
 //
 // `BOSS_LOOKS` dresses the eight mini-bosses (the master plan's table): ראש הצועקים a scarf and a
 // giant megaphone; יו"ר האוהדים a team shirt and a flag; הדוד a suit and a tie on his head; הדי-ג׳יי
 // headphones and his turntable in front of him; הרס״ר a beret and a clipboard; המג״ד a uniform and
 // sunglasses; המציל red shorts, a whistle and a rescue ring (his tower is a thing on the street,
-// task 2.9); אלוף המטקות a cap and a paddle. The three new finals wear only their shirt colour
-// until their own looks (task 2.4).
+// task 2.9); אלוף המטקות a cap and a paddle. It dresses the three new finals too: אמא של הכלה in an
+// evening dress with a big hairdo, a handkerchief raised for the hora; הרמטכ״ל in a uniform with a
+// general's cap and ribbons; מלך החוף bare-chested in royal swim shorts, a crown and sunglasses.
 //
 // `propAnchor`, `propRect`, `figureRect`, `propMetrics`, `PROP_ART`'s boxes and `BOSS_LOOKS` are
 // pure and tested; painting touches the DOM and is checked in the dev server.
@@ -47,10 +50,17 @@ export type PropId =
   | 'rescue-ring'
   | 'cap'
   | 'paddle'
+  | 'hairdo'
+  | 'handkerchief'
+  | 'general-cap'
+  | 'ribbons'
+  | 'crown'
   | 'team-shirt'
   | 'uniform'
   | 'suit'
   | 'shorts'
+  | 'swim-shorts'
+  | 'evening-dress'
 
 /** Where on the bobblehead a prop is held: the head's centre, the torso's top, the right hand, the torso's bottom. */
 export type PropAnchor = 'head' | 'neck' | 'hand' | 'hips'
@@ -65,10 +75,10 @@ export interface PropBox {
 
 /**
  * Everything the bobblehead and any prop of the kit can reach around its feet, in the bobblehead's
- * metres: the flag is the widest and the cap the tallest. Bigger than the bare figure (0.66 m to
- * either side, 1.9 m tall).
+ * metres: the flag is the widest, the bride's mother's hairdo the tallest and her gown's hem the
+ * lowest. Bigger than the bare figure (0.66 m to either side, 1.9 m tall).
  */
-export const FIGURE_BOX: SpriteBox = { halfWidth: 1.55, top: 2.2, bottom: 0.05 }
+export const FIGURE_BOX: SpriteBox = { halfWidth: 1.55, top: 2.45, bottom: 0.05 }
 
 /** Where `anchor` is on a figure laid out by `bobbleLayout` (screen px). */
 export function propAnchor(layout: BobbleLayout, anchor: PropAnchor): ScreenPoint {
@@ -132,9 +142,12 @@ export interface BossLook {
   readonly head: PropId | null
   /** Held in the right hand, or none. */
   readonly hand: PropId | null
-  /** Anything else on him: the DJ's deck in front of him. */
+  /** Anything else on him: the DJ's deck in front of him, the general's ribbons, the king's sunglasses. */
   readonly extra: PropId | null
 }
+
+/** The bride's mother's gown: its bodice is her shirt colour, its skirt an overlay (`evening-dress`). */
+const DRESS = '#6b1240'
 
 /** Every bobblehead boss's look (The Choir is no bobblehead: render/choir-head.ts). */
 export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>> = {
@@ -150,10 +163,11 @@ export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>
   // The beach's: brick red over red shorts, and deep teal; dark against the sand.
   lifeguard: { shirt: '#9e2f17', body: 'shorts', head: 'whistle', hand: 'rescue-ring', extra: null },
   matkot: { shirt: '#0e4f5a', body: null, head: 'cap', hand: 'paddle', extra: null },
-  // The other places' finals, in their shirt colours until their own looks (task 2.4).
-  'bride-mother': { shirt: '#6b1240', body: null, head: null, hand: null, extra: null },
-  chief: { shirt: '#2c3a1a', body: null, head: null, hand: null, extra: null },
-  'beach-king': { shirt: '#1d3f8f', body: null, head: null, hand: null, extra: null },
+  // The other places' finals: the bride's mother's plum gown (the shirt is its bodice), the
+  // general's dark olive, and the beach king's bare bronzed chest, darker than the sand.
+  'bride-mother': { shirt: DRESS, body: 'evening-dress', head: 'hairdo', hand: 'handkerchief', extra: null },
+  chief: { shirt: '#2c3a1a', body: 'uniform', head: 'general-cap', hand: null, extra: 'ribbons' },
+  'beach-king': { shirt: '#a8613a', body: 'swim-shorts', head: 'crown', hand: null, extra: 'sunglasses' },
 }
 
 // ---------- The art ----------
@@ -347,6 +361,89 @@ function paintSunglasses(ctx: Ctx): void {
   }
 }
 
+const WHITE_SPARK = '#ffffff'
+const HAIR = '#5a2a12'
+const HAIR_SHINE = '#8a4a22'
+const HAIR_PIN = '#f6d365'
+
+function paintHairdo(ctx: Ctx): void {
+  // Behind the head (drawn under it): a towering beehive and two big side curls round the face.
+  for (const side of [-1, 1]) {
+    disc(ctx, side * 0.6, -0.05, 0.26, HAIR)
+    disc(ctx, side * 0.66, 0.2, 0.2, HAIR)
+  }
+  ctx.beginPath()
+  ctx.ellipse(0, -0.62, 0.66, 0.52, 0, 0, Math.PI * 2)
+  finish(ctx, HAIR)
+  ctx.beginPath()
+  ctx.ellipse(0.04, -0.98, 0.44, 0.17, 0, 0, Math.PI * 2)
+  finish(ctx, HAIR)
+  // Its swirl and shine, and a sparkling pin on top.
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(-0.12, -0.78, 0.26, Math.PI * 1.05, Math.PI * 1.85)
+  ctx.moveTo(0.38, -0.8)
+  ctx.quadraticCurveTo(0.5, -0.66, 0.5, -0.5)
+  ctx.strokeStyle = HAIR_SHINE
+  ctx.lineWidth = 0.06
+  ctx.stroke()
+  disc(ctx, 0.28, -1.0, 0.07, HAIR_PIN)
+  disc(ctx, 0.28, -1.0, 0.025, WHITE_SPARK, false)
+}
+
+const CAP_OLIVE = '#3b4a22'
+const CAP_BAND = '#26301a'
+const VISOR = '#15151b'
+
+function paintGeneralCap(ctx: Ctx): void {
+  // A peaked officer's cap: its wide top, a dark band, a gold badge, a black visor with gold braid.
+  ctx.beginPath()
+  ctx.moveTo(-0.5, -0.5)
+  ctx.lineTo(-0.66, -0.8)
+  ctx.quadraticCurveTo(0, -1.0, 0.66, -0.8)
+  ctx.lineTo(0.5, -0.5)
+  ctx.closePath()
+  finish(ctx, CAP_OLIVE)
+  box(ctx, -0.52, -0.66, 1.04, 0.17, 0.04, CAP_BAND)
+  ctx.beginPath()
+  ctx.ellipse(0.06, -0.48, 0.52, 0.1, 0, 0, Math.PI)
+  ctx.closePath()
+  finish(ctx, VISOR)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-0.3, -0.47)
+  ctx.quadraticCurveTo(0.06, -0.41, 0.42, -0.47)
+  ctx.strokeStyle = BADGE_GOLD
+  ctx.lineWidth = 0.035
+  ctx.stroke()
+  // The badge: a wreath's two leaves round a gold disc.
+  polygon(ctx, [-0.08, -0.6, -0.2, -0.7, -0.1, -0.78], BADGE_GOLD)
+  polygon(ctx, [0.08, -0.6, 0.2, -0.7, 0.1, -0.78], BADGE_GOLD)
+  disc(ctx, 0, -0.69, 0.08, BADGE_GOLD)
+}
+
+const CROWN = '#f2c230'
+const CROWN_DARK = '#c99412'
+const GEM_RED = '#e63946'
+const GEM_BLUE = '#3a86ff'
+
+function paintCrown(ctx: Ctx): void {
+  // Five points on a band, a little tilted, with a gem on the band and a ball on each point.
+  ctx.save()
+  ctx.rotate(0.12)
+  polygon(
+    ctx,
+    [-0.46, -0.55, -0.52, -0.98, -0.28, -0.78, -0.14, -1.06, 0, -0.8, 0.14, -1.06, 0.28, -0.78, 0.52, -0.98, 0.46, -0.55],
+    CROWN,
+  )
+  box(ctx, -0.48, -0.66, 0.96, 0.14, 0.03, CROWN_DARK)
+  for (const [x, y] of [[-0.52, -0.98], [-0.14, -1.06], [0.14, -1.06], [0.52, -0.98]] as const) disc(ctx, x, y, 0.05, CROWN)
+  disc(ctx, 0, -0.59, 0.055, GEM_RED)
+  disc(ctx, -0.28, -0.59, 0.04, GEM_BLUE)
+  disc(ctx, 0.28, -0.59, 0.04, GEM_BLUE)
+  ctx.restore()
+}
+
 // Neck props: around the torso's top; the head (sunk into the torso) covers its middle.
 
 const SCARF = '#f1faee'
@@ -527,6 +624,39 @@ function paintPaddle(ctx: Ctx): void {
   disc(ctx, 0.22, -0.44, 0.16, WOOD_LIGHT, false)
 }
 
+const SKIN = '#f0c38e'
+const KERCHIEF = '#fbfbf7'
+const KERCHIEF_LACE = '#ff8fb8'
+
+function paintHandkerchief(ctx: Ctx): void {
+  // The forearm raised from the hand, and a white handkerchief waving over it for the hora.
+  capsule(ctx, 0, 0, 0.1, -0.36, 0.1, SKIN)
+  disc(ctx, 0.1, -0.38, 0.065, SKIN)
+  const cloth = (c: Ctx) => {
+    c.beginPath()
+    c.moveTo(0.08, -0.42)
+    c.quadraticCurveTo(0.2, -0.72, 0.16, -0.86)
+    c.quadraticCurveTo(0.34, -0.8, 0.44, -0.84)
+    c.quadraticCurveTo(0.56, -0.7, 0.5, -0.56)
+    c.quadraticCurveTo(0.34, -0.56, 0.14, -0.4)
+    c.closePath()
+  }
+  cloth(ctx)
+  finish(ctx, KERCHIEF)
+  ctx.save()
+  cloth(ctx)
+  ctx.clip()
+  ctx.beginPath()
+  ctx.moveTo(0.16, -0.78)
+  ctx.quadraticCurveTo(0.32, -0.72, 0.46, -0.76)
+  ctx.moveTo(0.44, -0.7)
+  ctx.quadraticCurveTo(0.44, -0.62, 0.48, -0.58)
+  ctx.strokeStyle = KERCHIEF_LACE
+  ctx.lineWidth = 0.04
+  ctx.stroke()
+  ctx.restore()
+}
+
 // The deck in front of the DJ: around the hips, over his hands.
 
 const DECK = '#26262e'
@@ -609,6 +739,55 @@ function paintShorts(ctx: Ctx): void {
   ctx.fillRect(-0.16, 0.0, 0.03, 0.15)
 }
 
+const RIBBON_COLOURS = [
+  ['#e63946', '#3a86ff', '#f2c230'],
+  ['#2a9d8f', '#f1faee', '#e63946'],
+  ['#f2c230', '#7b3fb0', '#3a86ff'],
+] as const
+
+function paintRibbons(ctx: Ctx): void {
+  // The general's ribbons: three rows of bright bars on a dark plate on his chest, below where his
+  // head sits (the bars are too small for outlines of their own).
+  box(ctx, 0.02, -0.255, 0.215, 0.16, 0.012, INK, false)
+  RIBBON_COLOURS.forEach((row, r) => {
+    row.forEach((colour, k) => box(ctx, 0.03 + k * 0.067, -0.245 + r * 0.047, 0.061, 0.04, 0.006, colour, false))
+  })
+}
+
+const ROYAL = '#4b2a9e'
+const ROYAL_STRIPE = '#f2c230'
+
+function paintSwimShorts(ctx: Ctx): void {
+  polygon(ctx, [-0.19, -0.03, 0.19, -0.03, 0.2, 0.19, 0.03, 0.19, 0, 0.08, -0.03, 0.19, -0.2, 0.19], ROYAL)
+  ctx.fillStyle = ROYAL_STRIPE
+  ctx.fillRect(-0.19, -0.03, 0.38, 0.04)
+  ctx.fillRect(0.14, 0.01, 0.035, 0.16)
+  ctx.fillRect(-0.175, 0.01, 0.035, 0.16)
+}
+
+const SEQUIN = '#f6d365'
+
+function paintEveningDress(ctx: Ctx): void {
+  // A gown from the waist to the floor, over the legs, with a gold sash and sequins.
+  polygon(ctx, [-0.24, -0.06, 0.24, -0.06, 0.42, 0.31, 0.14, 0.33, 0, 0.31, -0.14, 0.33, -0.42, 0.31], DRESS)
+  ctx.beginPath()
+  ctx.moveTo(0.04, 0.0)
+  ctx.quadraticCurveTo(0.12, 0.18, 0.1, 0.32)
+  ctx.moveTo(-0.08, 0.02)
+  ctx.quadraticCurveTo(-0.16, 0.18, -0.22, 0.32)
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)'
+  ctx.lineWidth = 0.03
+  ctx.stroke()
+  box(ctx, -0.25, -0.1, 0.5, 0.07, 0.02, SEQUIN)
+  for (const [x, y] of [[-0.25, 0.22], [0.22, 0.12], [-0.05, 0.14], [0.3, 0.26], [-0.14, 0.06], [0.1, 0.26]] as const) {
+    disc(ctx, x, y, 0.025, SEQUIN, false)
+  }
+  ctx.save()
+  clipTorso(ctx)
+  for (const [x, y] of [[-0.16, -0.2], [0.14, -0.24], [0.0, -0.16]] as const) disc(ctx, x, y, 0.025, SEQUIN, false)
+  ctx.restore()
+}
+
 /** Each prop's anchor, layer, reach (its art plus its outline) and painter. */
 export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   beret: { anchor: 'head', under: false, box: { left: 0.5, right: 0.74, up: 0.92, down: 0 }, paint: paintBeret },
@@ -623,11 +802,18 @@ export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   clipboard: { anchor: 'hand', under: false, box: { left: 0.07, right: 0.39, up: 0.6, down: 0.02 }, paint: paintClipboard },
   'rescue-ring': { anchor: 'hand', under: false, box: { left: 0.09, right: 0.61, up: 0.41, down: 0.29 }, paint: paintRescueRing },
   paddle: { anchor: 'hand', under: false, box: { left: 0.07, right: 0.51, up: 0.73, down: 0.07 }, paint: paintPaddle },
+  hairdo: { anchor: 'head', under: true, box: { left: 0.89, right: 0.89, up: 1.2, down: 0.43 }, paint: paintHairdo },
+  handkerchief: { anchor: 'hand', under: false, box: { left: 0.08, right: 0.6, up: 0.92, down: 0.08 }, paint: paintHandkerchief },
+  'general-cap': { anchor: 'head', under: false, box: { left: 0.71, right: 0.71, up: 0.98, down: 0 }, paint: paintGeneralCap },
+  crown: { anchor: 'head', under: false, box: { left: 0.68, right: 0.7, up: 1.19, down: 0 }, paint: paintCrown },
+  ribbons: { anchor: 'hips', under: true, box: { left: 0, right: 0.24, up: 0.26, down: 0 }, paint: paintRibbons },
   turntable: { anchor: 'hips', under: false, box: { left: 0.62, right: 0.62, up: 0.3, down: 0.36 }, paint: paintTurntable },
   'team-shirt': { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintTeamShirt },
   uniform: { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintUniform },
   suit: { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintSuit },
   shorts: { anchor: 'hips', under: true, box: { left: 0.21, right: 0.21, up: 0.05, down: 0.2 }, paint: paintShorts },
+  'swim-shorts': { anchor: 'hips', under: true, box: { left: 0.23, right: 0.23, up: 0.06, down: 0.22 }, paint: paintSwimShorts },
+  'evening-dress': { anchor: 'hips', under: true, box: { left: 0.45, right: 0.45, up: 0.45, down: 0.36 }, paint: paintEveningDress },
 }
 
 // ---------- Painting and stamping ----------

@@ -4,7 +4,7 @@
 // (on the ground, so it never covers a shouter), the shouters, the place's objects (the street's
 // bin, kiosk and chairs, the hall's tables, speakers and balloons, the base's and the beach's own: stamped from their sheets in
 // sprites.ts, each shadow then each body, culled by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
-// it), the crowd flying into The Choir as it forms, the bosses and The Choir
+// it), the crowd flying into the final boss as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
 // effects (the whistle's rings, the VAR beam, the flying cards and slippers), Hagy Mode's glow and shockwave,
@@ -14,15 +14,17 @@
 // Later tasks fill their layer in `draw`.
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
-// some 130 CSS px tall on a 390 px phone, its head about 90 px across) dressed as its character
+// some 130 CSS px tall on a 390 px phone, its head about 90 px across; a final, FINAL_FIGURE_SCALE:
+// about 5 m) dressed as its character
 // (boss-props.ts `BOSS_LOOKS`: its own dark shirt, with a hat, glasses, a scarf, a held prop and
 // so on from the shared kit of props), its face from content.ts (the photo in a circle, or
 // the drawn silhouette), with a thick dark outline and a red glowing halo that swells on each heavy
 // step, over a red danger ring on the ground the size of its body. A hit turns the halo white for a
 // moment. Calm (reduced motion): no stomp and a steady halo. The Choir, the final boss, is no
-// bobblehead but one giant chanting head with its rings of letters (render/choir-head.ts). As it
-// forms, every shouter left on the street flies into it, from where it stood, speeding up and
-// shrinking (calm: they fade where they stood).
+// bobblehead but one giant chanting head with its rings of letters (render/choir-head.ts). As a
+// final forms, every shouter left on the street flies into it (into The Choir's head, or a
+// bobblehead final's face: `gatherLift`), from where it stood, speeding up and shrinking (calm:
+// they fade where they stood).
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -120,14 +122,14 @@ import {
   STEAM_SPIN_PERIOD,
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
-import type { BossKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import type { BossKindId, EnemyKindTuning, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
-import { circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
+import { bobbleLayout, circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
 import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
@@ -492,7 +494,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
   }
 
   /**
-   * While The Choir forms: every shouter it pulled in, flying from where it stood into its head,
+   * While a final forms: every shouter it pulled in, flying from where it stood into its head,
    * speeding up and shrinking, in a little arc (calm: fading where it stood). Reads the sheets
    * `drawShouters` picked this frame.
    */
@@ -508,7 +510,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const tx = run.enemies.x[slot]
-    const ty = run.enemies.y[slot] - CHOIR_HEAD_LIFT
+    const ty = run.enemies.y[slot] - gatherLift(run.config.crowd.kinds[run.enemies.kind[slot]])
     ctx.save()
     for (let i = 0; i < g.count; i++) {
       const k = g.kind[i]
@@ -1325,6 +1327,10 @@ function cone(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number, 
 
 /** A boss's bobblehead is this many times Hagy's (bobblehead.ts sizes): about 4 m tall. */
 const BOSS_FIGURE_SCALE = 2.1
+/** A final boss's (a bobblehead one: not The Choir): about 5 m tall. */
+const FINAL_FIGURE_SCALE = 2.6
+/** The bobblehead's head centre above its feet, at Hagy's size (metres). */
+const BOBBLE_HEAD_CENTRE = -bobbleLayout({ x: 0, y: 0 }, 1).head.y
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'
 const BOSS_HIT_HALO = '#ffffff'
@@ -1338,13 +1344,27 @@ const BOSS_STOMP_LIFT = 0.14
 const BOSS_FEET_DROP = 0.35
 /**
  * The figure's reach around its ground point, in metres, for culling: the bobblehead with its
- * widest and tallest props (boss-props.ts `FIGURE_BOX`) at BOSS_FIGURE_SCALE, lifted by a step,
- * with its halo; below, its danger ring.
+ * widest and tallest props (boss-props.ts `FIGURE_BOX`) at the biggest figure scale, lifted by a
+ * step, with its halo; below, a final's danger ring and shadow (radius 2.2 m).
  */
 const BOSS_REACH: SpriteBox = {
-  halfWidth: FIGURE_BOX.halfWidth * BOSS_FIGURE_SCALE + 0.2,
-  top: FIGURE_BOX.top * BOSS_FIGURE_SCALE + BOSS_STOMP_LIFT + 0.2,
-  bottom: 0.9,
+  halfWidth: FIGURE_BOX.halfWidth * FINAL_FIGURE_SCALE + 0.2,
+  top: FIGURE_BOX.top * FINAL_FIGURE_SCALE + BOSS_STOMP_LIFT + 0.2,
+  bottom: 1.6,
+}
+
+/** How many times Hagy's size a bobblehead boss of `kind` is drawn: a final is bigger. */
+export function bossFigureScale(kind: EnemyKindTuning): number {
+  return kind.final === true ? FINAL_FIGURE_SCALE : BOSS_FIGURE_SCALE
+}
+
+/**
+ * How high above a final's ground point (metres) the crowd flies to as it gathers: The Choir's
+ * hovering head, or a bobblehead final's head centre (its feet stand below its ground point).
+ */
+export function gatherLift(kind: EnemyKindTuning): number {
+  if (kind.id === 'choir') return CHOIR_HEAD_LIFT
+  return BOBBLE_HEAD_CENTRE * bossFigureScale(kind) - BOSS_FEET_DROP * kind.radius
 }
 
 /**
@@ -1412,7 +1432,7 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
       feet.x = sx
       feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
       const look = BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
-      looks.draw(ctx, feet, scale * BOSS_FIGURE_SCALE, dpr, look, head, edge)
+      looks.draw(ctx, feet, scale * bossFigureScale(stats), dpr, look, head, edge)
     }
   }
 }

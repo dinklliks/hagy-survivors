@@ -300,9 +300,10 @@ const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = {
   lifeguard: 2.6,
   matkot: 2.6,
   choir: CHOIR_HEAD_LIFT,
-  'bride-mother': 2.6,
-  chief: 2.6,
-  'beach-king': 2.6,
+  // The bobblehead finals' head centre over their ground point (scene.ts `gatherLift`).
+  'bride-mother': 2.45,
+  chief: 2.45,
+  'beach-king': 2.45,
 }
 /** A final boss's two bursts start on The Choir's head's rim (the finals' big burst). */
 const FINAL_FROM = CHOIR_HEAD_RADIUS * 0.8
