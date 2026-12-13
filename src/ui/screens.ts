@@ -36,6 +36,7 @@ import { isTouchDevice } from '../device.ts'
 import { RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
+import { ACHIEVEMENTS, type AchievementId } from '../progress/achievements.ts'
 import type { ExtraRecord } from '../progress/records.ts'
 import { betweenRuns, offersUpdate } from '../pwa/register.ts'
 import { shareLabel } from '../share.ts'
@@ -92,6 +93,25 @@ export interface ResultPay {
   readonly coins: number
   /** Coins in the save once the run's are added. */
   readonly bank: number
+}
+
+/**
+ * The result screen's line for each achievement the run just earned, in order: its name and the
+ * starting weapon it opened ("הישג חדש: בלי שריטה · אפשר לצאת עם VAR"). Unknown ids are skipped.
+ */
+export function unlockLines(
+  earned: readonly AchievementId[],
+  words: typeof CONTENT.achievements = CONTENT.achievements,
+  weapons: typeof CONTENT.cards.weapons = CONTENT.cards.weapons,
+): string[] {
+  const lines: string[] = []
+  for (const id of earned) {
+    const achievement = ACHIEVEMENTS.find((a) => a.id === id)
+    const name = words[id]?.name
+    if (achievement === undefined || name === undefined) continue
+    lines.push(`הישג חדש: ${name} · אפשר לצאת עם ${weapons[achievement.weapon].name}`)
+  }
+  return lines
 }
 
 /** The coins line's words: "+85" (shown left to right) and "בקופה: 1240". */
@@ -155,6 +175,8 @@ export interface Screens {
   setRecord(record: ExtraRecord | null): void
   /** A note under the share button after a share ("הועתק"), `''` to hide it. Showing a result clears it. */
   setShareNote(note: string): void
+  /** The achievements the run just earned (progress/economy.ts `Settled.earned`); none hides the lines. */
+  setEarned(earned: readonly AchievementId[]): void
   /** Whether a new version waits: the update chip shows on the start and result screens only. */
   setUpdateReady(ready: boolean): void
   /** What the install chip offers (ui/install.ts `installOffer`); it shows on the start and result screens, unless an update waits. */
@@ -245,6 +267,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         <span>מטבעות</span>
         <span class="result-bank"></span>
       </p>
+      <div class="result-unlocks" hidden></div>
       <button type="button" class="screen-button again-button">${AGAIN_ICON}<span>עוד פעם</span></button>
       <div class="result-actions">
         <button type="button" class="shop-button result-shop">${SHOP_BUTTON_INNER}</button>
@@ -267,6 +290,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const resultCoins = el.querySelector<HTMLElement>('.result-coins')!
   const resultEarned = el.querySelector<HTMLElement>('.result-earned')!
   const resultBank = el.querySelector<HTMLElement>('.result-bank')!
+  const resultUnlocks = el.querySelector<HTMLElement>('.result-unlocks')!
   const startButton = el.querySelector<HTMLButtonElement>('.start-button')!
   const resumeButton = el.querySelector<HTMLButtonElement>('.resume-button')!
   const againButton = el.querySelector<HTMLButtonElement>('.again-button')!
@@ -420,6 +444,18 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       record = next
     },
     setShareNote,
+    setEarned(earned) {
+      const lines = unlockLines(earned)
+      resultUnlocks.replaceChildren(
+        ...lines.map((line) => {
+          const p = document.createElement('p')
+          p.className = 'result-unlock'
+          p.textContent = line
+          return p
+        }),
+      )
+      resultUnlocks.hidden = lines.length === 0
+    },
     setUpdateReady(ready) {
       updateReady = ready
       // Nothing waits any more (main couldn't send the update): the chip can be tapped again later.

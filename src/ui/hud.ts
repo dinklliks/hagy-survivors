@@ -93,12 +93,22 @@ export interface BannerView {
 
 /**
  * The banner for the crowd's row `wave` (from 1; shown as "גל <wave + 1>", the run having started
- * in the first): who's coming, if a kind shows up for the first time, otherwise that it's heating up.
+ * in the first): who's coming, if a kind shows up for the first time, otherwise that the place is
+ * heating up (`heats`, the place's own line; the street's when it has none).
  */
-export function waveBanner(wave: number, arrives: ShouterKindId | null, names: Readonly<Record<ShouterKindId, string>>): BannerView {
+export function waveBanner(
+  wave: number,
+  arrives: ShouterKindId | null,
+  names: Readonly<Record<ShouterKindId, string>>,
+  heats?: string,
+): BannerView {
   const name = arrives === null ? '' : names[arrives]?.trim() ?? ''
-  return { tone: 'wave', small: `גל ${wave + 1}`, big: name !== '' ? `${name} בדרך!` : 'הרחוב מתחמם!' }
+  const warm = heats?.trim() || WAVE_HEATS
+  return { tone: 'wave', small: `גל ${wave + 1}`, big: name !== '' ? `${name} בדרך!` : warm }
 }
+
+/** The wave banner's line when nobody new arrives and the place has none of its own. */
+export const WAVE_HEATS = 'הרחוב מתחמם!'
 
 /**
  * The warning banner for a boss named `name` (from `bossName`); The Choir, the run's last boss

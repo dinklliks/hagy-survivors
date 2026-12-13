@@ -173,6 +173,16 @@ describe('banners', () => {
     expect(waveBanner(3, null, names)).toEqual({ tone: 'wave', small: 'גל 4', big: 'הרחוב מתחמם!' })
   })
 
+  it('a wave with nobody new: each place heats up in its own words', () => {
+    for (const place of Object.values(CONTENT.places)) {
+      expect(place.heats).toBeTruthy()
+      expect(waveBanner(3, null, names, place.heats).big).toBe(place.heats)
+    }
+    expect(waveBanner(3, null, names, CONTENT.places.hall.heats).big).toBe('האולם מתחמם!')
+    expect(waveBanner(3, null, names, '  ').big).toBe('הרחוב מתחמם!')
+    expect(waveBanner(1, 'scooter', names, 'האולם מתחמם!').big).toBe(`${names.scooter} בדרך!`)
+  })
+
   it('a boss’s warning: red, with its name', () => {
     expect(bossBanner('ראש הצועקים')).toEqual({ tone: 'boss', small: 'זהירות, בוס!', big: 'ראש הצועקים' })
   })

@@ -276,6 +276,7 @@ function endRun(result: RunResult): void {
   const settled = settleRun(defaultStorage(), result, run.config.place)
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
   screens.setRecord(settled.record)
+  screens.setEarned(settled.earned)
   screens.setBank(settled.save.coins)
   prepareShare(result, settled.record)
   syncInstall()
@@ -318,7 +319,7 @@ async function shareRun(): Promise<void> {
 
 /** The crowd's next wave (a short banner) or a boss's warning (until it arrives). */
 function showBanner(event: Extract<GameEvent, { type: 'wave' | 'bossWarning' }>): void {
-  if (event.type === 'wave') hud.banner(waveBanner(event.wave, event.arrives, CONTENT.crowdNames), run.elapsed, WAVE_BANNER)
+  if (event.type === 'wave') hud.banner(waveBanner(event.wave, event.arrives, CONTENT.crowdNames, CONTENT.places[run.config.place]?.heats), run.elapsed, WAVE_BANNER)
   else hud.banner(bossBanner(bossName(CONTENT.bosses, event.boss), event.boss === 'choir'), run.elapsed, event.lead)
 }
 

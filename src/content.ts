@@ -49,6 +49,11 @@ export interface PlaceText {
    * characters. Written out (not built from the name) for the short form and the verb's gender.
    */
   readonly beats: string
+  /**
+   * The wave banner when nobody new arrives, such as "הרחוב מתחמם!" (ui/hud.ts's waveBanner).
+   * Optional: without it the street's line is used.
+   */
+  readonly heats?: string
 }
 
 /** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
@@ -177,10 +182,10 @@ export const CONTENT: Content = {
     { id: 'matkot', name: 'אלוף המטקות', photo: null },
   ],
   places: {
-    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח' },
-    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח' },
-    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח' },
-    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח' },
+    street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!' },
+    hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!' },
+    base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח', heats: 'הבסיס מתחמם!' },
+    beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח', heats: 'החוף מתחמם!' },
   },
   crowdNames: {
     kid: 'ילדים',

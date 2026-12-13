@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Choice, RunResult } from '../src/game/types.ts'
-import { payView, resultView, screenFor } from '../src/ui/screens.ts'
+import { payView, resultView, screenFor, unlockLines } from '../src/ui/screens.ts'
+import { CONTENT } from '../src/content.ts'
 
 const LOSS: RunResult = {
   won: false,
@@ -118,5 +119,24 @@ describe('payView', () => {
 
   it('a run that paid nothing still shows +0', () => {
     expect(payView({ coins: 0, bank: 0 })).toEqual({ earned: '+0', bank: 'בקופה: 0' })
+  })
+})
+
+describe('unlockLines', () => {
+  it('nothing earned: no lines', () => {
+    expect(unlockLines([])).toEqual([])
+  })
+
+  it('one line per earned achievement, naming it and the weapon it opened', () => {
+    const lines = unlockLines(['untouched', 'silencer'])
+    expect(lines).toEqual([
+      `הישג חדש: ${CONTENT.achievements.untouched.name} · אפשר לצאת עם ${CONTENT.cards.weapons.var.name}`,
+      `הישג חדש: ${CONTENT.achievements.silencer.name} · אפשר לצאת עם ${CONTENT.cards.weapons.whistle.name}`,
+    ])
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(48)
+  })
+
+  it('an unknown id is skipped', () => {
+    expect(unlockLines(['nope' as never, 'boss-hunter'])).toHaveLength(1)
   })
 })

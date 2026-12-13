@@ -1718,6 +1718,30 @@ body {
   display: none;
 }
 
+/* An achievement the run just earned, and the starting weapon it opened (ui/screens.ts unlockLines). */
+.result-unlocks {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.result-unlocks[hidden] {
+  display: none;
+}
+
+.result-unlock {
+  margin: 0;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgb(255 210 63 / 0.22);
+  box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.6);
+  color: var(--yellow);
+  font-size: 14px;
+  font-weight: 800;
+  text-align: center;
+}
+
 .result-coins .coin-icon {
   width: 18px;
   height: 18px;
