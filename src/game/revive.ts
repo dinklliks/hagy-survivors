@@ -2,8 +2,8 @@
 // takes Hagy's health to 0 doesn't end it. He comes back at half his max health, every ordinary
 // shouter whose body reaches within a few metres of him is gone (no XP, no kill, no rage, like
 // the crowd The Choir pulls in), and he is protected for a while, long enough to walk clear of a
-// boss (bosses are left where they are). `revive` is sent right after that `hurt`, instead of
-// `runOver`. No draw from any generator, so replays are untouched.
+// boss (bosses, and the static things they put down, are left where they are). `revive` is sent
+// right after that `hurt`, instead of `runOver`. No draw from any generator, so replays are untouched.
 
 import { killEnemy } from './enemies.ts'
 import type { Run } from './run.ts'
@@ -45,7 +45,7 @@ export function reviveHagy(run: Run): boolean {
   for (let i = 0; i < enemies.capacity; i++) {
     if (enemies.alive[i] === 0) continue
     const stats = kinds[enemies.kind[i]]
-    if (stats.boss) continue
+    if (stats.boss || stats.fixed === true) continue
     const reach = tuning.radius + stats.radius
     const dx = enemies.x[i] - hagy.x
     const dy = enemies.y[i] - hagy.y

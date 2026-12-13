@@ -4,6 +4,8 @@
 // Every weapon hurts a shouter through `damageEnemy`, the one path for damage and kills; a
 // shouter that goes down there drops its XP as a "שקט" token into the pool's `drops` (the run's),
 // and one of a kind that splits (the fans' bus) is queued for the run to bring out its group (bus.ts).
+// A static thing a boss put down (a `fixed` kind: the DJ's speakers) goes down there too, but drops
+// nothing and counts as no kill.
 
 import { ENEMY_HIT_FLASH, ENEMY_KINDS, ENEMY_POOL_SIZE, KILL_PLACES_MAX, SPLIT_QUEUE_SIZE } from './tuning.ts'
 import type { EnemyKindId, EnemyKindTuning, KillsEvent, Ms } from './types.ts'
@@ -47,6 +49,13 @@ export interface EnemyPool {
   readonly guardAngle: Float64Array
   /** A guard's ring radius round its boss's centre, in metres. */
   readonly guardRadius: Float64Array
+  /**
+   * 1 for a static thing (its kind's `fixed`: the DJ's speakers, boss-moves.ts): `moveCrowd` never
+   * walks, pushes or moves it, and its fall through `damageEnemy` drops nothing and counts as no
+   * kill. Its `guard` names the boss it belongs to (it stays where it was put), and it goes when
+   * that boss does (`releaseGuards`).
+   */
+  readonly fixed: Uint8Array
   /**
    * A boss's: how many of its guards stood at the last count (boss-moves.ts). While above 0 the
    * weapons' hits do GUARDED_SCALE of their damage (hits.ts `weaponHit`).
@@ -95,6 +104,7 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     guard: new Int16Array(capacity),
     guardAngle: new Float64Array(capacity),
     guardRadius: new Float64Array(capacity),
+    fixed: new Uint8Array(capacity),
     guardedBy: new Uint8Array(capacity),
     shoutIn: new Float64Array(capacity),
     shoutLeft: new Float64Array(capacity),
@@ -149,6 +159,7 @@ export function spawnEnemy(
   pool.guard[i] = 0
   pool.guardAngle[i] = 0
   pool.guardRadius[i] = 0
+  pool.fixed[i] = stats.fixed === true ? 1 : 0
   pool.guardedBy[i] = 0
   pool.shoutIn[i] = stats.shout?.every ?? 0
   pool.shoutLeft[i] = 0
@@ -170,13 +181,16 @@ export function killEnemy(pool: EnemyPool, i: number): boolean {
 
 /**
  * The boss in slot `boss` is gone (or forgotten): every guard of its ring goes back to the crowd
- * (walking at Hagy as usual), and the slot guards nothing. Scans the pool: call it once per fall,
- * never per frame.
+ * (walking at Hagy as usual), every static thing it put down (`fixed`: the DJ's speakers) leaves
+ * the pool with no XP and no kill, and the slot guards nothing. Scans the pool: call it once per
+ * fall, never per frame.
  */
 export function releaseGuards(pool: EnemyPool, boss: number): void {
   const mark = boss + 1
   for (let i = 0; i < pool.capacity; i++) {
-    if (pool.guard[i] === mark) pool.guard[i] = 0
+    if (pool.guard[i] !== mark) continue
+    pool.guard[i] = 0
+    if (pool.fixed[i] === 1) killEnemy(pool, i)
   }
   pool.guardedBy[boss] = 0
 }
@@ -219,7 +233,8 @@ export function clearKills(kills: KillsEvent): void {
  * The one way anything hurts a shouter: slot `i` loses `amount` health and shows its white flash
  * for `flash` ms. At 0 health it goes down: its slot is freed, it drops its XP token where it fell
  * (into the pool's `drops`), `kills` counts it and, while there is room, keeps where it fell; a
- * kind that splits joins the split queue (`fallCount`), while it has room. Returns true only for
+ * kind that splits joins the split queue (`fallCount`), while it has room. A static thing
+ * (`fixed`) only leaves: no token and no kill. Returns true only for
  * the hit that killed it; a free slot (killed earlier this step) or a hit of 0 or less changes
  * nothing and returns false.
  */
@@ -236,6 +251,7 @@ export function damageEnemy(
   if (pool.health[i] > 0) return false
   pool.health[i] = 0
   killEnemy(pool, i)
+  if (pool.fixed[i] === 1) return true
   if (pool.drops !== null) dropXp(pool.drops, pool.x[i], pool.y[i], pool.xp[i])
   if (pool.splits[i] > 0 && pool.fallCount < pool.fallX.length) {
     pool.fallX[pool.fallCount] = pool.x[i]

@@ -40,8 +40,14 @@ export type BossKindId =
   | 'chief'
   | 'beach-king'
 
+/**
+ * The static things a boss brings along (`EnemyKindTuning.fixed`): the DJ's `speaker-stack`s.
+ * Neither shouters nor bosses: they stand where they were put, worth no XP and no kill.
+ */
+export type FixedKindId = 'speaker-stack'
+
 /** Every kind the enemy pool holds. */
-export type EnemyKindId = ShouterKindId | BossKindId
+export type EnemyKindId = ShouterKindId | BossKindId | FixedKindId
 
 /** One kind of shouter's numbers (the table is `ENEMY_KINDS` in tuning.ts). */
 export interface EnemyKindTuning {
@@ -67,6 +73,13 @@ export interface EnemyKindTuning {
    * gathering fight (choir.ts) and extra time leaves it out. Its look is separate (by its id).
    */
   readonly final?: true
+  /**
+   * A static thing a boss's twist puts down (the DJ's speakers, boss-moves.ts): it never walks, the
+   * crowd and the whistle don't push it and it is never moved as a straggler; any weapon hurts it,
+   * but its fall drops no XP and counts as no kill (not in the kills, the rage or the "חגי" roll).
+   * It goes when its boss does. Its `speed`, `damage` and `xp` are 0.
+   */
+  readonly fixed?: true
   /** It shouts (the megaphone people): a cone drawn on the ground, then it hurts (shouts.ts). */
   readonly shout?: ShoutTuning
   /** Going down (through damage, not The Choir's pull) it splits into a group (the fans' bus; bus.ts). */
@@ -196,16 +209,61 @@ export interface FanRingMoveTuning extends BossMoveBase {
   readonly exposed: Ms
 }
 
-/** A move whose twist hasn't come yet (tasks 2.7–2.9): only its timing. */
+/**
+ * The dancing uncle's spin (`spin`): for `duration` ms he dances round in circles `width` m
+ * across, going round at `scale` times his walking speed while he still walks at Hagy (so the
+ * circles travel across the floor; his touch hurts as usual), then stands dizzy, stunned and
+ * exposed, for `dizzy` ms. `every` counts from the spin's start.
+ */
+export interface SpinMoveTuning extends BossMoveBase {
+  readonly move: 'spin'
+  /** ms of dancing. */
+  readonly duration: Ms
+  /** His speed round the circle as a share of his walking speed. */
+  readonly scale: number
+  /** The circles' width (diameter), in metres. */
+  readonly width: number
+  /** ms he stands dizzy after it, taking double damage (his weak moment). */
+  readonly dizzy: Ms
+}
+
+/**
+ * The DJ's speakers (`beat`): the first time Hagy comes within `setup` m of him, he puts down
+ * `count` of `kind` (a static kind), `spread` m to his sides. From `first` ms after that, every
+ * `every` ms each one still standing sends a beat wave: a ring growing at `speed` m/s out to
+ * `reach` m, hurting Hagy for `damage` once as its `band`-thick front passes him. With every
+ * speaker broken there are no more waves. No weak moment.
+ */
+export interface BeatMoveTuning extends BossMoveBase {
+  readonly move: 'beat'
+  /** The static kind put down. */
+  readonly kind: FixedKindId
+  /** How many (the first to his right, the second to his left; more alternate further out). */
+  readonly count: number
+  /** How far to his sides each stands, in metres. */
+  readonly spread: number
+  /** How near Hagy must come before the speakers go down, in metres from the DJ's centre. */
+  readonly setup: number
+  /** How far a beat wave grows from its speaker's centre, in metres. */
+  readonly reach: number
+  /** The wave front's thickness as a hit, in metres (back from the front). */
+  readonly band: number
+  /** How fast the wave grows, in m/s. */
+  readonly speed: number
+  /** Health Hagy loses to one wave. */
+  readonly damage: number
+}
+
+/** A move whose twist hasn't come yet (tasks 2.8–2.9): only its timing. */
 export interface PlainMoveTuning extends BossMoveBase {
-  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring'>
+  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat'>
 }
 
 /**
  * One boss kind's twist (`RunConfig.bosses.moves`, by kind), by its move: when the first comes,
  * how often the next, and the move's own numbers (all in tuning.ts).
  */
-export type BossMoveTuning = ConeMoveTuning | FanRingMoveTuning | PlainMoveTuning
+export type BossMoveTuning = ConeMoveTuning | FanRingMoveTuning | SpinMoveTuning | BeatMoveTuning | PlainMoveTuning
 
 /** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */
 export type BossMoves = { readonly [K in BossKindId]?: BossMoveTuning }

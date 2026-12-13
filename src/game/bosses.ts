@@ -12,6 +12,7 @@
 // place's mini-bosses only and it comes round again every `repeat` (`bossTime`), with no end.
 // Nothing here allocates per frame (an event is made once per boss).
 
+import { createBossWaves, type BossWaves } from './boss-moves.ts'
 import { releaseGuards, spawnEnemy } from './enemies.ts'
 import { LOOT_CHEST, placeLoot } from './loot.ts'
 import type { Run } from './run.ts'
@@ -71,6 +72,8 @@ export interface BossState {
    * into its hardest-hit choice and sets it back to 0).
    */
   hurt: number
+  /** The bosses' waves in flight (boss-moves.ts: the DJ's beat waves); they outlive a fallen boss. */
+  readonly waves: BossWaves
 }
 
 /** `capacity`: the enemy pool's slot count. */
@@ -87,6 +90,7 @@ export function createBossState(capacity: number = ENEMY_POOL_SIZE): BossState {
     tx: new Float64Array(capacity),
     ty: new Float64Array(capacity),
     hurt: 0,
+    waves: createBossWaves(),
   }
 }
 

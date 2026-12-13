@@ -10,6 +10,9 @@
 // walk), so Hagy Mode never skips a boss fight. A boss touching him during Hagy Mode is harmless
 // but isn't carded.
 //
+// A static thing a boss put down (a `fixed` kind: the DJ's speakers) in view breaks in the clear,
+// counting as no kill and not as carded; touching one during Hagy Mode does nothing.
+//
 // The clear also marks every street object whose body reaches into the rectangle (objects.ts
 // `markInRect`); they break later in the step, with no kill. Touching one during Hagy Mode does
 // nothing.
@@ -111,7 +114,8 @@ export function startHagyMode(run: Run, kills: KillsEvent): number {
  * Cards every live shouter whose body reaches into the `clearWidth` x `clearHeight` rectangle
  * centred on (`hx`, `hy`), in slot order, into `kills`. A boss there loses `bossShare` of its
  * kind's full health and walks slowed for `bossSlow` (a longer slow it already has is kept).
- * Returns how many were carded (bosses don't count unless the chunk finished one).
+ * Returns how many were carded (bosses don't count unless the chunk finished one; a static thing
+ * there breaks but doesn't count).
  */
 export function clearView(
   pool: EnemyPool,
@@ -134,7 +138,7 @@ export function clearView(
     if (dx > halfW + r || dx < -halfW - r || dy > halfH + r || dy < -halfH - r) continue
     if (stats.boss) {
       if (hitBoss(pool, i, stats, tuning, kills)) cleared++
-    } else if (damageEnemy(pool, i, health[i], kills)) {
+    } else if (damageEnemy(pool, i, health[i], kills) && stats.fixed !== true) {
       cleared++
     }
   }
@@ -168,7 +172,7 @@ let touchRadius = 0
 function cardOne(i: number): void {
   const pool = touchPool!
   const stats = touchKinds[pool.kind[i]]
-  if (stats.boss) return
+  if (stats.boss || stats.fixed === true) return
   const reach = touchRadius + stats.radius
   const dx = pool.x[i] - touchX
   const dy = pool.y[i] - touchY
@@ -177,7 +181,7 @@ function cardOne(i: number): void {
 
 /**
  * Cards every shouter touching Hagy (centres closer than the two radii, as for his hurt), into
- * `kills`; a boss is left alone. Reads the grid as rebuilt this step.
+ * `kills`; a boss and a static thing are left alone. Reads the grid as rebuilt this step.
  */
 export function cardTouching(run: Run, kills: KillsEvent): void {
   const { hagy, enemies, grid } = run

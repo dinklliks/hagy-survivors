@@ -14,7 +14,7 @@
 // it was blown, up to a set distance per ring. Each ring carries its own band and push, so both
 // kinds can grow at once. A pushed shouter keeps its grid cell until the next rebuild. A boss
 // (its kind's `boss` flag) is hit but never pushed: a big shouter shoved about would look wrong,
-// and the boss fight stays a fight.
+// and the boss fight stays a fight; nor is a static thing a boss put down (`fixed`, the DJ's speakers).
 //
 // A ring's band marks every street object it overlaps, by the same rule (objects.ts `markInBand`);
 // they break later in the step.
@@ -187,8 +187,8 @@ function hitOne(e: number): void {
     if (enemies.alive[e] === 0) return
   }
   // "שריקת סיום": carried on the front (its back edge on the ring's line), up to the ring's push.
-  // A boss stands its ground: it takes the hit, but a ring doesn't carry it off.
-  if (push > 0 && d > 1e-9 && !stats.boss) {
+  // A boss (or a static thing) stands its ground: it takes the hit, but a ring doesn't carry it off.
+  if (push > 0 && d > 1e-9 && !stats.boss && stats.fixed !== true) {
     const move = Math.min(r + body - d, push - waves.pushed[flag])
     if (move > 0) {
       waves.pushed[flag] += move

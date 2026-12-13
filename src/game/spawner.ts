@@ -144,9 +144,12 @@ const SPLIT_ANGLE = 2.399963229728653
  *    walk, everyone else stands still; one winding up a shout (shouts.ts) stands still too, and so
  *    does a stunned one (`stun`, a boss's twist); `stun` and `vulnerable` count down here; a
  *    guard (`guard`, a boss's guard ring) stands on its ring spot round its boss instead (also
- *    during the calm, so the ring keeps its shape), or walks as usual once its boss is gone;
- * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly;
- * 3. one left far behind is moved to the far side of the spawn rectangle.
+ *    during the calm, so the ring keeps its shape), or walks as usual once its boss is gone; a
+ *    static thing (`fixed`: the DJ's speakers) never moves at all;
+ * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly (a static
+ *    thing doesn't give: its neighbour takes the whole push);
+ * 3. one left far behind is moved to the far side of the spawn rectangle (never a guard or a
+ *    static thing).
  * The pushes use `grid` as last rebuilt (the frame before), so the caller rebuilds it after this,
  * and hits that frame see the crowd where it now stands.
  */
@@ -162,13 +165,13 @@ export function moveCrowd(
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
-  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard } = pool
+  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard, fixed } = pool
   const kinds = tuning.kinds
 
   // 1. Walk at Hagy (a twist's weak moment and stun count down whatever else holds it).
   let guarding = false
   for (let i = 0; i < pool.capacity; i++) {
-    if (alive[i] === 0) continue
+    if (alive[i] === 0 || fixed[i] === 1) continue
     const stats = kinds[kind[i]]
     if (vulnerable[i] > 0) vulnerable[i] = Math.max(0, vulnerable[i] - dt)
     if (guard[i] > 0) {
@@ -203,7 +206,7 @@ export function moveCrowd(
   if (guarding) {
     const { guardAngle, guardRadius } = pool
     for (let i = 0; i < pool.capacity; i++) {
-      if (alive[i] === 0 || guard[i] === 0) continue
+      if (alive[i] === 0 || guard[i] === 0 || fixed[i] === 1) continue
       const g = guard[i] - 1
       x[i] = x[g] + Math.cos(guardAngle[i]) * guardRadius[i]
       y[i] = y[g] + Math.sin(guardAngle[i]) * guardRadius[i]
@@ -239,11 +242,18 @@ export function moveCrowd(
           dx = Math.cos(angle)
           dy = Math.sin(angle)
         }
-        const push = (reach - d) * share
-        x[i] -= dx * push
-        y[i] -= dy * push
-        x[j] += dx * push
-        y[j] += dy * push
+        // A static thing stays put: the other takes both halves.
+        const still = fixed[i] + fixed[j]
+        if (still === 2) continue
+        const push = (reach - d) * share * (still === 1 ? 2 : 1)
+        if (fixed[i] === 0) {
+          x[i] -= dx * push
+          y[i] -= dy * push
+        }
+        if (fixed[j] === 0) {
+          x[j] += dx * push
+          y[j] += dy * push
+        }
       }
     }
   }
@@ -254,7 +264,7 @@ export function moveCrowd(
   const farX = halfW + tuning.stragglerMargin
   const farY = halfH + tuning.stragglerMargin
   for (let i = 0; i < pool.capacity; i++) {
-    if (alive[i] === 0 || guard[i] > 0) continue
+    if (alive[i] === 0 || guard[i] > 0 || fixed[i] === 1) continue
     const dx = x[i] - hx
     const dy = y[i] - hy
     const outX = dx > farX || dx < -farX

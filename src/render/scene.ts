@@ -28,7 +28,12 @@
 // The bosses' twists (boss-moves.ts): ראש הצועקים's wide shout shows as a megaphone person's cone at
 // his reach; a stunned boss has gold stars circling over its head (still, calm); in its weak moment
 // (double damage) its halo turns gold and glows wider; the fans on יו"ר האוהדים's guard ring wear
-// his colours (sprites.ts `guardFan`).
+// his colours (sprites.ts `guardFan`). הדוד הרוקד's spin leaves a gold trail on the ground along the
+// circle he is dancing round (pale over a dark edge, under him; calm: shorter and fainter). הדי-ג׳יי's speaker stacks are
+// stamped with the crowd (sprites.ts), each with a faint magenta circle on the ground at its waves'
+// reach that brightens toward the next beat (calm: steady), and the beat waves are magenta rings
+// on the ground, true to their reach (no squash), fading as they near it (drawn over the crowd,
+// like the cones).
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -126,7 +131,8 @@ import {
   STEAM_SPIN_PERIOD,
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
-import type { BossKindId, EnemyKindTuning, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import type { BossKindId, EnemyKindTuning, FixedKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import { spinTurn } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
@@ -157,6 +163,7 @@ import {
   OBJECT_BODY_FRAME,
   OBJECT_BOXES,
   OBJECT_SHADOW_FRAME,
+  SPEAKER_STACK_GLOW,
   SPRITE_BOXES,
   TOKEN_BOB,
   TOKEN_BODY_FRAME,
@@ -448,6 +455,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
   const sheetOf: SpriteSheet[] = []
   const periodOf: Ms[] = []
   const bossOf: boolean[] = []
+  const fixedOf: boolean[] = []
   // Per object kind (its place in the run's objects table): its sheet and its box, this frame.
   const objectSheetOf: SpriteSheet[] = []
   const objectBoxOf: SpriteBox[] = []
@@ -467,9 +475,11 @@ export function createScene(options: SceneOptions = {}): GameScene {
       // A boss has no sheet: it's drawn in its own layer (createBossDrawer).
       bossOf[k] = kinds[k].boss
       if (bossOf[k]) continue
-      const id = kinds[k].id as ShouterKindId
+      const id = kinds[k].id as ShouterKindId | FixedKindId
       sheetOf[k] = sheets[id]
-      periodOf[k] = WALK_FRAME_MS[id]
+      // A static thing (the DJ's speakers) doesn't walk: frame 0, always facing right.
+      fixedOf[k] = kinds[k].fixed === true
+      periodOf[k] = fixedOf[k] ? 0 : WALK_FRAME_MS[id as ShouterKindId]
     }
     // The "חגי" calm: everyone but a boss stands still, mid-step.
     const frozen = isHagiCalm(run)
@@ -491,7 +501,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       // A guard-ring fan wears its boss's colours.
       const sheet = guard[i] > 0 && kinds[k].id === 'fan' ? sheets.guardFan : sheetOf[k]
       const m = sheet.metrics
-      const right = faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
+      const right = fixedOf[k] || faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
       facing[i] = right ? 1 : 0
       const frame =
         flash[i] > 0 ? FLASH_FRAME : frozen && !bossOf[k] ? 0 : walkStep(run.elapsed, i, periodOf[k])
@@ -665,7 +675,9 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
       drawShouts(ctx, camera, run)
+      drawBeats(ctx, camera, run, still)
       drawGathering(ctx, camera, run, dpr, still)
+      drawSpinTrails(ctx, camera, run, still)
       drawBosses(ctx, camera, run, dpr, still)
       drawChoir(ctx, camera, run, still)
       drawLoot(ctx, camera, run, dpr, LOOT_BODY_FRAME, still)
@@ -1344,6 +1356,127 @@ function drawShouts(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): vo
     }
     ctx.restore()
   }
+}
+
+// ---------- The hall's twists ----------
+
+/** The spin's trail: a pale cream sparkle over a dark edge, so it reads on the hall's wood floor. */
+const SPIN_TRAIL = '255, 248, 220'
+const SPIN_TRAIL_EDGE = '40, 20, 10'
+/** How far back round the circle the trail reaches, in radians (calm: shorter). */
+const SPIN_TRAIL_ARC = 2.4
+const SPIN_TRAIL_ARC_CALM = 1.2
+/** The trail is drawn as this many pieces, fading toward its tail. */
+const SPIN_TRAIL_PIECES = 6
+
+/**
+ * Every boss in view dancing its spin (boss-moves.ts `spin`): a thick pale trail on the ground
+ * along the circle it is going round, from where it is now back SPIN_TRAIL_ARC, fading toward its
+ * tail. The circle's centre and his place on it come from his slot and `spinTurn` (pure), so
+ * nothing is kept between frames. Calm (reduced motion): a shorter, steady, fainter trail.
+ */
+function drawSpinTrails(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const moves = run.config.bosses.moves
+  if (moves === undefined || run.boss.tracked === 0) return
+  const pool = run.enemies
+  const kinds = run.config.crowd.kinds
+  const state = run.boss
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  for (let i = 0; i < state.arrival.length; i++) {
+    if (state.arrival[i] === 0 || pool.alive[i] === 0 || state.move[i] === 0) continue
+    const stats = kinds[pool.kind[i]]
+    const move = stats.boss ? moves[stats.id as BossKindId] : undefined
+    if (move?.move !== 'spin') continue
+    const r = move.width / 2
+    const a = spinTurn(move, stats.speed, move.duration - state.timer[i])
+    const cx = pool.x[i] - Math.cos(a) * r
+    const cy = pool.y[i] - Math.sin(a) * r
+    if (cx + r < view.minX || cx - r > view.maxX || cy + r < view.minY || cy - r > view.maxY) continue
+    const sx = ox + cx * scale
+    const sy = oy + cy * scale
+    const arc = Math.min(a, calm ? SPIN_TRAIL_ARC_CALM : SPIN_TRAIL_ARC)
+    if (!(arc > 0)) continue
+    ctx.save()
+    ctx.lineCap = 'butt'
+    const width = Math.max(3, stats.radius * 0.5 * scale)
+    for (let p = 0; p < SPIN_TRAIL_PIECES; p++) {
+      const near = 1 - p / SPIN_TRAIL_PIECES
+      const end = a - (arc * p) / SPIN_TRAIL_PIECES
+      const start = a - (arc * (p + 1)) / SPIN_TRAIL_PIECES
+      ctx.beginPath()
+      ctx.arc(sx, sy, r * scale, start, end)
+      ctx.lineWidth = width + 3
+      ctx.strokeStyle = `rgba(${SPIN_TRAIL_EDGE}, ${(calm ? 0.2 : 0.35) * near})`
+      ctx.stroke()
+      ctx.lineWidth = width
+      ctx.strokeStyle = `rgba(${SPIN_TRAIL}, ${(calm ? 0.4 : 0.7) * near})`
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+}
+
+/**
+ * The DJ's speakers' beats (boss-moves.ts `beat`): around each standing speaker stack whose boss
+ * beats, a faint magenta circle at its waves' reach, brightening as the next beat comes (calm:
+ * steady), so a player sees how far to stand; then every beat wave in flight, a magenta ring on the
+ * ground as thick as its band (at least 3 px), with a white-hot edge on its front, fading as it
+ * nears its reach. True to their reach (no squash).
+ */
+function drawBeats(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const moves = run.config.bosses.moves
+  const waves = run.boss.waves
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const pool = run.enemies
+  const kinds = run.config.crowd.kinds
+  ctx.save()
+  if (moves !== undefined && run.boss.tracked > 0) {
+    const { alive, guard, fixed, x, y } = pool
+    ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+    for (let j = 0; j < pool.capacity; j++) {
+      if (alive[j] === 0 || fixed[j] === 0 || guard[j] === 0) continue
+      const g = guard[j] - 1
+      const boss = kinds[pool.kind[g]]
+      const move = boss.boss ? moves[boss.id as BossKindId] : undefined
+      if (move?.move !== 'beat' || run.boss.phase[g] !== 1) continue
+      const reach = move.reach
+      if (x[j] + reach < view.minX || x[j] - reach > view.maxX || y[j] + reach < view.minY || y[j] - reach > view.maxY) continue
+      const coming = calm || !(move.every > 0) ? 0 : Math.max(0, 1 - run.boss.timer[g] / move.every)
+      ctx.beginPath()
+      ctx.arc(ox + x[j] * scale, oy + y[j] * scale, reach * scale, 0, Math.PI * 2)
+      ctx.strokeStyle = `rgba(${SPEAKER_STACK_GLOW}, ${0.22 + 0.3 * coming * coming})`
+      ctx.stroke()
+    }
+  }
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 0) continue
+    const wx = waves.x[w]
+    const wy = waves.y[w]
+    const r = waves.radius[w]
+    if (wx + r < view.minX || wx - r > view.maxX || wy + r < view.minY || wy - r > view.maxY) continue
+    const t = waves.reach[w] > 0 ? Math.min(1, r / waves.reach[w]) : 1
+    const alpha = (calm ? 0.7 : 0.9) * (1 - 0.6 * t)
+    const band = Math.max(3, waves.band[w] * scale)
+    const sx = ox + wx * scale
+    const sy = oy + wy * scale
+    ctx.beginPath()
+    ctx.arc(sx, sy, Math.max(0, r * scale - band / 2), 0, Math.PI * 2)
+    ctx.lineWidth = band
+    ctx.strokeStyle = `rgba(${SPEAKER_STACK_GLOW}, ${alpha * 0.6})`
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(sx, sy, r * scale, 0, Math.PI * 2)
+    ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+    ctx.strokeStyle = `rgba(255, 240, 252, ${alpha})`
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 /** A cone's path from (`sx`, `sy`), `r` px long, along `dir`, `half` radians to either side. */

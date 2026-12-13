@@ -26,11 +26,22 @@
 //   their turning spots by `moveCrowd`). While any stands he is covered (`guardedBy`: the weapons do
 //   GUARDED_SCALE of their damage); the last one down exposes him. A new ring only once none stands
 //   and his weak moment is over.
+//
+// The hall's two twists:
+// - הדוד הרוקד's `spin`: he dances round in circles (his slot is moved round a circle on top of his
+//   own walk at Hagy, so the circles travel across the floor), then stands dizzy, stunned and exposed.
+// - הדי-ג׳יי's `beat`: once Hagy comes near, he puts down his speakers (a static kind, `fixed`,
+//   marked with his `guard`, so they go when he does), and each standing one sends a beat wave on
+//   every beat. The waves live in the small `BossWaves` pool (`run.boss.waves`): a ring growing from
+//   where it started that hurts Hagy once as its front passes him. They keep going after their boss
+//   falls, and stand still during the "חגי" calm, like the moves.
 
 import { spawnEnemy } from './enemies.ts'
 import type { Run } from './run.ts'
 import { inCone } from './shouts.ts'
+import { BOSS_WAVE_POOL } from './tuning.ts'
 import type {
+  BeatMoveTuning,
   BossKindId,
   BossMoveId,
   BossMoves,
@@ -39,6 +50,7 @@ import type {
   FanRingMoveTuning,
   GameEvent,
   Ms,
+  SpinMoveTuning,
 } from './types.ts'
 
 /** No twists: every boss only walks at Hagy (tests, and today's fights). */
@@ -51,17 +63,22 @@ export type MoveStep<T extends BossMoveTuning = BossMoveTuning> = (run: Run, i: 
 const MOVE_STEPS: { readonly [K in BossMoveId]?: MoveStep<Extract<BossMoveTuning, { move: K }>> } = {
   cone: stepCone,
   'fan-ring': stepFanRing,
+  spin: stepSpin,
+  beat: stepBeat,
 }
 
 /**
- * The bosses' moves for `ms`, after `stepBosses` (so every tracked slot holds a live boss): each
- * tracked boss whose kind has a twist in `run.config.bosses.moves` takes its move's step, in slot
- * order. Nothing happens during the "חגי" calm.
+ * The bosses' moves for `ms`, after `stepBosses` (so every tracked slot holds a live boss): the
+ * waves in flight grow (`stepBossWaves`), then each tracked boss whose kind has a twist in
+ * `run.config.bosses.moves` takes its move's step, in slot order. Nothing happens during the
+ * "חגי" calm.
  */
 export function stepBossMoves(run: Run, ms: Ms): void {
   const state = run.boss
   const moves = run.config.bosses.moves
-  if (state.tracked === 0 || moves === undefined || run.hagiLeft > 0 || !(ms > 0)) return
+  if (run.hagiLeft > 0 || !(ms > 0)) return
+  stepBossWaves(run, ms)
+  if (state.tracked === 0 || moves === undefined) return
   const pool = run.enemies
   const { kinds } = run.config.crowd
   for (let i = 0; i < state.arrival.length; i++) {
@@ -211,4 +228,201 @@ function stepFanRing(run: Run, i: number, tuning: FanRingMoveTuning, ms: Ms): vo
   state.move[i] = 1
   pool.guardedBy[i] = Math.min(255, called)
   announceMove(run, i, 'fan-ring', bx, by)
+}
+
+// ---------- The bosses' waves ----------
+
+/**
+ * The bosses' waves in flight (the DJ's beat waves), by slot: a ring growing from (`x`, `y`) at
+ * `speed` m/s out to `reach` m, its front `band` m thick, costing Hagy `damage` once (`hit`) as it
+ * passes him. Slot `w` is in flight while `alive[w]` is 1; a free slot's entries are stale. A
+ * fixed pool on `run.boss` (BOSS_WAVE_POOL slots), so nothing is made per wave.
+ */
+export interface BossWaves {
+  readonly capacity: number
+  readonly x: Float64Array
+  readonly y: Float64Array
+  /** The front's radius now, in metres. */
+  readonly radius: Float64Array
+  readonly reach: Float64Array
+  readonly speed: Float64Array
+  readonly band: Float64Array
+  readonly damage: Float64Array
+  /** 1 once it has caught Hagy (it hurts once). */
+  readonly hit: Uint8Array
+  readonly alive: Uint8Array
+}
+
+/** An empty pool of `capacity` waves. */
+export function createBossWaves(capacity: number = BOSS_WAVE_POOL): BossWaves {
+  return {
+    capacity,
+    x: new Float64Array(capacity),
+    y: new Float64Array(capacity),
+    radius: new Float64Array(capacity),
+    reach: new Float64Array(capacity),
+    speed: new Float64Array(capacity),
+    band: new Float64Array(capacity),
+    damage: new Float64Array(capacity),
+    hit: new Uint8Array(capacity),
+    alive: new Uint8Array(capacity),
+  }
+}
+
+/**
+ * Starts a wave at (`x`, `y`) with radius 0 (see `BossWaves`). Returns its slot (the lowest free),
+ * or -1 when every slot is in flight (the wave is dropped).
+ */
+export function startBossWave(
+  waves: BossWaves,
+  x: number,
+  y: number,
+  reach: number,
+  speed: number,
+  band: number,
+  damage: number,
+): number {
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 1) continue
+    waves.alive[w] = 1
+    waves.x[w] = x
+    waves.y[w] = y
+    waves.radius[w] = 0
+    waves.reach[w] = reach
+    waves.speed[w] = speed
+    waves.band[w] = band
+    waves.damage[w] = damage
+    waves.hit[w] = 0
+    return w
+  }
+  return -1
+}
+
+/**
+ * Every wave in flight grows for `ms`. One whose band swept over any part of Hagy this step (from
+ * where its front was, less the band, to where it is now, never past its reach) catches him: its
+ * damage counts toward his hurt (`hitHagyBy`), once per wave. One that reached its reach is gone.
+ */
+export function stepBossWaves(run: Run, ms: Ms): void {
+  const waves = run.boss.waves
+  const { alive, x, y, radius, reach, speed, band, hit } = waves
+  const hx = run.hagy.x
+  const hy = run.hagy.y
+  const hr = run.stats.hagy.radius
+  for (let w = 0; w < waves.capacity; w++) {
+    if (alive[w] === 0) continue
+    const from = radius[w] - band[w]
+    radius[w] = Math.min(reach[w], radius[w] + (speed[w] * ms) / 1000)
+    if (hit[w] === 0) {
+      const dx = hx - x[w]
+      const dy = hy - y[w]
+      const d = Math.sqrt(dx * dx + dy * dy)
+      if (d - hr <= radius[w] && d + hr >= from) {
+        hit[w] = 1
+        hitHagyBy(run, waves.damage[w])
+      }
+    }
+    if (radius[w] >= reach[w]) alive[w] = 0
+  }
+}
+
+// ---------- The hall's twists ----------
+
+/**
+ * How far round his circle (radians) a boss walking at `speed` m/s is `t` ms into a spin of
+ * `tuning`: he goes round at `scale` times his speed on a circle `width` m across, from angle 0
+ * (the circle's centre `width` / 2 to his left, -x, as it starts). For the scene's trail too.
+ */
+export function spinTurn(tuning: SpinMoveTuning, speed: number, t: Ms): number {
+  const r = tuning.width / 2
+  if (!(r > 0)) return 0
+  return ((tuning.scale * speed) / r) * (Math.max(0, t) / 1000)
+}
+
+/**
+ * הדוד הרוקד's spin. Between moves (`move` 0) his timer counts down; once it is out he starts
+ * dancing (`move` 1, a `bossMove` event where he stands) for `duration` ms: each step his slot
+ * goes on round his circle (`spinTurn`), on top of his own walk at Hagy (`moveCrowd`), so the
+ * circles travel across the floor. As it ends he is stunned and exposed for `dizzy` ms; the next
+ * spin is `every` from this one's start.
+ */
+function stepSpin(run: Run, i: number, tuning: SpinMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  if (state.move[i] === 0) {
+    state.timer[i] = Math.max(0, state.timer[i] - ms)
+    if (state.timer[i] > 0) return
+    state.move[i] = 1
+    state.timer[i] = tuning.duration
+    announceMove(run, i, 'spin', pool.x[i], pool.y[i])
+    return
+  }
+  const speed = run.config.crowd.kinds[pool.kind[i]].speed
+  const r = tuning.width / 2
+  const left = Math.max(0, state.timer[i] - ms)
+  const a0 = spinTurn(tuning, speed, tuning.duration - state.timer[i])
+  const a1 = spinTurn(tuning, speed, tuning.duration - left)
+  pool.x[i] += r * (Math.cos(a1) - Math.cos(a0))
+  pool.y[i] += r * (Math.sin(a1) - Math.sin(a0))
+  state.timer[i] = left
+  if (left > 0) return
+  stunBoss(run, i, tuning.dizzy)
+  exposeBoss(run, i, tuning.dizzy)
+  state.move[i] = 0
+  state.timer[i] = Math.max(0, tuning.every - tuning.duration)
+}
+
+/**
+ * הדי-ג׳יי's speakers. Until they are down (`phase` 0), the first step Hagy (any part of him) is
+ * within `setup` m, he puts down `count` of `kind` beside him, `spread` m out to his right, then his
+ * left (further out for more), marked as his (`guard`) and static; the pool may hold fewer (with
+ * none, he tries again next step). Then (`phase` 1) on every beat, `first` after they went down
+ * and `every` after that, each one still standing starts a beat wave at its centre, with one
+ * `bossMove` event at him; once none stands (`phase` 2) there are no more.
+ */
+function stepBeat(run: Run, i: number, tuning: BeatMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  const mark = i + 1
+  if (state.phase[i] === 0) {
+    const dx = run.hagy.x - pool.x[i]
+    const dy = run.hagy.y - pool.y[i]
+    const near = tuning.setup + run.stats.hagy.radius
+    if (dx * dx + dy * dy > near * near) return
+    const kinds = run.config.crowd.kinds
+    const kind = kinds.findIndex((k) => k.id === tuning.kind)
+    if (kind < 0 || !(tuning.count > 0)) {
+      state.phase[i] = 2
+      return
+    }
+    let placed = 0
+    for (let n = 0; n < tuning.count; n++) {
+      const side = n % 2 === 0 ? 1 : -1
+      const out = tuning.spread * (1 + Math.floor(n / 2))
+      const j = spawnEnemy(pool, kind, pool.x[i] + side * out, pool.y[i], kinds)
+      if (j < 0) break
+      pool.guard[j] = mark
+      placed++
+    }
+    if (placed === 0) return
+    state.phase[i] = 1
+    state.timer[i] = tuning.first
+    return
+  }
+  if (state.phase[i] !== 1) return
+  state.timer[i] = Math.max(0, state.timer[i] - ms)
+  if (state.timer[i] > 0) return
+  const { alive, guard, fixed } = pool
+  let standing = 0
+  for (let j = 0; j < pool.capacity; j++) {
+    if (alive[j] === 0 || guard[j] !== mark || fixed[j] === 0) continue
+    standing++
+    startBossWave(run.boss.waves, pool.x[j], pool.y[j], tuning.reach, tuning.speed, tuning.band, tuning.damage)
+  }
+  if (standing === 0) {
+    state.phase[i] = 2
+    return
+  }
+  state.timer[i] = tuning.every
+  announceMove(run, i, 'beat', pool.x[i], pool.y[i])
 }

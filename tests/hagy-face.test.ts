@@ -138,7 +138,7 @@ describe('content.ts', () => {
 
   it('names every kind of shouter, none blank', () => {
     for (const kind of ENEMY_KINDS) {
-      if (!kind.boss) expect(CONTENT.crowdNames[kind.id as ShouterKindId]?.trim()).toBeTruthy()
+      if (!kind.boss && !kind.fixed) expect(CONTENT.crowdNames[kind.id as ShouterKindId]?.trim()).toBeTruthy()
     }
   })
 

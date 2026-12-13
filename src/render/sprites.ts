@@ -12,7 +12,11 @@
 //   (a fan on יו"ר האוהדים's guard ring wears his colours: a purple jersey, a white stripe and gold
 //   face paint; its own sheet, `guardFan`);
 // - the fans' bus: a tangerine minibus in the same colours, fans' heads in its windows, a scarf
-//   flying from its roof (so its fans read as having come out of it).
+//   flying from its roof (so its fans read as having come out of it);
+// - the DJ's speaker stack (a static thing he puts down, no shouter): a wide black bass cabinet
+//   under a smaller one, grey cones, magenta lights in the beat waves' colour (`SPEAKER_STACK_GLOW`);
+//   wider and lower than the hall's breakable speaker on its tripod, and both frames the same (it
+//   doesn't walk).
 // Every shape has a dark outline, so they stand off the grey street. Nobody is yellow: that's
 // Hagy's colour.
 // Bosses have no sheet: they are big bobbleheads with a face (render/scene.ts).
@@ -48,7 +52,7 @@
 // and `chestShine` are pure and tested; painting touches the DOM and is checked in the dev server.
 
 import { CHEST_SHINE_PERIOD, MAX_SPRITE_PPM, XP_TOKEN_BIG, XP_TOKEN_BOB_PERIOD, XP_TOKEN_MID } from '../game/tuning.ts'
-import type { FoodLook, Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
+import type { FixedKindId, FoodLook, Ms, ObjectKindId, ShouterKindId } from '../game/types.ts'
 
 // ---------- Pure helpers ----------
 
@@ -496,21 +500,54 @@ function paintBus(ctx: Ctx, step: Step): void {
   })
 }
 
-const ART: Readonly<Record<ShouterKindId, KindArt>> = {
+// The DJ's speaker stack: a wide bass cabinet, a smaller one on it, magenta lights.
+const STACK = '#22222b'
+const STACK_TRIM = '#3a3a48'
+const STACK_CONE = '#80828f'
+const STACK_CONE_DARK = '#454652'
+/** The stack's lights, and the beat waves' colour on the ground (scene.ts), as `r, g, b`. */
+export const SPEAKER_STACK_GLOW = '255, 61, 214'
+
+function paintSpeakerStack(ctx: Ctx): void {
+  // The bass cabinet, its two big cones and its light strip.
+  box(ctx, -0.6, -0.8, 1.2, 0.78, 0.06, STACK)
+  for (const cx of [-0.29, 0.29]) {
+    disc(ctx, cx, -0.4, 0.24, STACK_CONE_DARK)
+    disc(ctx, cx, -0.4, 0.15, STACK_CONE, false)
+    disc(ctx, cx, -0.4, 0.05, STACK_CONE_DARK, false)
+  }
+  box(ctx, -0.5, -0.76, 1.0, 0.06, 0.03, `rgb(${SPEAKER_STACK_GLOW})`, false)
+  // The top cabinet: a mid cone and a horn.
+  box(ctx, -0.44, -1.45, 0.88, 0.67, 0.06, STACK_TRIM)
+  disc(ctx, -0.14, -1.1, 0.19, STACK_CONE_DARK)
+  disc(ctx, -0.14, -1.1, 0.11, STACK_CONE, false)
+  box(ctx, 0.12, -1.3, 0.24, 0.36, 0.05, STACK_CONE_DARK)
+  box(ctx, 0.17, -1.22, 0.14, 0.2, 0.03, STACK_CONE, false)
+  disc(ctx, 0.33, -1.38, 0.035, `rgb(${SPEAKER_STACK_GLOW})`, false)
+}
+
+const ART: Readonly<Record<ShouterKindId | FixedKindId, KindArt>> = {
   kid: { box: { halfWidth: 0.44, top: 1.26, bottom: 0.14 }, shadowX: 0.34, shadowY: 0.12, body: paintKid },
   scooter: { box: { halfWidth: 0.62, top: 1.34, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.12, body: paintScooter },
   megaphone: { box: { halfWidth: 0.93, top: 1.72, bottom: 0.18 }, shadowX: 0.44, shadowY: 0.15, body: paintMegaphone },
   fan: { box: { halfWidth: 0.5, top: 1.6, bottom: 0.14 }, shadowX: 0.36, shadowY: 0.12, body: paintFan },
   bus: { box: { halfWidth: 1.32, top: 2.2, bottom: 0.26 }, shadowX: 1.25, shadowY: 0.24, body: paintBus },
+  'speaker-stack': {
+    box: { halfWidth: 0.66, top: 1.52, bottom: 0.18 },
+    shadowX: 0.64,
+    shadowY: 0.16,
+    body: paintSpeakerStack,
+  },
 }
 
-/** Each kind's extent around its ground point, in metres (for culling). */
-export const SPRITE_BOXES: Readonly<Record<ShouterKindId, SpriteBox>> = {
+/** Each kind's extent around its ground point, in metres (for culling); a boss has none. */
+export const SPRITE_BOXES: Readonly<Record<ShouterKindId | FixedKindId, SpriteBox>> = {
   kid: ART.kid.box,
   scooter: ART.scooter.box,
   megaphone: ART.megaphone.box,
   fan: ART.fan.box,
   bus: ART.bus.box,
+  'speaker-stack': ART['speaker-stack'].box,
 }
 
 // ---------- The sheets ----------
@@ -523,8 +560,13 @@ export interface SpriteSheet {
   readonly ppm: number
 }
 
-/** Every kind's sheet, and the guard-ring fan's (a fan in the fans' chairman's colours). */
-export type ShouterSheets = Readonly<Record<ShouterKindId, SpriteSheet>> & { readonly guardFan: SpriteSheet }
+/**
+ * Every non-boss kind's sheet (the static ones' too), and the guard-ring fan's (a fan in the fans'
+ * chairman's colours).
+ */
+export type ShouterSheets = Readonly<Record<ShouterKindId | FixedKindId, SpriteSheet>> & {
+  readonly guardFan: SpriteSheet
+}
 
 export interface Sprites {
   /** The sheets painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
@@ -546,6 +588,7 @@ export function createSprites(): Sprites {
           megaphone: paintSheet(ART.megaphone, ppm),
           fan: paintSheet(ART.fan, ppm),
           bus: paintSheet(ART.bus, ppm),
+          'speaker-stack': paintSheet(ART['speaker-stack'], ppm),
           guardFan: paintSheet(GUARD_FAN_ART, ppm),
         }
         painted = ppm

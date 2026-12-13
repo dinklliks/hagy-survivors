@@ -2,6 +2,7 @@
 // All times are in ms, all distances in metres. Later tasks add their numbers to this file.
 
 import type {
+  BeatMoveTuning,
   BossMoves,
   BossSpec,
   CardLevel,
@@ -14,6 +15,7 @@ import type {
   ShoutTuning,
   ShouterKindId,
   SlipperLevel,
+  SpinMoveTuning,
   SplitTuning,
   SteamLevel,
   VarLevel,
@@ -188,6 +190,12 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
   { id: 'bride-mother', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
   { id: 'chief', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
   { id: 'beach-king', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
+  /**
+   * The DJ's speaker stack (DJ_SPEAKERS, boss-moves.ts): no shouter and no boss, a static thing he
+   * puts down beside him. It never walks or touches, is worth no XP and no kill, and goes when he
+   * does; a few seconds of a 5:00 Hagy's weapons break one.
+   */
+  { id: 'speaker-stack', radius: 0.55, speed: 0, health: 350, damage: 0, xp: 0, boss: false, fixed: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -356,13 +364,53 @@ export const CHAIRMAN_RING: FanRingMoveTuning = {
   exposed: 4000,
 }
 /**
- * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's two
- * so far (tasks 2.7–2.9 add the other places').
+ * הדוד הרוקד's twist: every 9 s he dances for 3 s in circles 3 m wide, going round at twice his
+ * walking speed as he still comes at Hagy (his touch hurts as usual); then he stands dizzy,
+ * stunned and exposed, for 2.5 s.
+ */
+export const UNCLE_SPIN: SpinMoveTuning = {
+  move: 'spin',
+  first: 4000,
+  every: 9000,
+  duration: 3000,
+  scale: 2,
+  width: 3,
+  dizzy: 2500,
+}
+/**
+ * הדי-ג׳יי's twist: once Hagy comes within 7 m he puts down 2 speaker stacks (350 health each) 4 m
+ * to his sides. Each standing one sends a beat wave every 2.5 s (the first 2.5 s after they go
+ * down): a ring growing at 5 m/s out to 6 m, its 0.4 m front costing Hagy 15 as it passes him.
+ * Both broken: no more waves (and no weak moment: he is just a plain fight then).
+ */
+export const DJ_SPEAKERS: BeatMoveTuning = {
+  move: 'beat',
+  first: 2500,
+  every: 2500,
+  kind: 'speaker-stack',
+  count: 2,
+  spread: 4,
+  setup: 7,
+  reach: 6,
+  band: 0.4,
+  speed: 5,
+  damage: 15,
+}
+/**
+ * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's and
+ * the hall's so far (tasks 2.8–2.9 add the base's and the beach's).
  */
 export const BOSS_MOVES: BossMoves = {
   'mini-boss': HEAD_SHOUTER_CONE,
   'mini-boss-2': CHAIRMAN_RING,
+  uncle: UNCLE_SPIN,
+  dj: DJ_SPEAKERS,
 }
+/**
+ * The bosses' waves and thrown things in flight at once (boss-moves.ts `BossWaves`): the DJ's beat
+ * waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once) with room to spare.
+ */
+export const BOSS_WAVE_POOL = 8
 /**
  * A boss guarded by its ring (its pool slot's `guardedBy`, a twist's guard ring standing): the
  * weapons' hits do this share of their damage.

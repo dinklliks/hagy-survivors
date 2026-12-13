@@ -590,6 +590,11 @@ export function runDigest(run: Run): string {
     if (tracked[i] > 0) parts.push(i, tracked[i], bs.move[i], bs.phase[i], bs.timer[i], bs.tx[i], bs.ty[i])
   }
   parts.push(bs.hurt, '|')
+  const bw = bs.waves
+  for (let w = 0; w < bw.capacity; w++) {
+    if (bw.alive[w] === 1) parts.push(w, bw.x[w], bw.y[w], bw.radius[w], bw.reach[w], bw.hit[w])
+  }
+  parts.push('|')
   const e = run.enemies
   for (let i = 0; i < e.capacity; i++) {
     if (e.alive[i] === 1) {
