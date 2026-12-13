@@ -14,9 +14,9 @@
 // Later tasks fill their layer in `draw`.
 //
 // A boss is a huge bobblehead (bobblehead.ts at BOSS_FIGURE_SCALE times Hagy's size: about 4 m,
-// some 130 CSS px tall on a 390 px phone, its head about 90 px across) in its own dark shirt
-// (BOSS_KITS: the street's crimson and purple, the hall's green and midnight blue, the base's olive
-// and brown, the beach's brick red and teal), its face from content.ts (the photo in a circle, or
+// some 130 CSS px tall on a 390 px phone, its head about 90 px across) dressed as its character
+// (boss-props.ts `BOSS_LOOKS`: its own dark shirt, with a hat, glasses, a scarf, a held prop and
+// so on from the shared kit of props), its face from content.ts (the photo in a circle, or
 // the drawn silhouette), with a thick dark outline and a red glowing halo that swells on each heavy
 // step, over a red danger ring on the ground the size of its body. A hit turns the halo white for a
 // moment. Calm (reduced motion): no stomp and a steady halo. The Choir, the final boss, is no
@@ -128,6 +128,7 @@ import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
 import { circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
+import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
 import { createFloor } from './floor.ts'
@@ -650,7 +651,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawObjects(ctx, camera, run, dpr)
       drawShouts(ctx, camera, run)
       drawGathering(ctx, camera, run, dpr, still)
-      drawBosses(ctx, camera, run, still)
+      drawBosses(ctx, camera, run, dpr, still)
       drawChoir(ctx, camera, run, still)
       drawLoot(ctx, camera, run, dpr, LOOT_BODY_FRAME, still)
       drawBubbles(ctx, camera, run, dpr, still)
@@ -1324,30 +1325,6 @@ function cone(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number, 
 
 /** A boss's bobblehead is this many times Hagy's (bobblehead.ts sizes): about 4 m tall. */
 const BOSS_FIGURE_SCALE = 2.1
-/**
- * Each bobblehead boss's shirt: the street's first mini-boss a dark crimson, the second a deep
- * purple, both worn by no shouter and reading as trouble against the grey street.
- */
-const BOSS_KITS: Readonly<Record<Exclude<BossKindId, 'choir'>, string>> = {
-  'mini-boss': '#7a1526',
-  'mini-boss-2': '#4b1d6e',
-  // The wedding hall's: the uncle in a dark bottle-green suit, the DJ in deep midnight blue; both
-  // dark against the hall's mid-tone floor, and neither a guest's (the fans') colour.
-  uncle: '#1f5a3a',
-  dj: '#1b2a6b',
-  // The army base's: the sergeant major in dark olive, the commander in dark khaki brown; both
-  // darker than the base's earth and concrete.
-  sergeant: '#3d4719',
-  commander: '#5a3c12',
-  // The beach's: the lifeguard in brick red, the matkot champion in deep teal; dark against the sand.
-  lifeguard: '#9e2f17',
-  matkot: '#0e4f5a',
-  // The other places' finals until their own looks (task 2.4): the bride's mother in deep wine,
-  // the chief of staff in dark army green, the beach king in royal blue.
-  'bride-mother': '#6b1240',
-  chief: '#2c3a1a',
-  'beach-king': '#1d3f8f',
-}
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'
 const BOSS_HIT_HALO = '#ffffff'
@@ -1360,10 +1337,15 @@ const BOSS_STOMP_LIFT = 0.14
 /** Its feet stand this share of its body's radius below its ground point. */
 const BOSS_FEET_DROP = 0.35
 /**
- * The figure's reach around its ground point, in metres, for culling: the bobblehead (about 1.9 m
- * tall, its head 0.66 m in radius) at BOSS_FIGURE_SCALE, lifted by a step, with its halo.
+ * The figure's reach around its ground point, in metres, for culling: the bobblehead with its
+ * widest and tallest props (boss-props.ts `FIGURE_BOX`) at BOSS_FIGURE_SCALE, lifted by a step,
+ * with its halo; below, its danger ring.
  */
-const BOSS_REACH: SpriteBox = { halfWidth: 1.7, top: 4.4, bottom: 0.9 }
+const BOSS_REACH: SpriteBox = {
+  halfWidth: FIGURE_BOX.halfWidth * BOSS_FIGURE_SCALE + 0.2,
+  top: FIGURE_BOX.top * BOSS_FIGURE_SCALE + BOSS_STOMP_LIFT + 0.2,
+  bottom: 0.9,
+}
 
 /**
  * Every live boss in view, in slot order: its danger ring and shadow on the ground, then the huge
@@ -1380,8 +1362,9 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
   let headPhoto: HTMLImageElement | null = null
   let head: DrawHead = friendHead(null)
   const feet = { x: 0, y: 0 }
+  const looks = createLookDrawer()
 
-  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void => {
+  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void => {
     const pool = run.enemies
     const kinds = run.config.crowd.kinds
     const view = viewRect(camera)
@@ -1428,7 +1411,8 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
       edge.haloColour = hit ? BOSS_HIT_HALO : BOSS_HALO
       feet.x = sx
       feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
-      drawBobblehead(ctx, feet, scale * BOSS_FIGURE_SCALE, BOSS_KITS[stats.id as Exclude<BossKindId, 'choir'>], head, edge)
+      const look = BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
+      looks.draw(ctx, feet, scale * BOSS_FIGURE_SCALE, dpr, look, head, edge)
     }
   }
 }

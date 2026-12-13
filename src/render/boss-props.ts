@@ -1,0 +1,736 @@
+// The shared kit of props worn and held by the bobbleheads (bobblehead.ts): the bosses' looks now,
+// the playable characters' (task 5.3) and Hagy's hats (task 8.3) later. Each prop is drawn in the
+// bobblehead's own metres (bobblehead.ts sizes, before any figure scale) around one anchor of
+// `bobbleLayout`: the head's centre, the neck (the torso's top), the right hand, or the hips (the
+// torso's bottom). It is painted once per sheet scale into its own small canvas (like sprites.ts'
+// sheets) and stamped with `drawImage`; nothing is painted per frame.
+//
+// A prop is drawn under the head (the body's overlays, a scarf, a whistle on its cord: the head
+// sits on them) or over it (hats, glasses, the held props, the DJ's deck in front of him). Every
+// prop has a dark outline of its own, like the sprites, since the figure's outline and halo go
+// around the body only.
+//
+// The props: a scarf, a giant megaphone, a flag, a tie tied round the head, headphones, a DJ's
+// turntable, a beret, a clipboard, sunglasses, a whistle, a rescue ring, a cap, a matkot paddle,
+// and the body's overlays: a team shirt (a white band and a badge), a uniform (a belt, pockets, a
+// badge), a suit (a white shirt's V, lapels and a pocket square) and red swim shorts. Overlays are
+// painted in their own colours over the body's shirt colour, so the same uniform fits any shirt.
+//
+// `BOSS_LOOKS` dresses the eight mini-bosses (the master plan's table): ראש הצועקים a scarf and a
+// giant megaphone; יו"ר האוהדים a team shirt and a flag; הדוד a suit and a tie on his head; הדי-ג׳יי
+// headphones and his turntable in front of him; הרס״ר a beret and a clipboard; המג״ד a uniform and
+// sunglasses; המציל red shorts, a whistle and a rescue ring (his tower is a thing on the street,
+// task 2.9); אלוף המטקות a cap and a paddle. The three new finals wear only their shirt colour
+// until their own looks (task 2.4).
+//
+// `propAnchor`, `propRect`, `figureRect`, `propMetrics`, `PROP_ART`'s boxes and `BOSS_LOOKS` are
+// pure and tested; painting touches the DOM and is checked in the dev server.
+
+import type { BossKindId } from '../game/types.ts'
+import { bobbleLayout, type BobbleEdge, type BobbleLayout, type DrawHead, type ScreenRect, drawBobblehead } from './bobblehead.ts'
+import type { ScreenPoint } from './camera.ts'
+import { spritePpm, type SpriteBox } from './sprites.ts'
+
+// ---------- The kit's layout (pure) ----------
+
+export type PropId =
+  | 'scarf'
+  | 'megaphone'
+  | 'flag'
+  | 'head-tie'
+  | 'headphones'
+  | 'turntable'
+  | 'beret'
+  | 'clipboard'
+  | 'sunglasses'
+  | 'whistle'
+  | 'rescue-ring'
+  | 'cap'
+  | 'paddle'
+  | 'team-shirt'
+  | 'uniform'
+  | 'suit'
+  | 'shorts'
+
+/** Where on the bobblehead a prop is held: the head's centre, the torso's top, the right hand, the torso's bottom. */
+export type PropAnchor = 'head' | 'neck' | 'hand' | 'hips'
+
+/** A prop's reach around its anchor, in the bobblehead's metres (each side's extent, never negative). */
+export interface PropBox {
+  readonly left: number
+  readonly right: number
+  readonly up: number
+  readonly down: number
+}
+
+/**
+ * Everything the bobblehead and any prop of the kit can reach around its feet, in the bobblehead's
+ * metres: the flag is the widest and the cap the tallest. Bigger than the bare figure (0.66 m to
+ * either side, 1.9 m tall).
+ */
+export const FIGURE_BOX: SpriteBox = { halfWidth: 1.55, top: 2.2, bottom: 0.05 }
+
+/** Where `anchor` is on a figure laid out by `bobbleLayout` (screen px). */
+export function propAnchor(layout: BobbleLayout, anchor: PropAnchor): ScreenPoint {
+  switch (anchor) {
+    case 'head':
+      return layout.head
+    case 'neck':
+      return { x: layout.head.x, y: layout.torso.y }
+    case 'hand':
+      return layout.hands[1]
+    case 'hips':
+      return { x: layout.head.x, y: layout.torso.y + layout.torso.h }
+  }
+}
+
+/** The screen box prop `id` covers on a figure laid out at `scale` CSS px per bobblehead metre. */
+export function propRect(id: PropId, layout: BobbleLayout, scale: number): ScreenRect {
+  const art = PROP_ART[id]
+  const a = propAnchor(layout, art.anchor)
+  const s = Math.max(0, scale)
+  const b = art.box
+  return { x: a.x - b.left * s, y: a.y - b.up * s, w: (b.left + b.right) * s, h: (b.up + b.down) * s }
+}
+
+/** The screen box of `FIGURE_BOX` for a figure standing at `feet`, at `scale`. */
+export function figureRect(feet: ScreenPoint, scale: number): ScreenRect {
+  const s = Math.max(0, scale)
+  const f = FIGURE_BOX
+  return { x: feet.x - f.halfWidth * s, y: feet.y - f.top * s, w: 2 * f.halfWidth * s, h: (f.top + f.bottom) * s }
+}
+
+/** A prop sheet's size and its anchor inside it, in whole sheet pixels, at `ppm` pixels per metre. */
+export interface PropMetrics {
+  readonly width: number
+  readonly height: number
+  readonly anchorX: number
+  readonly anchorY: number
+}
+
+export function propMetrics(box: PropBox, ppm: number): PropMetrics {
+  const p = ppm > 0 ? ppm : 1
+  const anchorX = Math.ceil(box.left * p)
+  const anchorY = Math.ceil(box.up * p)
+  return {
+    width: Math.max(1, anchorX + Math.ceil(box.right * p)),
+    height: Math.max(1, anchorY + Math.ceil(box.down * p)),
+    anchorX,
+    anchorY,
+  }
+}
+
+// ---------- The looks ----------
+
+/** A bobblehead boss's clothes and props. */
+export interface BossLook {
+  /** The torso's colour under any overlay: a dark one, reading as trouble against the floor. */
+  readonly shirt: string
+  /** An overlay on the body (shirt, uniform, suit, shorts), or none. */
+  readonly body: PropId | null
+  /** Worn on the head or round the neck, or none. */
+  readonly head: PropId | null
+  /** Held in the right hand, or none. */
+  readonly hand: PropId | null
+  /** Anything else on him: the DJ's deck in front of him. */
+  readonly extra: PropId | null
+}
+
+/** Every bobblehead boss's look (The Choir is no bobblehead: render/choir-head.ts). */
+export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>> = {
+  // The street's: crimson and deep purple, worn by no shouter.
+  'mini-boss': { shirt: '#7a1526', body: null, head: 'scarf', hand: 'megaphone', extra: null },
+  'mini-boss-2': { shirt: '#4b1d6e', body: 'team-shirt', head: null, hand: 'flag', extra: null },
+  // The wedding hall's: the uncle's bottle-green suit, the DJ's midnight blue; neither a guest's colour.
+  uncle: { shirt: '#1f5a3a', body: 'suit', head: 'head-tie', hand: null, extra: null },
+  dj: { shirt: '#1b2a6b', body: null, head: 'headphones', hand: null, extra: 'turntable' },
+  // The army base's: dark olive and dark khaki brown, both darker than its earth and concrete.
+  sergeant: { shirt: '#3d4719', body: null, head: 'beret', hand: 'clipboard', extra: null },
+  commander: { shirt: '#5a3c12', body: 'uniform', head: 'sunglasses', hand: null, extra: null },
+  // The beach's: brick red over red shorts, and deep teal; dark against the sand.
+  lifeguard: { shirt: '#9e2f17', body: 'shorts', head: 'whistle', hand: 'rescue-ring', extra: null },
+  matkot: { shirt: '#0e4f5a', body: null, head: 'cap', hand: 'paddle', extra: null },
+  // The other places' finals, in their shirt colours until their own looks (task 2.4).
+  'bride-mother': { shirt: '#6b1240', body: null, head: null, hand: null, extra: null },
+  chief: { shirt: '#2c3a1a', body: null, head: null, hand: null, extra: null },
+  'beach-king': { shirt: '#1d3f8f', body: null, head: null, hand: null, extra: null },
+}
+
+// ---------- The art ----------
+
+type Ctx = CanvasRenderingContext2D
+
+interface PropArt {
+  readonly anchor: PropAnchor
+  /** Drawn before the head (the head sits on it) or after it. */
+  readonly under: boolean
+  readonly box: PropBox
+  /** Paints the prop around its anchor, in the bobblehead's metres, +y down. */
+  readonly paint: (ctx: Ctx) => void
+}
+
+const INK = '#1d1d27'
+/** Outline width in the bobblehead's metres: about 3 CSS px on a boss on a phone. */
+const OUT = 0.045
+/** The body as laid out in metres (feet at 0, 0), for overlays that follow its shape. */
+const BODY = bobbleLayout({ x: 0, y: 0 }, 1)
+const TORSO_W = BODY.torso.w
+const TORSO_H = BODY.torso.h
+
+function finish(ctx: Ctx, fill: string, outline = true): void {
+  ctx.fillStyle = fill
+  ctx.fill()
+  if (outline) {
+    ctx.strokeStyle = INK
+    ctx.lineWidth = OUT
+    ctx.lineJoin = 'round'
+    ctx.stroke()
+  }
+}
+
+function disc(ctx: Ctx, x: number, y: number, r: number, fill: string, outline = true): void {
+  ctx.beginPath()
+  ctx.arc(x, y, r, 0, Math.PI * 2)
+  finish(ctx, fill, outline)
+}
+
+function roundedPath(ctx: Ctx, x: number, y: number, w: number, h: number, r: number): void {
+  const rr = Math.min(r, w / 2, h / 2)
+  ctx.beginPath()
+  ctx.moveTo(x + rr, y)
+  ctx.arcTo(x + w, y, x + w, y + h, rr)
+  ctx.arcTo(x + w, y + h, x, y + h, rr)
+  ctx.arcTo(x, y + h, x, y, rr)
+  ctx.arcTo(x, y, x + w, y, rr)
+  ctx.closePath()
+}
+
+function box(ctx: Ctx, x: number, y: number, w: number, h: number, r: number, fill: string, outline = true): void {
+  roundedPath(ctx, x, y, w, h, r)
+  finish(ctx, fill, outline)
+}
+
+function polygon(ctx: Ctx, points: readonly number[], fill: string, outline = true): void {
+  ctx.beginPath()
+  ctx.moveTo(points[0], points[1])
+  for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i], points[i + 1])
+  ctx.closePath()
+  finish(ctx, fill, outline)
+}
+
+/** A round-capped thick line with an outline (a pole, a cord, a band). */
+function capsule(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, width: number, fill: string): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x1, y1)
+  ctx.lineTo(x2, y2)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = width + OUT
+  ctx.stroke()
+  ctx.strokeStyle = fill
+  ctx.lineWidth = Math.max(0.01, width - OUT)
+  ctx.stroke()
+}
+
+/** Clips to the torso's rounded shape, with the hips anchor at 0, 0 (the overlays stay on the shirt). */
+function clipTorso(ctx: Ctx): void {
+  roundedPath(ctx, -TORSO_W / 2, -TORSO_H, TORSO_W, TORSO_H, TORSO_W * 0.3)
+  ctx.clip()
+}
+
+// Head props: around the head's centre (its radius is 0.66 m).
+
+const BERET = '#7a1f2b'
+const BADGE_GOLD = '#e8b923'
+
+function paintBeret(ctx: Ctx): void {
+  ctx.beginPath()
+  ctx.ellipse(0.12, -0.58, 0.56, 0.2, -0.12, 0, Math.PI * 2)
+  finish(ctx, BERET)
+  disc(ctx, 0.1, -0.8, 0.06, BERET)
+  disc(ctx, -0.22, -0.55, 0.08, BADGE_GOLD)
+}
+
+const CAP = '#ff8c1a'
+const CAP_BRIM = '#f1faee'
+
+function paintCap(ctx: Ctx): void {
+  ctx.beginPath()
+  ctx.ellipse(0, -0.42, 0.6, 0.42, 0, Math.PI, Math.PI * 2)
+  ctx.closePath()
+  finish(ctx, CAP)
+  ctx.beginPath()
+  ctx.moveTo(0, -0.84)
+  ctx.lineTo(0, -0.44)
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)'
+  ctx.lineWidth = 0.03
+  ctx.stroke()
+  disc(ctx, 0, -0.84, 0.05, CAP)
+  ctx.beginPath()
+  ctx.ellipse(0.32, -0.42, 0.5, 0.1, 0, 0, Math.PI * 2)
+  finish(ctx, CAP_BRIM)
+}
+
+const PHONES_BAND = '#26262e'
+const PHONES_CUP = '#ff2e88'
+
+function paintHeadphones(ctx: Ctx): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(0, 0, 0.76, Math.PI + 0.35, -0.35)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.12 + OUT
+  ctx.stroke()
+  ctx.strokeStyle = PHONES_BAND
+  ctx.lineWidth = 0.12 - OUT
+  ctx.stroke()
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.ellipse(side * 0.66, -0.05, 0.15, 0.26, 0, 0, Math.PI * 2)
+    finish(ctx, PHONES_CUP)
+    ctx.beginPath()
+    ctx.ellipse(side * 0.66, -0.05, 0.07, 0.15, 0, 0, Math.PI * 2)
+    finish(ctx, PHONES_BAND, false)
+  }
+}
+
+const TIE = '#d62839'
+const TIE_STRIPE = '#ffd23f'
+
+function paintHeadTie(ctx: Ctx): void {
+  // Tied round the forehead, the knot over his right temple, the rest flung out and down.
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-0.55, -0.36)
+  ctx.quadraticCurveTo(0, -0.22, 0.55, -0.36)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.13 + OUT
+  ctx.stroke()
+  ctx.strokeStyle = TIE
+  ctx.lineWidth = 0.13 - OUT
+  ctx.stroke()
+  polygon(ctx, [0.61, -0.41, 0.95, -0.13, 0.99, 0.06, 0.8, 0.01, 0.55, -0.35], TIE)
+  ctx.beginPath()
+  ctx.moveTo(0.72, -0.2)
+  ctx.lineTo(0.83, -0.32)
+  ctx.moveTo(0.82, -0.08)
+  ctx.lineTo(0.92, -0.19)
+  ctx.strokeStyle = TIE_STRIPE
+  ctx.lineWidth = 0.035
+  ctx.stroke()
+  disc(ctx, 0.57, -0.38, 0.08, TIE)
+}
+
+const LENS = '#14141c'
+const LENS_SHINE = 'rgba(255, 255, 255, 0.55)'
+
+function paintSunglasses(ctx: Ctx): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-0.6, -0.16)
+  ctx.lineTo(-0.42, -0.12)
+  ctx.moveTo(0.6, -0.16)
+  ctx.lineTo(0.42, -0.12)
+  ctx.moveTo(-0.07, -0.11)
+  ctx.lineTo(0.07, -0.11)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.05
+  ctx.stroke()
+  for (const side of [-1, 1]) {
+    box(ctx, side * 0.24 - 0.18, -0.19, 0.36, 0.22, 0.08, LENS)
+    ctx.beginPath()
+    ctx.moveTo(side * 0.24 - 0.1, -0.05)
+    ctx.lineTo(side * 0.24 + 0.02, -0.15)
+    ctx.strokeStyle = LENS_SHINE
+    ctx.lineWidth = 0.03
+    ctx.stroke()
+  }
+}
+
+// Neck props: around the torso's top; the head (sunk into the torso) covers its middle.
+
+const SCARF = '#f1faee'
+const SCARF_STRIPE = '#e63946'
+
+function paintScarf(ctx: Ctx): void {
+  capsule(ctx, -0.32, 0.12, 0.32, 0.12, 0.16, SCARF)
+  capsule(ctx, 0.08, 0.16, 0.12, 0.5, 0.13, SCARF)
+  capsule(ctx, 0.2, 0.14, 0.28, 0.46, 0.12, SCARF)
+  ctx.lineCap = 'butt'
+  ctx.strokeStyle = SCARF_STRIPE
+  ctx.lineWidth = 0.05
+  ctx.beginPath()
+  for (const x of [-0.26, -0.14, 0.26]) {
+    ctx.moveTo(x, 0.06)
+    ctx.lineTo(x, 0.18)
+  }
+  ctx.moveTo(0.04, 0.3)
+  ctx.lineTo(0.16, 0.29)
+  ctx.moveTo(0.05, 0.42)
+  ctx.lineTo(0.17, 0.41)
+  ctx.moveTo(0.18, 0.27)
+  ctx.lineTo(0.29, 0.25)
+  ctx.moveTo(0.21, 0.38)
+  ctx.lineTo(0.32, 0.36)
+  ctx.stroke()
+}
+
+const CORD = '#f1faee'
+const WHISTLE = '#dfe3ea'
+
+function paintWhistle(ctx: Ctx): void {
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(-0.14, 0.04)
+  ctx.lineTo(0.04, 0.3)
+  ctx.lineTo(0.14, 0.04)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.03 + OUT
+  ctx.stroke()
+  ctx.strokeStyle = CORD
+  ctx.lineWidth = 0.03
+  ctx.stroke()
+  box(ctx, 0.2, 0.29, 0.12, 0.07, 0.02, WHISTLE)
+  box(ctx, 0.0, 0.26, 0.24, 0.14, 0.07, WHISTLE)
+  disc(ctx, 0.09, 0.33, 0.03, INK, false)
+}
+
+// Hand props: around the right hand, held out and up.
+
+const HORN = '#f1faee'
+const HORN_BAND = '#e63946'
+const HORN_MOUTH = '#2b2d42'
+
+function paintMegaphone(ctx: Ctx): void {
+  ctx.save()
+  ctx.rotate(-0.55)
+  polygon(ctx, [0.02, -0.08, 0.72, -0.32, 0.72, 0.32, 0.02, 0.08], HORN)
+  ctx.save()
+  ctx.beginPath()
+  ctx.moveTo(0.02, -0.08)
+  ctx.lineTo(0.72, -0.32)
+  ctx.lineTo(0.72, 0.32)
+  ctx.lineTo(0.02, 0.08)
+  ctx.closePath()
+  ctx.clip()
+  ctx.fillStyle = HORN_BAND
+  ctx.fillRect(0.3, -0.4, 0.1, 0.8)
+  ctx.restore()
+  ctx.beginPath()
+  ctx.ellipse(0.72, 0, 0.08, 0.32, 0, 0, Math.PI * 2)
+  finish(ctx, HORN)
+  ctx.beginPath()
+  ctx.ellipse(0.73, 0, 0.05, 0.24, 0, 0, Math.PI * 2)
+  finish(ctx, HORN_MOUTH, false)
+  ctx.restore()
+}
+
+const POLE = '#6b4a2b'
+const FLAG = '#7b3fb0'
+const FLAG_STRIPE = '#f1faee'
+
+function paintFlag(ctx: Ctx): void {
+  const cloth = (c: Ctx) => {
+    c.beginPath()
+    c.moveTo(0.6, -1.5)
+    c.quadraticCurveTo(0.83, -1.62, 1.05, -1.46)
+    c.lineTo(1.02, -1.12)
+    c.quadraticCurveTo(0.75, -1.28, 0.47, -1.16)
+    c.closePath()
+  }
+  cloth(ctx)
+  finish(ctx, FLAG)
+  ctx.save()
+  cloth(ctx)
+  ctx.clip()
+  ctx.beginPath()
+  ctx.moveTo(0.5, -1.38)
+  ctx.quadraticCurveTo(0.78, -1.46, 1.06, -1.32)
+  ctx.lineTo(1.06, -1.24)
+  ctx.quadraticCurveTo(0.78, -1.38, 0.5, -1.3)
+  ctx.closePath()
+  ctx.fillStyle = FLAG_STRIPE
+  ctx.fill()
+  ctx.restore()
+  capsule(ctx, 0, 0.08, 0.6, -1.5, 0.06, POLE)
+  disc(ctx, 0.6, -1.53, 0.05, BADGE_GOLD)
+}
+
+const BOARD = '#a0703a'
+const PAPER = '#fbfbf7'
+const CLIP = '#c9ced8'
+const WRITING = 'rgba(29, 29, 39, 0.45)'
+
+function paintClipboard(ctx: Ctx): void {
+  box(ctx, -0.02, -0.5, 0.36, 0.46, 0.04, BOARD)
+  box(ctx, 0.02, -0.44, 0.28, 0.36, 0.02, PAPER, false)
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  for (const y of [-0.36, -0.28, -0.2]) {
+    ctx.moveTo(0.07, y)
+    ctx.lineTo(0.25, y)
+  }
+  ctx.strokeStyle = WRITING
+  ctx.lineWidth = 0.025
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(0.08, -0.14)
+  ctx.lineTo(0.11, -0.11)
+  ctx.lineTo(0.17, -0.17)
+  ctx.strokeStyle = SCARF_STRIPE
+  ctx.lineWidth = 0.03
+  ctx.stroke()
+  box(ctx, 0.08, -0.54, 0.16, 0.08, 0.02, CLIP)
+}
+
+const RING = '#e63946'
+const RING_BAND = '#f1faee'
+
+function paintRescueRing(ctx: Ctx): void {
+  const cx = 0.26
+  const cy = -0.06
+  const ring = (c: Ctx) => {
+    c.beginPath()
+    c.arc(cx, cy, 0.3, 0, Math.PI * 2)
+    c.moveTo(cx + 0.15, cy)
+    c.arc(cx, cy, 0.15, 0, Math.PI * 2, true)
+  }
+  ring(ctx)
+  ctx.fillStyle = RING
+  ctx.fill()
+  ctx.save()
+  ring(ctx)
+  ctx.clip()
+  ctx.fillStyle = RING_BAND
+  for (let k = 0; k < 4; k++) {
+    const a = Math.PI / 4 + (k * Math.PI) / 2
+    ctx.beginPath()
+    ctx.moveTo(cx, cy)
+    ctx.arc(cx, cy, 0.32, a - 0.22, a + 0.22)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.restore()
+  ring(ctx)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.stroke()
+}
+
+const WOOD = '#d08a45'
+const WOOD_LIGHT = '#e8a865'
+const GRIP = '#5c3a21'
+
+function paintPaddle(ctx: Ctx): void {
+  capsule(ctx, 0, 0, 0.13, -0.24, 0.09, GRIP)
+  disc(ctx, 0.22, -0.44, 0.24, WOOD)
+  disc(ctx, 0.22, -0.44, 0.16, WOOD_LIGHT, false)
+}
+
+// The deck in front of the DJ: around the hips, over his hands.
+
+const DECK = '#26262e'
+const DECK_EDGE = '#3c3c47'
+const VINYL = '#0e0e12'
+const LABEL = '#ff2e88'
+const DECK_LIGHTS = ['#3a86ff', '#9be564', '#ff2e88'] as const
+
+function paintTurntable(ctx: Ctx): void {
+  capsule(ctx, -0.4, 0.02, -0.46, 0.28, 0.05, DECK_EDGE)
+  capsule(ctx, 0.4, 0.02, 0.46, 0.28, 0.05, DECK_EDGE)
+  box(ctx, -0.56, -0.16, 1.12, 0.2, 0.04, DECK)
+  for (const x of [-0.28, 0.28]) {
+    ctx.beginPath()
+    ctx.ellipse(x, -0.16, 0.2, 0.07, 0, 0, Math.PI * 2)
+    finish(ctx, VINYL)
+    ctx.beginPath()
+    ctx.ellipse(x, -0.16, 0.06, 0.025, 0, 0, Math.PI * 2)
+    finish(ctx, LABEL, false)
+  }
+  capsule(ctx, 0.5, -0.22, 0.36, -0.15, 0.03, DECK_EDGE)
+  DECK_LIGHTS.forEach((colour, k) => disc(ctx, -0.12 + k * 0.12, -0.05, 0.035, colour, false))
+}
+
+// The body's overlays: around the hips (the torso's bottom), the torso above (to -0.42).
+
+const WHITE = '#f1faee'
+
+function paintTeamShirt(ctx: Ctx): void {
+  ctx.save()
+  clipTorso(ctx)
+  ctx.fillStyle = WHITE
+  ctx.fillRect(-TORSO_W / 2, -0.11, TORSO_W, 0.07)
+  ctx.restore()
+  disc(ctx, 0.13, -0.2, 0.05, WHITE)
+  disc(ctx, 0.13, -0.2, 0.025, BADGE_GOLD, false)
+}
+
+const BELT = '#2b2418'
+const POCKET = 'rgba(0, 0, 0, 0.28)'
+
+function paintUniform(ctx: Ctx): void {
+  ctx.save()
+  clipTorso(ctx)
+  ctx.fillStyle = POCKET
+  ctx.fillRect(-0.19, -0.2, 0.12, 0.05)
+  ctx.fillRect(0.07, -0.2, 0.12, 0.05)
+  ctx.fillStyle = BELT
+  ctx.fillRect(-TORSO_W / 2, -0.07, TORSO_W, 0.07)
+  ctx.restore()
+  box(ctx, -0.045, -0.08, 0.09, 0.08, 0.01, BADGE_GOLD)
+  disc(ctx, -0.13, -0.26, 0.04, BADGE_GOLD)
+  box(ctx, 0.07, -0.27, 0.12, 0.04, 0.01, SCARF_STRIPE)
+}
+
+const POCKET_SQUARE = '#d62839'
+
+function paintSuit(ctx: Ctx): void {
+  ctx.save()
+  clipTorso(ctx)
+  polygon(ctx, [-0.1, -0.42, 0.1, -0.42, 0, -0.08], WHITE, false)
+  ctx.beginPath()
+  ctx.moveTo(-0.11, -0.42)
+  ctx.lineTo(0, -0.08)
+  ctx.lineTo(0.11, -0.42)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.stroke()
+  ctx.restore()
+  disc(ctx, 0, -0.04, 0.025, INK, false)
+  polygon(ctx, [-0.21, -0.22, -0.13, -0.22, -0.17, -0.28], POCKET_SQUARE)
+}
+
+const SHORTS = '#e5262b'
+
+function paintShorts(ctx: Ctx): void {
+  polygon(ctx, [-0.18, -0.02, 0.18, -0.02, 0.18, 0.17, 0.03, 0.17, 0, 0.07, -0.03, 0.17, -0.18, 0.17], SHORTS)
+  ctx.fillStyle = WHITE
+  ctx.fillRect(0.13, 0.0, 0.03, 0.15)
+  ctx.fillRect(-0.16, 0.0, 0.03, 0.15)
+}
+
+/** Each prop's anchor, layer, reach (its art plus its outline) and painter. */
+export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
+  beret: { anchor: 'head', under: false, box: { left: 0.5, right: 0.74, up: 0.92, down: 0 }, paint: paintBeret },
+  cap: { anchor: 'head', under: false, box: { left: 0.65, right: 0.87, up: 0.94, down: 0 }, paint: paintCap },
+  headphones: { anchor: 'head', under: false, box: { left: 0.86, right: 0.86, up: 0.88, down: 0.26 }, paint: paintHeadphones },
+  'head-tie': { anchor: 'head', under: false, box: { left: 0.65, right: 1.06, up: 0.52, down: 0.12 }, paint: paintHeadTie },
+  sunglasses: { anchor: 'head', under: false, box: { left: 0.66, right: 0.66, up: 0.25, down: 0.08 }, paint: paintSunglasses },
+  scarf: { anchor: 'neck', under: true, box: { left: 0.45, right: 0.45, up: 0.05, down: 0.6 }, paint: paintScarf },
+  whistle: { anchor: 'neck', under: true, box: { left: 0.2, right: 0.38, up: 0.05, down: 0.46 }, paint: paintWhistle },
+  megaphone: { anchor: 'hand', under: false, box: { left: 0.1, right: 0.92, up: 0.76, down: 0.15 }, paint: paintMegaphone },
+  flag: { anchor: 'hand', under: false, box: { left: 0.08, right: 1.12, up: 1.68, down: 0.14 }, paint: paintFlag },
+  clipboard: { anchor: 'hand', under: false, box: { left: 0.07, right: 0.39, up: 0.6, down: 0.02 }, paint: paintClipboard },
+  'rescue-ring': { anchor: 'hand', under: false, box: { left: 0.09, right: 0.61, up: 0.41, down: 0.29 }, paint: paintRescueRing },
+  paddle: { anchor: 'hand', under: false, box: { left: 0.07, right: 0.51, up: 0.73, down: 0.07 }, paint: paintPaddle },
+  turntable: { anchor: 'hips', under: false, box: { left: 0.62, right: 0.62, up: 0.3, down: 0.36 }, paint: paintTurntable },
+  'team-shirt': { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintTeamShirt },
+  uniform: { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintUniform },
+  suit: { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintSuit },
+  shorts: { anchor: 'hips', under: true, box: { left: 0.21, right: 0.21, up: 0.05, down: 0.2 }, paint: paintShorts },
+}
+
+// ---------- Painting and stamping ----------
+
+interface PropSheet {
+  readonly canvas: HTMLCanvasElement
+  readonly metrics: PropMetrics
+}
+
+/** How many sheet scales are kept (a boss's and a character's, with room to spare). */
+const KEPT_SCALES = 3
+
+function paintProp(art: PropArt, ppm: number): PropSheet {
+  const m = propMetrics(art.box, ppm)
+  const canvas = document.createElement('canvas')
+  canvas.width = m.width
+  canvas.height = m.height
+  const ctx = canvas.getContext('2d')!
+  ctx.setTransform(ppm, 0, 0, ppm, m.anchorX, m.anchorY)
+  art.paint(ctx)
+  return { canvas, metrics: m }
+}
+
+/**
+ * Draws bobbleheads dressed from the kit. Each prop is painted the first time it's needed at a
+ * sheet scale and kept (for the last few scales), so a frame only stamps.
+ */
+export interface LookDrawer {
+  /**
+   * The bobblehead at `feet` and `scale` (CSS px per bobblehead metre) in `look`'s shirt, with its
+   * overlays and neck props under the head, and its hat, glasses, held prop and extra over it.
+   */
+  draw(
+    ctx: Ctx,
+    feet: ScreenPoint,
+    scale: number,
+    dpr: number,
+    look: BossLook,
+    drawHead: DrawHead,
+    edge?: BobbleEdge,
+  ): void
+}
+
+export function createLookDrawer(): LookDrawer {
+  const scales = new Map<number, Map<PropId, PropSheet>>()
+  // The figure being drawn, for `dressedHead` (one closure, reused every frame).
+  let layout: BobbleLayout = BODY
+  let figureScale = 1
+  let ppm = 1
+  let px = 1
+  let snap = 1
+  let current: BossLook = BOSS_LOOKS['mini-boss']
+  let head: DrawHead = () => {}
+
+  function sheet(id: PropId): PropSheet {
+    let sheets = scales.get(ppm)
+    if (sheets === undefined) {
+      if (scales.size >= KEPT_SCALES) scales.delete(scales.keys().next().value!)
+      sheets = new Map()
+      scales.set(ppm, sheets)
+    }
+    let s = sheets.get(id)
+    if (s === undefined) {
+      s = paintProp(PROP_ART[id], ppm)
+      sheets.set(id, s)
+    }
+    return s
+  }
+
+  function stamp(ctx: Ctx, id: PropId | null, under: boolean): void {
+    if (id === null || PROP_ART[id].under !== under) return
+    const s = sheet(id)
+    const m = s.metrics
+    const a = propAnchor(layout, PROP_ART[id].anchor)
+    // The anchor snapped to a device pixel; the sheet's anchor is a whole sheet pixel.
+    const x = Math.round(a.x * snap) / snap - m.anchorX * px
+    const y = Math.round(a.y * snap) / snap - m.anchorY * px
+    ctx.drawImage(s.canvas, x, y, m.width * px, m.height * px)
+  }
+
+  const dressedHead: DrawHead = (ctx, at, radius) => {
+    stamp(ctx, current.body, true)
+    stamp(ctx, current.head, true)
+    stamp(ctx, current.hand, true)
+    stamp(ctx, current.extra, true)
+    head(ctx, at, radius)
+    stamp(ctx, current.body, false)
+    stamp(ctx, current.head, false)
+    stamp(ctx, current.hand, false)
+    stamp(ctx, current.extra, false)
+  }
+
+  return {
+    draw(ctx, feet, scale, dpr, look, drawHead, edge) {
+      figureScale = Math.max(0, scale)
+      if (figureScale <= 0) return
+      layout = bobbleLayout(feet, figureScale)
+      ppm = spritePpm(figureScale, dpr)
+      px = figureScale / ppm
+      snap = dpr > 0 ? dpr : 1
+      current = look
+      head = drawHead
+      drawBobblehead(ctx, feet, figureScale, look.shirt, dressedHead, edge)
+    },
+  }
+}

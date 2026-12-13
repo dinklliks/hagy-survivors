@@ -52,6 +52,8 @@ export interface BobbleLayout {
   readonly torso: ScreenRect
   /** Left then right, as seen on screen. */
   readonly legs: readonly [ScreenRect, ScreenRect]
+  /** Where each arm ends (left then right, as seen on screen): where a held prop goes (boss-props.ts). */
+  readonly hands: readonly [ScreenPoint, ScreenPoint]
 }
 
 /** Where each part goes for a body standing at `feet` (on screen), at `scale` CSS px per metre. */
@@ -63,6 +65,10 @@ export function bobbleLayout(feet: ScreenPoint, scale: number): BobbleLayout {
   const legY = feet.y - legH
   const torsoTop = feet.y - (LEG_HEIGHT + TORSO_HEIGHT) * s
   const headRadius = HEAD_RADIUS * s
+  const torsoW = TORSO_WIDTH * s
+  const reach = ARM_LENGTH * s
+  const handY = torsoTop + TORSO_HEIGHT * s * 0.25 + reach * 0.85
+  const handOut = torsoW / 2 + reach * 0.45
   return {
     head: { x: feet.x, y: torsoTop - headRadius * (1 - HEAD_SINK) },
     headRadius,
@@ -70,6 +76,10 @@ export function bobbleLayout(feet: ScreenPoint, scale: number): BobbleLayout {
     legs: [
       { x: feet.x - gap / 2 - legW, y: legY, w: legW, h: legH },
       { x: feet.x + gap / 2, y: legY, w: legW, h: legH },
+    ],
+    hands: [
+      { x: feet.x - handOut, y: handY },
+      { x: feet.x + handOut, y: handY },
     ],
   }
 }
@@ -136,7 +146,7 @@ export function drawBobblehead(
   ctx.strokeStyle = COLORS.skin
   ctx.lineWidth = Math.max(1, ARM_WIDTH * scale)
   ctx.beginPath()
-  armsPath(ctx, t, scale)
+  armsPath(ctx, l)
   ctx.stroke()
 
   ctx.fillStyle = kit
@@ -157,7 +167,7 @@ function strokeEdge(ctx: Ctx, l: BobbleLayout, scale: number, headPath: HeadPath
   ctx.strokeStyle = colour
   ctx.lineWidth = Math.max(1, ARM_WIDTH * scale) + 2 * out
   ctx.beginPath()
-  armsPath(ctx, t, scale)
+  armsPath(ctx, l)
   ctx.stroke()
   ctx.lineWidth = 2 * out
   ctx.beginPath()
@@ -167,14 +177,14 @@ function strokeEdge(ctx: Ctx, l: BobbleLayout, scale: number, headPath: HeadPath
   ctx.stroke()
 }
 
-/** Both arms' lines, out and down from the shoulders. */
-function armsPath(ctx: Ctx, t: ScreenRect, scale: number): void {
-  const reach = ARM_LENGTH * scale
+/** Both arms' lines, out and down from the shoulders to the hands. */
+function armsPath(ctx: Ctx, l: BobbleLayout): void {
+  const t = l.torso
   const shoulder = t.y + t.h * 0.25
   ctx.moveTo(t.x + t.w * 0.15, shoulder)
-  ctx.lineTo(t.x - reach * 0.45, shoulder + reach * 0.85)
+  ctx.lineTo(l.hands[0].x, l.hands[0].y)
   ctx.moveTo(t.x + t.w * 0.85, shoulder)
-  ctx.lineTo(t.x + t.w + reach * 0.45, shoulder + reach * 0.85)
+  ctx.lineTo(l.hands[1].x, l.hands[1].y)
 }
 
 /** Adds a rounded rectangle to the current path (by hand: `roundRect` is missing on older iPhones). */
