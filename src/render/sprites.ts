@@ -94,11 +94,15 @@ export function spritePpm(scale: number, dpr: number): number {
   return Math.min(MAX_SPRITE_PPM, Math.max(1, scale * (dpr > 0 ? dpr : 1)))
 }
 
-/** The frames of a sheet, per facing: two walk frames, then the white hit flash. */
-export type SpriteFrame = 0 | 1 | 2
+/**
+ * The frames of a sheet, per facing: two walk frames, the white hit flash, then the frost (frame 0
+ * tinted ice blue: a shouter the stopwatch froze).
+ */
+export type SpriteFrame = 0 | 1 | 2 | 3
 export const FLASH_FRAME = 2 satisfies SpriteFrame
+export const FROST_FRAME = 3 satisfies SpriteFrame
 /** Frames per facing; a sheet holds both facings, right first. */
-export const FRAMES_PER_FACING = 3
+export const FRAMES_PER_FACING = 4
 
 /** A frame's column in its sheet: right-facing frames first, then the mirrored left-facing ones. */
 export function frameColumn(frame: SpriteFrame, right: boolean): number {
@@ -146,6 +150,8 @@ const INK = '#1d1d27'
 const OUT = 0.045
 const SHADOW = 'rgba(0, 0, 0, 0.32)'
 const FLASH = 'rgba(255, 255, 255, 0.92)'
+/** The frost frame's tint over the body: the body shows through, ice blue. */
+const FROST = 'rgba(140, 210, 255, 0.55)'
 
 /** A limb or a torso: a round-capped thick line with an outline. */
 function capsule(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, width: number, fill: string): void {
@@ -668,21 +674,21 @@ function paintSheet(art: KindArt, ppm: number): SpriteSheet {
   canvas.width = m.width * FRAMES_PER_FACING * 2
   canvas.height = m.height
   const ctx = canvas.getContext('2d')!
-  // The flash frame's body is whitened on its own canvas, so its shadow stays a shadow.
+  // The flash and frost frames' bodies are tinted on their own canvas, so the shadow stays a shadow.
   const scratch = document.createElement('canvas')
   scratch.width = m.width
   scratch.height = m.height
   const sctx = scratch.getContext('2d')!
 
   for (const right of [true, false]) {
-    for (const frame of [0, 1, FLASH_FRAME] as const) {
+    for (const frame of [0, 1, FLASH_FRAME, FROST_FRAME] as const) {
       const left = frameColumn(frame, right) * m.width
       // Metres around the ground point; mirrored for the left-facing frames.
       const place = (c: Ctx, x: number) => c.setTransform(right ? ppm : -ppm, 0, 0, ppm, x + m.anchorX, m.anchorY)
 
       place(ctx, left)
       oval(ctx, 0, 0, art.shadowX, art.shadowY, SHADOW, false)
-      if (frame !== FLASH_FRAME) {
+      if (frame === 0 || frame === 1) {
         art.body(ctx, frame)
         continue
       }
@@ -693,7 +699,7 @@ function paintSheet(art: KindArt, ppm: number): SpriteSheet {
       art.body(sctx, 0)
       sctx.setTransform(1, 0, 0, 1, 0, 0)
       sctx.globalCompositeOperation = 'source-atop'
-      sctx.fillStyle = FLASH
+      sctx.fillStyle = frame === FLASH_FRAME ? FLASH : FROST
       sctx.fillRect(0, 0, m.width, m.height)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.drawImage(scratch, left, 0)

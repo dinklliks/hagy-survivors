@@ -257,6 +257,7 @@ export const CONTENT: Content = {
       var: { name: 'בדיקת VAR', text: 'קרן שסורקת פס דרך הקהל' },
       flag: { name: 'דגל נבדל', text: 'קו לבן שהקהל לא עובר' },
       penalty: { name: 'נקודת פנדל', text: 'מלכודת שנשארת מאחור' },
+      stopwatch: { name: 'שעון עצר', text: 'מקפיא לרגע את כל מי שקרוב' },
     },
     passives: {
       pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
@@ -279,6 +280,7 @@ export const CONTENT: Content = {
       'all-angles': { name: 'VAR מכל הזוויות', text: 'שתי קרניים סורקות מסביב' },
       'offside-line': { name: 'קו נבדל', text: 'שני קווים ארוכים מצטלבים' },
       'penalty-kick': { name: 'פנדל!', text: 'מלכודות שמתפוצצות בטבעת' },
+      'injury-time': { name: 'זמן פציעות', text: 'הקפאה רחבה וארוכה שגם כואבת' },
     },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },

@@ -57,7 +57,9 @@
 // The whistle's ring is a crisp pale-cyan line on the ground with a dark edge, fading as it grows,
 // with a fainter echo just inside it (none with reduced motion). The steam aura is a warm, see-through
 // disc around Hagy with a rim of white puffs that turns slowly and swells for a moment on each tick
-// (still, and no swell, with reduced motion). Mom's slipper is an orange sole with a white strap,
+// (still, and no swell, with reduced motion). The stopwatch is a thin ice-blue ring on the ground
+// round Hagy whose 12 tick marks light one by one toward the next freeze, flashing a frost disc on
+// each pulse; a shouter it froze stands tinted ice blue (sprites.ts's frost frame). Mom's slipper is an orange sole with a white strap,
 // at chest height over a shadow, spinning like the card (reduced motion: toe first, no spin).
 // The VAR beam is a violet line on the ground from Hagy, as wide as it hits, with a white-hot core,
 // a dark edge and a bright tip, over a see-through violet fan of the arc it has swept so far; it
@@ -146,6 +148,7 @@ import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
+import { injuryRadius } from '../game/weapons/stopwatch.ts'
 import {
   bobbleLayout,
   circleHeadPath,
@@ -163,6 +166,7 @@ import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from '
 import {
   CHEST_BOX,
   FLASH_FRAME,
+  FROST_FRAME,
   LOOT_BODY_FRAME,
   LOOT_BOX,
   LOOT_SHADOW_FRAME,
@@ -299,6 +303,23 @@ export function steamSwell(cooldown: Ms, every: Ms, calm: boolean, pulse: Ms = S
   const since = every - cooldown
   if (!(since >= 0) || since >= pulse) return 0
   return 1 - since / pulse
+}
+
+/**
+ * How many of the stopwatch ring's `marks` tick marks are lit: one more each `every / marks` ms
+ * of the cooldown run down (`cooldown` ms left of `every`), all of them once it is ready (0 or
+ * less left), so the ring ticks round like a clock toward the next freeze.
+ */
+export function stopwatchTicks(cooldown: Ms, every: Ms, marks: number = STOPWATCH_MARKS): number {
+  if (!(every > 0) || !(cooldown > 0)) return marks
+  const done = 1 - Math.min(1, cooldown / every)
+  return Math.max(0, Math.min(marks, Math.floor(done * marks)))
+}
+
+/** How strong the stopwatch's pulse flash is, 0..1: 1 at the pulse, down to 0 over `flash` ms (`since` the pulse). */
+export function stopwatchFlash(since: Ms, flash: Ms = STOPWATCH_FLASH): number {
+  if (!(flash > 0) || !(since >= 0) || since >= flash) return 0
+  return 1 - since / flash
 }
 
 /**
@@ -512,7 +533,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const hx = run.hagy.x
-    const { x, y, alive, kind, flash, guard, marchX, marchY } = pool
+    const { x, y, alive, kind, flash, stun, guard, marchX, marchY } = pool
 
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
@@ -529,12 +550,15 @@ export function createScene(options: SceneOptions = {}): GameScene {
         ? marchX[i] > 0 || (marchX[i] === 0 && facing[i] === 1)
         : fixedOf[k] || faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
       facing[i] = right ? 1 : 0
+      // Frozen by the stopwatch (a shouter's `stun`): standing, tinted ice blue.
       const frame =
         flash[i] > 0
           ? FLASH_FRAME
-          : frozen && !bossOf[k]
-            ? 0
-            : walkStep(run.elapsed, marching ? 0 : i, periodOf[k])
+          : stun[i] > 0
+            ? FROST_FRAME
+            : frozen && !bossOf[k]
+              ? 0
+              : walkStep(run.elapsed, marching ? 0 : i, periodOf[k])
       // The ground point snapped to a device pixel; the anchor is a whole sheet pixel.
       const sx = Math.round((ox + ex * scale) * dpr) / dpr - m.anchorX * px
       const sy = Math.round((oy + ey * scale) * dpr) / dpr - m.anchorY * px
@@ -702,6 +726,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawBubbleGlows(ctx, camera, run, still)
       drawLoot(ctx, camera, run, dpr, LOOT_SHADOW_FRAME, still)
       drawSteam(ctx, camera, run, still)
+      drawStopwatch(ctx, camera, run, still)
       drawFlags(ctx, camera, run, still, false)
       drawTraps(ctx, camera, run, still, false)
       drawShouters(ctx, camera, run, dpr)
@@ -1433,6 +1458,82 @@ function drawSteam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm
   // The sauna's second rim, inside the first and turning the other way.
   if (sauna) steamPuffs(ctx, p.x, p.y, rim * 0.72, -turn, puff * 0.8, Math.round(SAUNA_PUFFS * 0.7))
   ctx.fill()
+  ctx.restore()
+}
+
+// ---------- The stopwatch ----------
+
+/** Tick marks round the stopwatch's ring, and the pulse's flash time. */
+const STOPWATCH_MARKS = 12
+const STOPWATCH_FLASH: Ms = 450
+/** An ice-blue ring with dark-ish unlit marks and bright lit ones. */
+const STOPWATCH_RING = 'rgba(140, 210, 255, 0.55)'
+const STOPWATCH_EDGE = 'rgba(16, 32, 52, 0.35)'
+const STOPWATCH_MARK = 'rgba(200, 235, 255, 0.35)'
+const STOPWATCH_LIT = '#e6f7ff'
+const STOPWATCH_FROST = '140, 210, 255'
+/** "זמן פציעות": a deeper blue ring, its lit marks red-hot (it hurts). */
+const INJURY_RING = 'rgba(80, 170, 255, 0.85)'
+const INJURY_LIT = '#ff6b5e'
+/** A mark's length along the radius, as a share of the radius (at most STOPWATCH_MARK_MAX metres). */
+const STOPWATCH_MARK_SHARE = 0.12
+const STOPWATCH_MARK_MAX = 0.45
+
+/**
+ * The stopwatch round Hagy, when he holds it: a thin ice-blue ring at the pulse's radius with 12
+ * tick marks that light one by one as the cooldown runs down (all lit while it waits, ready), and
+ * on each pulse a frost disc flashing out from the ring (calm: it only fades, no growth). Drawn on
+ * the ground under the shouters, like the steam aura. "זמן פציעות"'s ring is wider and deeper blue,
+ * its marks red-hot.
+ */
+function drawStopwatch(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const weapon = heldWeapon(run.weapons, 'stopwatch')
+  if (weapon === null) return
+  const def = run.stats.weapons.stopwatch
+  const level = levelOf(def, weapon.level)
+  const injury = weapon.evolved
+  const scale = camera.scale
+  const p = worldToScreen(camera, run.hagy)
+  const r = (injury ? injuryRadius(def, level) : level.radius) * scale
+  const lit = stopwatchTicks(weapon.cooldown, level.cooldown)
+  const sw = run.stopwatch
+
+  ctx.save()
+  const flash = stopwatchFlash(sw.since)
+  if (flash > 0) {
+    const fr = sw.lastRadius * scale * (calm ? 1 : 1 - 0.25 * flash)
+    ctx.fillStyle = `rgba(${STOPWATCH_FROST}, ${0.35 * flash})`
+    ctx.beginPath()
+    ctx.arc(p.x, p.y, fr, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  ctx.lineWidth = Math.max(1, 0.05 * scale) + 2
+  ctx.strokeStyle = STOPWATCH_EDGE
+  ctx.beginPath()
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2)
+  ctx.stroke()
+  ctx.lineWidth = Math.max(1, (injury ? 0.09 : 0.05) * scale)
+  ctx.strokeStyle = injury ? INJURY_RING : STOPWATCH_RING
+  ctx.stroke()
+  // The marks, clockwise from the top (12 o'clock); the lit ones a little longer and brighter.
+  const len = Math.min(STOPWATCH_MARK_MAX * scale, r * STOPWATCH_MARK_SHARE)
+  ctx.lineCap = 'round'
+  for (const on of [false, true]) {
+    ctx.strokeStyle = on ? (injury ? INJURY_LIT : STOPWATCH_LIT) : STOPWATCH_MARK
+    ctx.lineWidth = Math.max(1.5, (on ? 0.08 : 0.05) * scale)
+    ctx.beginPath()
+    for (let k = 0; k < STOPWATCH_MARKS; k++) {
+      const isLit = k < lit
+      if (isLit !== on) continue
+      const a = -Math.PI / 2 + (k / STOPWATCH_MARKS) * Math.PI * 2
+      const c = Math.cos(a)
+      const sn = Math.sin(a)
+      const inner = r - len * (on ? 1.3 : 1)
+      ctx.moveTo(p.x + c * inner, p.y + sn * inner)
+      ctx.lineTo(p.x + c * r, p.y + sn * r)
+    }
+    ctx.stroke()
+  }
   ctx.restore()
 }
 

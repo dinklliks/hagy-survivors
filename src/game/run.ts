@@ -95,6 +95,7 @@ import type {
 import { WEAPONS, giveWeapon, shownId, stepWeapons, type OwnedWeapon, type WeaponRegistry } from './weapons.ts'
 import { createFlagLines, stepFlagLines, type FlagLines } from './weapons/flag.ts'
 import { createPenaltyTraps, stepTraps, type PenaltyTraps } from './weapons/penalty.ts'
+import { createStopwatchState, stepStopwatch, type StopwatchState } from './weapons/stopwatch.ts'
 import { createVarBeam, stepBeam, type VarBeam } from './weapons/var.ts'
 import { createWhistleWaves, stepWaves, type WhistleWaves } from './weapons/whistle.ts'
 import {
@@ -235,6 +236,8 @@ export interface Run extends LevelProgress {
   readonly flags: FlagLines
   /** The penalty spot's traps (fixed-size pool, PENALTY_TRAP_POOL slots). */
   readonly traps: PenaltyTraps
+  /** The stopwatch's pulses still to come from its last use, and its last pulse. */
+  readonly stopwatch: StopwatchState
   /** Shouters silenced so far. */
   kills: number
   /** Hits that cost Hagy health so far (`hurt` events). */
@@ -334,6 +337,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     beam: createVarBeam(),
     flags: createFlagLines(),
     traps: createPenaltyTraps(),
+    stopwatch: createStopwatchState(),
     kills: 0,
     hitsTaken: 0,
     evolutions: 0,
@@ -465,8 +469,8 @@ export function held(run: Run): boolean {
 }
 
 /**
- * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, ready
- * weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
+ * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, the
+ * stopwatch's pending pulses go off, ready weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
  * back to Hagy where he stands now), whistle rings grow, the VAR beam turns, the flag's lines
  * count down and tick, the penalty traps count down and go off under whoever steps on them. Then rage (rage.ts): the weapons' kills fill the meter, a full one starts
  * Hagy Mode and its clear, and in Hagy Mode whatever touches him is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
@@ -485,6 +489,7 @@ function hitCrowd(run: Run, ms: Ms): void {
   clearHits(hits)
   hits.critChance = run.stats.critChance
   fadeFlashes(run.enemies, ms)
+  stepStopwatch(run, ms)
   stepWeapons(run, ms)
   const { kinds } = run.config.crowd
   const objectKinds = run.config.objects.kinds
@@ -702,6 +707,8 @@ export function runDigest(run: Run): string {
       parts.push(tr.blast[k], tr.burst[k], tr.order[k])
     }
   }
+  const sw = run.stopwatch
+  parts.push('|', sw.pending, sw.next, sw.radius, sw.freeze, sw.damage, sw.since, sw.lastRadius, sw.lastEvolved ? 1 : 0)
   const t = run.tokens
   parts.push('|', run.level, run.xp, t.drops)
   for (let i = 0; i < t.capacity; i++) {

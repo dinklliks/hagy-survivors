@@ -28,6 +28,9 @@ import {
   FLAG_TARGET_RANGE,
   FLAG_TICK,
   FLAG_TOUCH,
+  INJURY_TIME_DAMAGE,
+  INJURY_TIME_FREEZE_SCALE,
+  INJURY_TIME_RADIUS_SCALE,
   OFFSIDE_ANGLE,
   OFFSIDE_DAMAGE,
   OFFSIDE_LENGTH_SCALE,
@@ -53,6 +56,8 @@ import {
   SLIPPER_STORM_TURN,
   SLIPPER_TARGET_RANGE,
   STEAM_LEVELS,
+  STOPWATCH_LEVELS,
+  STOPWATCH_PULSE_GAP,
   VAR_BEAM_WIDTH,
   VAR_LEVELS,
   WEAPON_LEVELS,
@@ -69,6 +74,7 @@ import type {
   PenaltyLevel,
   SlipperLevel,
   SteamLevel,
+  StopwatchLevel,
   VarLevel,
   WeaponId,
   WeaponLevel,
@@ -79,6 +85,7 @@ import { plantFlag, plantOffside } from './weapons/flag.ts'
 import { placeKick, placeSpot } from './weapons/penalty.ts'
 import { throwSlippers, throwStorm } from './weapons/slipper.ts'
 import { saunaTick, steamTick } from './weapons/steam.ts'
+import { injuryTime, stopClock } from './weapons/stopwatch.ts'
 import { fireAllAngles, fireBeam } from './weapons/var.ts'
 import { blowFinalWhistle, blowWhistle } from './weapons/whistle.ts'
 
@@ -274,6 +281,27 @@ export interface PenaltyDef extends WeaponDef<PenaltyLevel> {
   readonly kick: PenaltyKickTuning
 }
 
+/**
+ * "זמן פציעות", the stopwatch's evolved form: the top level's pulse (its cooldown), wider and longer,
+ * hurting every body it reaches.
+ */
+export interface InjuryTimeTuning {
+  readonly damage: number
+  readonly radiusScale: number
+  /** Times the top level's freeze (duration included). */
+  readonly freezeScale: number
+}
+
+/** The stopwatch: a pulse round Hagy that freezes the crowd near him (weapons/stopwatch.ts). */
+export interface StopwatchDef extends WeaponDef<StopwatchLevel> {
+  /** Extra pulses each use makes ("amount"; 0 here, `statsFor` adds the passive's), `pulseGap` apart. */
+  readonly extraPulses: number
+  /** ms between one pulse of a use and the next. */
+  readonly pulseGap: Ms
+  /** "זמן פציעות", once evolved. */
+  readonly injury: InjuryTimeTuning
+}
+
 /** Every weapon by id. */
 export interface WeaponRegistry {
   readonly card: CardDef
@@ -283,6 +311,7 @@ export interface WeaponRegistry {
   readonly var: VarDef
   readonly flag: FlagDef
   readonly penalty: PenaltyDef
+  readonly stopwatch: StopwatchDef
 }
 
 export const WEAPONS: WeaponRegistry = {
@@ -390,10 +419,23 @@ export const WEAPONS: WeaponRegistry = {
       burst: PENALTY_KICK_BURST,
     },
   },
+  stopwatch: {
+    id: 'stopwatch',
+    levels: STOPWATCH_LEVELS,
+    partner: 'duration',
+    evolved: 'injury-time',
+    extraPulses: 0,
+    pulseGap: STOPWATCH_PULSE_GAP,
+    injury: {
+      damage: INJURY_TIME_DAMAGE,
+      radiusScale: INJURY_TIME_RADIUS_SCALE,
+      freezeScale: INJURY_TIME_FREEZE_SCALE,
+    },
+  },
 }
 
 /** Every weapon id, in the registry's order (the level-up cards offer all of them). */
-export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty']
+export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty', 'stopwatch']
 
 /**
  * The weapons a run can start with (the starting-weapon picker, the daily panel, the save's pick):
@@ -496,6 +538,12 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const level = levelOf(def, weapon.level)
       if (weapon.evolved) return placeKick(run, def, level) ? level.cooldown : null
       return placeSpot(run, def, level) ? level.cooldown : null
+    }
+    case 'stopwatch': {
+      const def = run.stats.weapons.stopwatch
+      const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return injuryTime(run, def, level) ? level.cooldown : null
+      return stopClock(run, def, level) ? level.cooldown : null
     }
   }
 }

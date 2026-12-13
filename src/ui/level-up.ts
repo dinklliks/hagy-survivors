@@ -337,6 +337,27 @@ const ICONS: Record<CardIcon, string> = {
     ${football(24, 23, 11)}
     ${spark(8, 10, 5)}
     ${spark(41, 11, 4)}`,
+  // A silver stopwatch in an ice-blue frost ring, its hand stopped at the top.
+  stopwatch: `
+    <circle cx="24" cy="27" r="20" fill="rgb(150 215 255 / 0.25)" stroke="#8fd3ff" stroke-width="2" stroke-dasharray="3 3" />
+    <rect x="20.5" y="3" width="7" height="5" rx="1.5" fill="#c9ccd6" stroke="${INK}" stroke-width="2" />
+    <path d="M34 9.5l3.5-3.5" stroke="${INK}" stroke-width="3.6" stroke-linecap="round" />
+    <circle cx="24" cy="27" r="15" fill="#c9ccd6" stroke="${INK}" stroke-width="2.4" />
+    <circle cx="24" cy="27" r="11.5" fill="#f4fbff" stroke="${INK}" stroke-width="1.4" />
+    <path d="M24 17.5v2.5M33.5 27H31M24 36.5V34M14.5 27H17" stroke="${INK}" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M24 27V19.5" stroke="#e63946" stroke-width="2.4" stroke-linecap="round" />
+    <circle cx="24" cy="27" r="2" fill="${INK}" />`,
+  // The stopwatch, frosted and burning at the edge, with the fourth official's "+" board.
+  'injury-time': `
+    <circle cx="20" cy="27" r="19" fill="rgb(150 215 255 / 0.3)" stroke="#5fc0ff" stroke-width="2.6" />
+    <rect x="16.5" y="4" width="7" height="5" rx="1.5" fill="#c9ccd6" stroke="${INK}" stroke-width="2" />
+    <circle cx="20" cy="27" r="14" fill="#c9ccd6" stroke="${INK}" stroke-width="2.4" />
+    <circle cx="20" cy="27" r="10.5" fill="#f4fbff" stroke="${INK}" stroke-width="1.4" />
+    <path d="M20 27l6-5" stroke="#e63946" stroke-width="2.4" stroke-linecap="round" />
+    <circle cx="20" cy="27" r="2" fill="${INK}" />
+    <rect x="27" y="29" width="19" height="14" rx="2.5" fill="#1d1d27" stroke="${INK}" stroke-width="2" />
+    <text x="36.5" y="40" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="900" fill="#ff4b4b">+5</text>
+    ${spark(40, 9, 5)}`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />

@@ -47,14 +47,16 @@ function throwsOver(run: Run, ms: number, dt: number): number {
 
 describe('the registry', () => {
   it('lists every weapon, each with 5 levels; a partner passive only with an evolved form', () => {
-    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty'])
+    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty', 'stopwatch'])
     expect(WEAPON_IDS).toEqual(Object.keys(WEAPONS))
     for (const id of WEAPON_IDS) {
       const def = WEAPONS[id]
       expect(def.id).toBe(id)
       expect(def.levels.length).toBe(WEAPON_LEVELS)
       for (const level of def.levels) {
-        expect(level.damage).toBeGreaterThan(0)
+        // The plain stopwatch only freezes; its evolution is what hurts.
+        if (id === 'stopwatch') expect(level.damage).toBe(0)
+        else expect(level.damage).toBeGreaterThan(0)
         expect(level.cooldown).toBeGreaterThan(0)
       }
       expect(def.partner === null).toBe(def.evolved === null)

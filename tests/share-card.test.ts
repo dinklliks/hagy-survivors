@@ -22,6 +22,7 @@ const WORDS: CardWords = {
     'all-angles': { name: 'זוויות' },
     'offside-line': { name: 'נבדל' },
     'penalty-kick': { name: 'פנדל' },
+    'injury-time': { name: 'זמן פציעות' },
   } satisfies Record<EvolvedWeaponId, { name: string }>,
 }
 

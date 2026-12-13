@@ -4,6 +4,7 @@ import {
   CHEST_BOX,
   CHEST_SHINE_STEPS,
   FLASH_FRAME,
+  FROST_FRAME,
   FRAMES_PER_FACING,
   LOOT_BOX,
   OBJECT_BOXES,
@@ -101,7 +102,7 @@ describe('frameColumn', () => {
 
   it('gives every frame its own column', () => {
     const cols = new Set<number>()
-    for (const right of [true, false]) for (const f of [0, 1, FLASH_FRAME] as const) cols.add(frameColumn(f, right))
+    for (const right of [true, false]) for (const f of [0, 1, FLASH_FRAME, FROST_FRAME] as const) cols.add(frameColumn(f, right))
     expect(cols.size).toBe(2 * FRAMES_PER_FACING)
   })
 })

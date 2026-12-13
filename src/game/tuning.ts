@@ -23,6 +23,7 @@ import type {
   SpinMoveTuning,
   SplitTuning,
   SteamLevel,
+  StopwatchLevel,
   StrikeMoveTuning,
   VarLevel,
   Wave,
@@ -892,6 +893,25 @@ export const PENALTY_HIT_MEMORY = 4
  */
 export const PENALTY_TRAP_POOL = 16
 
+// ---------- The stopwatch ----------
+
+/**
+ * The stopwatch's 5 levels: every `cooldown` ms (once a shouter is within reach: it waits, ready,
+ * like steam) a pulse round Hagy freezes every shouter whose body reaches into `radius` for
+ * `freeze` ms: it stands still (the pool's `stun`), still shouting and still hurting on touch.
+ * Bosses aren't frozen, only slowed (SLOWED_SPEED) for the same time. The plain stopwatch hurts
+ * nobody (damage 0): it buys room, the other weapons do the silencing.
+ */
+export const STOPWATCH_LEVELS: readonly StopwatchLevel[] = [
+  { damage: 0, cooldown: 4200, radius: 3.0, freeze: 1000 },
+  { damage: 0, cooldown: 4000, radius: 3.3, freeze: 1200 },
+  { damage: 0, cooldown: 3800, radius: 3.6, freeze: 1400 },
+  { damage: 0, cooldown: 3500, radius: 4.0, freeze: 1600 },
+  { damage: 0, cooldown: 3200, radius: 4.5, freeze: 1900 },
+]
+/** ms between one pulse of a use and the next (the "amount" passive's extra pulses), round Hagy where he is then. */
+export const STOPWATCH_PULSE_GAP: Ms = 500
+
 // ---------- Evolutions ----------
 // A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
 // The evolved form keeps the weapon's top level for what isn't listed here, read through
@@ -984,6 +1004,15 @@ export const OFFSIDE_ANGLE = Math.PI / 2
 export const PENALTY_KICK_DAMAGE = 45
 export const PENALTY_KICK_BLAST = 2.2
 export const PENALTY_KICK_BURST: Ms = 350
+/**
+ * "זמן פציעות" (stopwatch + duration): the top level's pulse (its cooldown), wider (its radius
+ * times INJURY_TIME_RADIUS_SCALE) and longer (its freeze, duration included, times
+ * INJURY_TIME_FREEZE_SCALE), and every body it reaches (bosses too, not a static thing) also takes
+ * INJURY_TIME_DAMAGE.
+ */
+export const INJURY_TIME_DAMAGE = 30
+export const INJURY_TIME_RADIUS_SCALE = 1.3
+export const INJURY_TIME_FREEZE_SCALE = 1.4
 
 // ---------- XP and levels ----------
 

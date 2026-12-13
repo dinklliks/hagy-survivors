@@ -507,7 +507,7 @@ export type ChestReward =
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. */
-export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag' | 'penalty'
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag' | 'penalty' | 'stopwatch'
 
 /**
  * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
@@ -534,7 +534,8 @@ export type PassiveId =
  * that pushes back), the sauna (steam's: a wider, hotter aura that slows whoever stands in it), the
  * slipper storm (a ring of big slippers whirling out all round Hagy and back) and "VAR מכל הזוויות"
  * (the VAR's: two longer beams sweeping the whole circle round him), "קו נבדל" (the flag's: two
- * longer lines crossing ahead of him) and "פנדל!" (the penalty spot's: traps that explode in a ring).
+ * longer lines crossing ahead of him), "פנדל!" (the penalty spot's: traps that explode in a ring) and
+ * "זמן פציעות" (the stopwatch's: a wider, longer freeze that also hurts).
  */
 export type EvolvedWeaponId =
   | 'red-card'
@@ -544,6 +545,7 @@ export type EvolvedWeaponId =
   | 'all-angles'
   | 'offside-line'
   | 'penalty-kick'
+  | 'injury-time'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {
@@ -624,6 +626,18 @@ export interface PenaltyLevel extends WeaponLevel {
   readonly pierce: number
   /** How long a trap lies before it's gone untouched, in ms. */
   readonly life: Ms
+}
+
+/**
+ * One level of the stopwatch (the table is `STOPWATCH_LEVELS` in tuning.ts): every cooldown, a pulse
+ * round Hagy freezes every shouter in `radius` for `freeze` ms (bosses only walk slowed). The plain
+ * stopwatch hurts nobody: its `damage` is 0.
+ */
+export interface StopwatchLevel extends WeaponLevel {
+  /** The pulse's radius round Hagy's centre, in metres (a shouter whose body reaches in is frozen). */
+  readonly radius: number
+  /** How long a shouter it reaches stands frozen (a boss walks slowed), in ms. */
+  readonly freeze: Ms
 }
 
 // ---------- Offers ----------
