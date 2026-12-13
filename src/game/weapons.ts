@@ -31,6 +31,11 @@ import {
   OFFSIDE_ANGLE,
   OFFSIDE_DAMAGE,
   OFFSIDE_LENGTH_SCALE,
+  PENALTY_KICK_BLAST,
+  PENALTY_KICK_BURST,
+  PENALTY_KICK_DAMAGE,
+  PENALTY_LEVELS,
+  PENALTY_RADIUS,
   RED_CARD_BOUNCES,
   RED_CARD_BOUNCE_RANGE,
   RED_CARD_DAMAGE,
@@ -61,6 +66,7 @@ import type {
   FlagLevel,
   Ms,
   PassiveId,
+  PenaltyLevel,
   SlipperLevel,
   SteamLevel,
   VarLevel,
@@ -70,6 +76,7 @@ import type {
 } from './types.ts'
 import { throwCards, throwRedCards } from './weapons/card.ts'
 import { plantFlag, plantOffside } from './weapons/flag.ts'
+import { placeKick, placeSpot } from './weapons/penalty.ts'
 import { throwSlippers, throwStorm } from './weapons/slipper.ts'
 import { saunaTick, steamTick } from './weapons/steam.ts'
 import { fireAllAngles, fireBeam } from './weapons/var.ts'
@@ -246,6 +253,27 @@ export interface FlagDef extends WeaponDef<FlagLevel> {
   readonly offside: OffsideTuning
 }
 
+/**
+ * "פנדל!", the penalty spot's evolved form: traps (the top level's count, life and cooldown) that
+ * explode in a ring when stepped on.
+ */
+export interface PenaltyKickTuning {
+  /** What the blast costs every body in it. */
+  readonly damage: number
+  /** The blast's radius round the trap, in metres. */
+  readonly blast: number
+  /** ms the burst shows. */
+  readonly burst: Ms
+}
+
+/** The penalty spot: traps dropped where Hagy stands, hurting whoever steps on them (weapons/penalty.ts). */
+export interface PenaltyDef extends WeaponDef<PenaltyLevel> {
+  /** A trap's radius on the ground, in metres. */
+  readonly radius: number
+  /** "פנדל!", once evolved. */
+  readonly kick: PenaltyKickTuning
+}
+
 /** Every weapon by id. */
 export interface WeaponRegistry {
   readonly card: CardDef
@@ -254,6 +282,7 @@ export interface WeaponRegistry {
   readonly slipper: SlipperDef
   readonly var: VarDef
   readonly flag: FlagDef
+  readonly penalty: PenaltyDef
 }
 
 export const WEAPONS: WeaponRegistry = {
@@ -349,10 +378,22 @@ export const WEAPONS: WeaponRegistry = {
       angle: OFFSIDE_ANGLE,
     },
   },
+  penalty: {
+    id: 'penalty',
+    levels: PENALTY_LEVELS,
+    partner: 'luck',
+    evolved: 'penalty-kick',
+    radius: PENALTY_RADIUS,
+    kick: {
+      damage: PENALTY_KICK_DAMAGE,
+      blast: PENALTY_KICK_BLAST,
+      burst: PENALTY_KICK_BURST,
+    },
+  },
 }
 
 /** Every weapon id, in the registry's order (the level-up cards offer all of them). */
-export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag']
+export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty']
 
 /**
  * The weapons a run can start with (the starting-weapon picker, the daily panel, the save's pick):
@@ -449,6 +490,12 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const level = levelOf(def, weapon.level)
       if (weapon.evolved) return plantOffside(run, def, level) ? level.cooldown : null
       return plantFlag(run, def, level) ? level.cooldown : null
+    }
+    case 'penalty': {
+      const def = run.stats.weapons.penalty
+      const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return placeKick(run, def, level) ? level.cooldown : null
+      return placeSpot(run, def, level) ? level.cooldown : null
     }
   }
 }

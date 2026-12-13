@@ -256,6 +256,7 @@ export const CONTENT: Content = {
       slipper: { name: 'הכפכף של אמא', text: 'עף קדימה, חוזר, ומחטיף פעמיים' },
       var: { name: 'בדיקת VAR', text: 'קרן שסורקת פס דרך הקהל' },
       flag: { name: 'דגל נבדל', text: 'קו לבן שהקהל לא עובר' },
+      penalty: { name: 'נקודת פנדל', text: 'מלכודת שנשארת מאחור' },
     },
     passives: {
       pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
@@ -277,6 +278,7 @@ export const CONTENT: Content = {
       'slipper-storm': { name: 'סופת כפכפים', text: 'כפכפים מסתחררים לכל הכיוונים' },
       'all-angles': { name: 'VAR מכל הזוויות', text: 'שתי קרניים סורקות מסביב' },
       'offside-line': { name: 'קו נבדל', text: 'שני קווים ארוכים מצטלבים' },
+      'penalty-kick': { name: 'פנדל!', text: 'מלכודות שמתפוצצות בטבעת' },
     },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },

@@ -32,6 +32,7 @@ const WORDS: ShareWords = {
     'slipper-storm': { name: 'סופה' },
     'all-angles': { name: 'זוויות' },
     'offside-line': { name: 'נבדל' },
+    'penalty-kick': { name: 'פנדל' },
   } satisfies Record<EvolvedWeaponId, { name: string }>,
 }
 

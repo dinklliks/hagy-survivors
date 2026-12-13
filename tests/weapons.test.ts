@@ -47,7 +47,7 @@ function throwsOver(run: Run, ms: number, dt: number): number {
 
 describe('the registry', () => {
   it('lists every weapon, each with 5 levels; a partner passive only with an evolved form', () => {
-    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper', 'var', 'flag'])
+    expect(WEAPON_IDS).toEqual(['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty'])
     expect(WEAPON_IDS).toEqual(Object.keys(WEAPONS))
     for (const id of WEAPON_IDS) {
       const def = WEAPONS[id]

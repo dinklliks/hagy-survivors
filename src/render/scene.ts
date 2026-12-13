@@ -703,9 +703,11 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawLoot(ctx, camera, run, dpr, LOOT_SHADOW_FRAME, still)
       drawSteam(ctx, camera, run, still)
       drawFlags(ctx, camera, run, still, false)
+      drawTraps(ctx, camera, run, still, false)
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
       drawFlags(ctx, camera, run, still, true)
+      drawTraps(ctx, camera, run, still, true)
       drawShouts(ctx, camera, run)
       drawBeats(ctx, camera, run, still)
       drawStrikes(ctx, camera, run)
@@ -1277,6 +1279,108 @@ function drawLinesmanFlag(ctx: CanvasRenderingContext2D, sx: number, sy: number,
   ctx.strokeStyle = FLAG_INK
   ctx.lineWidth = Math.max(1, 0.035 * scale)
   ctx.strokeRect(fx, top, w, h)
+}
+
+// ---------- The penalty spot's traps ----------
+
+/** The spot: chalk white on a dark edge, like the flag's line. "פנדל!"'s glows orange round it. */
+const TRAP_SPOT = '#ffffff'
+const TRAP_EDGE = 'rgba(20, 20, 30, 0.45)'
+const KICK_GLOW = 'rgba(255, 122, 61, 0.45)'
+/** The ball: white with black patches, inked like the level-up card's. */
+const SPOT_BALL_WHITE = '#f7f7f2'
+const SPOT_BALL_INK = '#1d1d27'
+/** The burst's ring and its fill. */
+const BURST_RING = 'rgba(255, 150, 70, 0.9)'
+const BURST_FILL = 'rgba(255, 200, 90, 0.25)'
+/** The spot's and the ball's radius as drawn, in metres (the ball sits a little up from the spot's middle). */
+const TRAP_SPOT_RADIUS = 0.3
+const SPOT_BALL_RADIUS = 0.2
+const SPOT_BALL_LIFT = 0.12
+/** ms a dropped trap takes to grow to its size (reduced motion: at once). */
+const TRAP_DROP_IN: Ms = 150
+
+/**
+ * The penalty spot's traps: each a white spot on the ground with a ball on it ("פנדל!"'s in an
+ * orange glow), drawn under the shouters, popping in as dropped and fading at the end of its life;
+ * or (`bursts`) each "פנדל!" burst, a ring growing out to its blast, over the shouters (reduced
+ * motion: the whole ring at once, fading).
+ */
+function drawTraps(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean, bursts: boolean): void {
+  const tr = run.traps
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const burstFull = run.stats.weapons.penalty.kick.burst
+  let saved = false
+  for (let k = 0; k < tr.capacity; k++) {
+    if (tr.alive[k] === 0 || (tr.burst[k] > 0) !== bursts) continue
+    const reach = bursts ? tr.blast[k] : TRAP_SPOT_RADIUS
+    const x = tr.x[k]
+    const y = tr.y[k]
+    if (x + reach < view.minX || x - reach > view.maxX || y + reach < view.minY || y - reach > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const sx = ox + x * scale
+    const sy = oy + y * scale
+    if (bursts) {
+      const t = burstFull > 0 ? Math.min(1, Math.max(0, 1 - tr.burst[k] / burstFull)) : 1
+      const r = tr.blast[k] * scale * (calm ? 1 : 0.35 + 0.65 * t)
+      ctx.globalAlpha = 1 - t * t
+      ctx.beginPath()
+      ctx.arc(sx, sy, r, 0, Math.PI * 2)
+      ctx.fillStyle = BURST_FILL
+      ctx.fill()
+      ctx.strokeStyle = BURST_RING
+      ctx.lineWidth = Math.max(2, 0.14 * scale)
+      ctx.stroke()
+      continue
+    }
+    const grow = flagGrow(tr.life[k], tr.full[k], calm, TRAP_DROP_IN)
+    if (grow <= 0) continue
+    ctx.globalAlpha = flagAlpha(tr.life[k])
+    const spot = TRAP_SPOT_RADIUS * scale * grow
+    if (tr.blast[k] > 0) {
+      ctx.beginPath()
+      ctx.arc(sx, sy, spot * 1.7, 0, Math.PI * 2)
+      ctx.fillStyle = KICK_GLOW
+      ctx.fill()
+    }
+    ctx.beginPath()
+    ctx.arc(sx, sy, spot, 0, Math.PI * 2)
+    ctx.fillStyle = TRAP_SPOT
+    ctx.fill()
+    ctx.strokeStyle = TRAP_EDGE
+    ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+    ctx.stroke()
+    drawSpotBall(ctx, sx, sy - SPOT_BALL_LIFT * scale * grow, SPOT_BALL_RADIUS * scale * grow)
+  }
+  if (saved) ctx.restore()
+}
+
+/** A football at (`sx`, `sy`) CSS px, `r` px round: white, inked, a black patch in the middle. */
+function drawSpotBall(ctx: CanvasRenderingContext2D, sx: number, sy: number, r: number): void {
+  ctx.beginPath()
+  ctx.arc(sx, sy, r, 0, Math.PI * 2)
+  ctx.fillStyle = SPOT_BALL_WHITE
+  ctx.fill()
+  ctx.strokeStyle = SPOT_BALL_INK
+  ctx.lineWidth = Math.max(1, r * 0.16)
+  ctx.stroke()
+  ctx.beginPath()
+  for (let p = 0; p < 5; p++) {
+    const a = -Math.PI / 2 + (p * Math.PI * 2) / 5
+    const px = sx + Math.cos(a) * r * 0.4
+    const py = sy + Math.sin(a) * r * 0.4
+    if (p === 0) ctx.moveTo(px, py)
+    else ctx.lineTo(px, py)
+  }
+  ctx.closePath()
+  ctx.fillStyle = SPOT_BALL_INK
+  ctx.fill()
 }
 
 // ---------- The steam aura ----------

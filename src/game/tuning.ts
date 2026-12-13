@@ -8,6 +8,7 @@ import type {
   BossSpec,
   CardLevel,
   FlagLevel,
+  PenaltyLevel,
   ConeMoveTuning,
   EnemyKindTuning,
   FanRingMoveTuning,
@@ -862,6 +863,35 @@ export const FLAG_TARGET_RANGE = 8
  */
 export const FLAG_LINE_POOL = 32
 
+// ---------- The penalty spot ----------
+
+/**
+ * The penalty spot's 5 levels: every `cooldown` ms it drops a trap where Hagy stands (whether or
+ * not a shouter is near), lying still for `life` ms; at most `count` lie at once (a drop past that
+ * takes the oldest away). The first shouter to step on one takes `damage`, and so do `pierce` more
+ * after it; then it's gone. The crowd walks at Hagy, so the traps he leaves behind him as he walks
+ * are where it steps.
+ */
+export const PENALTY_LEVELS: readonly PenaltyLevel[] = [
+  { damage: 18, cooldown: 1400, count: 2, pierce: 0, life: 7000 },
+  { damage: 22, cooldown: 1300, count: 3, pierce: 0, life: 7500 },
+  { damage: 26, cooldown: 1200, count: 3, pierce: 1, life: 8000 },
+  { damage: 32, cooldown: 1100, count: 4, pierce: 1, life: 8500 },
+  { damage: 40, cooldown: 950, count: 5, pierce: 2, life: 9000 },
+]
+/** A trap's size on the ground, in metres: a body overlapping it (centres closer than the two radii) steps on it. */
+export const PENALTY_RADIUS = 0.4
+/**
+ * Shouters one trap remembers having hit (it hits each once): more than the top level's pierce + 1,
+ * so a trap never forgets one it hit.
+ */
+export const PENALTY_HIT_MEMORY = 4
+/**
+ * Trap slots, allocated once per run: room for the top level's count with the "amount" passive's
+ * top extra, and the "פנדל!" bursts still showing.
+ */
+export const PENALTY_TRAP_POOL = 16
+
 // ---------- Evolutions ----------
 // A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
 // The evolved form keeps the weapon's top level for what isn't listed here, read through
@@ -945,6 +975,15 @@ export const OFFSIDE_DAMAGE = 16
 export const OFFSIDE_LENGTH_SCALE = 1.4
 /** The angle between the two crossing lines, in radians. */
 export const OFFSIDE_ANGLE = Math.PI / 2
+/**
+ * "פנדל!" (penalty spot + luck): the top level's traps (its count, life and cooldown), but the first
+ * shouter to step on one sets it off: it explodes in a ring, and every body within PENALTY_KICK_BLAST
+ * metres of it (bosses and static things too) takes PENALTY_KICK_DAMAGE once. The burst shows for
+ * PENALTY_KICK_BURST ms, setting nothing else off.
+ */
+export const PENALTY_KICK_DAMAGE = 45
+export const PENALTY_KICK_BLAST = 2.2
+export const PENALTY_KICK_BURST: Ms = 350
 
 // ---------- XP and levels ----------
 

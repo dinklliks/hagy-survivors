@@ -507,7 +507,7 @@ export type ChestReward =
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. */
-export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag'
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag' | 'penalty'
 
 /**
  * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
@@ -533,10 +533,17 @@ export type PassiveId =
  * A weapon's evolved form: the red card (bounces between shouters), "שריקת סיום" (a wider ring
  * that pushes back), the sauna (steam's: a wider, hotter aura that slows whoever stands in it), the
  * slipper storm (a ring of big slippers whirling out all round Hagy and back) and "VAR מכל הזוויות"
- * (the VAR's: two longer beams sweeping the whole circle round him) and "קו נבדל" (the flag's: two
- * longer lines crossing ahead of him).
+ * (the VAR's: two longer beams sweeping the whole circle round him), "קו נבדל" (the flag's: two
+ * longer lines crossing ahead of him) and "פנדל!" (the penalty spot's: traps that explode in a ring).
  */
-export type EvolvedWeaponId = 'red-card' | 'final-whistle' | 'sauna' | 'slipper-storm' | 'all-angles' | 'offside-line'
+export type EvolvedWeaponId =
+  | 'red-card'
+  | 'final-whistle'
+  | 'sauna'
+  | 'slipper-storm'
+  | 'all-angles'
+  | 'offside-line'
+  | 'penalty-kick'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {
@@ -603,6 +610,19 @@ export interface FlagLevel extends WeaponLevel {
   /** The line's length, in metres. */
   readonly length: number
   /** How long a line stays, in ms. */
+  readonly life: Ms
+}
+
+/**
+ * One level of the penalty spot (the table is `PENALTY_LEVELS` in tuning.ts): a trap dropped where
+ * Hagy stands every cooldown, lying still until shouters step on it (`damage` each).
+ */
+export interface PenaltyLevel extends WeaponLevel {
+  /** Traps lying at once at most; a drop past it takes the oldest away. */
+  readonly count: number
+  /** Shouters it hits after the first before it's gone (0: the first one sets it off). */
+  readonly pierce: number
+  /** How long a trap lies before it's gone untouched, in ms. */
   readonly life: Ms
 }
 

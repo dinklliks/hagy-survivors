@@ -94,6 +94,7 @@ import type {
 } from './types.ts'
 import { WEAPONS, giveWeapon, shownId, stepWeapons, type OwnedWeapon, type WeaponRegistry } from './weapons.ts'
 import { createFlagLines, stepFlagLines, type FlagLines } from './weapons/flag.ts'
+import { createPenaltyTraps, stepTraps, type PenaltyTraps } from './weapons/penalty.ts'
 import { createVarBeam, stepBeam, type VarBeam } from './weapons/var.ts'
 import { createWhistleWaves, stepWaves, type WhistleWaves } from './weapons/whistle.ts'
 import {
@@ -232,6 +233,8 @@ export interface Run extends LevelProgress {
   readonly beam: VarBeam
   /** The offside flag's standing lines (fixed-size pool, FLAG_LINE_POOL slots). */
   readonly flags: FlagLines
+  /** The penalty spot's traps (fixed-size pool, PENALTY_TRAP_POOL slots). */
+  readonly traps: PenaltyTraps
   /** Shouters silenced so far. */
   kills: number
   /** Hits that cost Hagy health so far (`hurt` events). */
@@ -330,6 +333,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     waves: createWhistleWaves(),
     beam: createVarBeam(),
     flags: createFlagLines(),
+    traps: createPenaltyTraps(),
     kills: 0,
     hitsTaken: 0,
     evolutions: 0,
@@ -464,7 +468,7 @@ export function held(run: Run): boolean {
  * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, ready
  * weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
  * back to Hagy where he stands now), whistle rings grow, the VAR beam turns, the flag's lines
- * count down and tick. Then rage (rage.ts): the weapons' kills fill the meter, a full one starts
+ * count down and tick, the penalty traps count down and go off under whoever steps on them. Then rage (rage.ts): the weapons' kills fill the meter, a full one starts
  * Hagy Mode and its clear, and in Hagy Mode whatever touches him is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
  * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
  * it's on, every token flies to him. Every kill goes through `damageEnemy` into `run.stepKills`;
@@ -488,6 +492,7 @@ function hitCrowd(run: Run, ms: Ms): void {
   stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, hits, run.objects, objectKinds)
   stepBeam(run, ms, kills, hits)
   stepFlagLines(run.flags, run.enemies, run.grid, kinds, run.stats.weapons.flag, ms, kills, hits)
+  stepTraps(run.traps, run.enemies, run.grid, kinds, run.stats.weapons.penalty, ms, kills, hits)
   rollHagiDrop(run.pickups, kills, run.config.pickups)
   stepRage(run, ms, kills)
   stepHagi(run, ms, kills)
@@ -687,6 +692,14 @@ export function runDigest(run: Run): string {
   for (let k = 0; k < fl.capacity; k++) {
     if (fl.alive[k] === 1) {
       parts.push(k, fl.x[k], fl.y[k], fl.ux[k], fl.uy[k], fl.half[k], fl.band[k], fl.life[k], fl.tick[k], fl.damage[k], fl.crossed[k])
+    }
+  }
+  const tr = run.traps
+  parts.push('|', tr.dropped)
+  for (let k = 0; k < tr.capacity; k++) {
+    if (tr.alive[k] === 1) {
+      parts.push(k, tr.x[k], tr.y[k], tr.radius[k], tr.life[k], tr.damage[k], tr.hitsLeft[k], tr.hitCount[k])
+      parts.push(tr.blast[k], tr.burst[k], tr.order[k])
     }
   }
   const t = run.tokens

@@ -197,6 +197,23 @@ const card = (fill: string, angle: number) => `
 const spark = (x: number, y: number, r: number) =>
   `<path d="M${x} ${y - r}l${r * 0.3} ${r * 0.7} ${r * 0.7} ${r * 0.3}-${r * 0.7} ${r * 0.3}-${r * 0.3} ${r * 0.7}-${r * 0.3}-${r * 0.7}-${r * 0.7}-${r * 0.3} ${r * 0.7}-${r * 0.3}z" fill="#fff6c9" />`
 
+/**
+ * A football at (`cx`, `cy`), `r` units round: white, with a black patch in the middle and seams
+ * out to the rim.
+ */
+const football = (cx: number, cy: number, r: number) => {
+  const at = (k: number, d: number) => {
+    const a = -Math.PI / 2 + (k * Math.PI * 2) / 5
+    return `${(cx + Math.cos(a) * d).toFixed(2)} ${(cy + Math.sin(a) * d).toFixed(2)}`
+  }
+  const patch = [0, 1, 2, 3, 4].map((k) => at(k, r * 0.38)).join('L')
+  const seams = [0, 1, 2, 3, 4].map((k) => `M${at(k, r * 0.38)}L${at(k, r)}`).join('')
+  return `
+  <circle cx="${cx}" cy="${cy}" r="${r}" fill="#fff" stroke="${INK}" stroke-width="2.4" />
+  <path d="${seams}" stroke="${INK}" stroke-width="1.5" />
+  <path d="M${patch}z" fill="${INK}" />`
+}
+
 /** The whistle: a silver referee's whistle on its cord, blowing sound rings. */
 const whistle = (rings: string) => `
   ${rings}
@@ -308,6 +325,18 @@ const ICONS: Record<CardIcon, string> = {
     <path d="M34 5h11v8H34zM23 13h11v8H23z" fill="#ffd23f" />
     <path d="M23 5h22v16H23z" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />
     ${spark(9, 11, 5)}`,
+  // The white penalty spot on a patch of grass, the ball on it.
+  penalty: `
+    <ellipse cx="24" cy="37" rx="21" ry="8" fill="#3fae5a" stroke="${INK}" stroke-width="2.2" />
+    <ellipse cx="24" cy="37" rx="10" ry="4" fill="#fff" stroke="${INK}" stroke-width="1.6" />
+    ${football(24, 22, 12)}`,
+  // The ball on its spot inside an orange blast ring, sparks flying.
+  'penalty-kick': `
+    <circle cx="24" cy="26" r="21" fill="rgb(255 122 61 / 0.28)" stroke="#ff7a3d" stroke-width="2.6" stroke-dasharray="5 3" />
+    <ellipse cx="24" cy="37" rx="12" ry="4.5" fill="#fff" stroke="${INK}" stroke-width="1.8" />
+    ${football(24, 23, 11)}
+    ${spark(8, 10, 5)}
+    ${spark(41, 11, 4)}`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />
