@@ -49,6 +49,7 @@ To try it on a phone, run `npm run dev -- --host` and open the address it prints
 - `tests/`: one test file per module, plain Node with injected fakes.
 - `scripts/make-sounds.mjs`: rebuilds the synthesized sounds.
 - `public/manifest.webmanifest` and `public/icons/`: the installed app (portrait, standalone, its `start_url` and `scope` relative, so they follow `BASE_PATH`). `scripts/make-icons.mjs` redraws the icons (a yellow card on the street); replace the PNGs by hand to use other ones.
+- `src/pwa/`: the service worker for offline play. `sw.ts` is built to `sw.js` at the base path (its scope) by the precache plugin in `vite.config.ts`, which writes in front of it the build's file list (`precache.ts` `precacheList`: everything the build writes, public/ included, but the worker, maps, notes and `CNAME`) and its cache, `survivors-<build hash>`. A new build's worker deletes only older `survivors-` caches, never another game's on the same origin. `register.ts` registers it, in a build only.
 
 ## Preview deploy
 

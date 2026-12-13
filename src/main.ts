@@ -29,7 +29,9 @@
 // back, which replaces the save only when the code is whole, ours and not newer. The result screen's
 // share button (share.ts) sends the score card (render/share-card.ts, drawn on a touch device as
 // soon as the run is settled, so the tap never waits) through the phone's share sheet, or copies
-// the text line and the link (laptops, a card not drawn yet, a sheet that won't take it). Each step's events sound their
+// the text line and the link (laptops, a card not drawn yet, a sheet that won't take it). In a
+// build, the service worker (pwa/register.ts, pwa/sw.ts) is registered once the page has loaded,
+// so the next visit plays offline. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -75,6 +77,7 @@ import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { restoreSave } from './progress/savecode.ts'
+import { registerWorker } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
@@ -567,3 +570,10 @@ refresh()
 screens.show(screenFor(loop.status(), run.result))
 screens.setBank(loadSave(defaultStorage()).coins)
 syncMute()
+
+// The service worker, in a build only (the dev server has none), once the page's own loads are done.
+if (import.meta.env.PROD) {
+  const register = () => void registerWorker('serviceWorker' in navigator ? navigator.serviceWorker : undefined, import.meta.env.BASE_URL)
+  if (document.readyState === 'complete') register()
+  else window.addEventListener('load', register, { once: true })
+}
