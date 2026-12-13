@@ -92,7 +92,7 @@ export function payView(pay: ResultPay): { readonly earned: string; readonly ban
  * and the line gives its best time (none yet: just "extra time").
  */
 export function resultView(
-  result: RunResult,
+  result: Pick<RunResult, 'won' | 'place' | 'extra'>,
   record: ExtraRecord | null = null,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
 ): ResultView {
