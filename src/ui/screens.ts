@@ -13,6 +13,8 @@
 // A daily run (game/daily.ts) swaps the tagline for its day and time: when the final boss fell on a
 // win, how long he held on a loss (`dailyResultView`); a line under it gives the first try's bonus
 // and the streak (`setStreak`, from the settled save), or "אימון" for a later try that day.
+// A run at a place's level above 0 (game/levels.ts) says so in a gold line under the tagline,
+// with the level's extra pay ("רמה 3 ברחוב · +60% מטבעות", `placeLevelLine`).
 // Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
 // the coins it paid and how many are in the bank now (`payView`).
 // The start and result screens also have a smaller "חנות" button showing the coins in the bank
@@ -36,7 +38,7 @@
 // countdown takes none, so a thumb can land on the touch pad under it and be ready when the run
 // goes on.
 
-import { CONTENT, type CharactersContent, type PlaceText } from '../content.ts'
+import { CONTENT, type CharactersContent, type LevelWords, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { CharacterId } from '../game/characters.ts'
 import { DAILY_FIRST_BONUS, RESULT_TAP_DELAY } from '../game/tuning.ts'
@@ -50,6 +52,7 @@ import { streakLine } from './daily.ts'
 import { formatClock } from './hud.ts'
 import { installChipView, type InstallOffer } from './install.ts'
 import { createMuteButton } from './mute-button.ts'
+import { levelPayLine } from './places.ts'
 
 export type Screen =
   | { kind: 'start' }
@@ -159,6 +162,22 @@ export function resultView(
     return { won: false, record: false, title: place.beats, tagline: `תוספת זמן.${best}` }
   }
   return { won: false, record: false, title: place.beats, tagline: `הפעם. ${name} עוד יחזור.` }
+}
+
+/**
+ * The result screen's line for a run at a place's level above 0: the level, the place and its
+ * extra pay ("רמה 3 ברחוב · +60% מטבעות"); '' at level 0, for extra time and for a daily run
+ * (both always at level 0).
+ */
+export function placeLevelLine(
+  result: Pick<RunResult, 'place' | 'extra' | 'daily' | 'placeLevel'>,
+  words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
+  levels: LevelWords = CONTENT.levels,
+): string {
+  const n = Math.floor(result.placeLevel)
+  if (result.extra || result.daily !== null || !(n > 0)) return ''
+  const place = words[result.place] ?? words.street
+  return `${levels.level.replaceAll('{n}', String(n))} ${place.in} · ${levelPayLine(n, levels)}`
 }
 
 /** A daily run's lines on the result screen: its day and time, and the bonus and streak or practice. */
@@ -308,6 +327,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       <h2 id="result-title">הרחוב ניצח</h2>
       <p class="screen-tagline result-tagline">הפעם. חאגאי עוד יחזור.</p>
       <p class="result-daily" hidden></p>
+      <p class="result-place-level" hidden></p>
       <dl class="result-stats">
         <div class="result-stat"><dt>זמן</dt><dd class="result-time" dir="ltr">0:00</dd></div>
         <div class="result-stat"><dt>רמה</dt><dd class="result-level">1</dd></div>
@@ -337,6 +357,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const resultTitle = el.querySelector<HTMLElement>('#result-title')!
   const resultTagline = el.querySelector<HTMLElement>('.result-tagline')!
   const resultDaily = el.querySelector<HTMLParagraphElement>('.result-daily')!
+  const resultPlaceLevel = el.querySelector<HTMLParagraphElement>('.result-place-level')!
   const resultTime = el.querySelector<HTMLElement>('.result-time')!
   const resultLevel = el.querySelector<HTMLElement>('.result-level')!
   const resultKills = el.querySelector<HTMLElement>('.result-kills')!
@@ -467,6 +488,8 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         resultDaily.hidden = daily === null
         resultDaily.textContent = daily?.tryLine ?? ''
         resultDaily.classList.toggle('practice', daily?.practice === true)
+        resultPlaceLevel.textContent = placeLevelLine(screen.result)
+        resultPlaceLevel.hidden = resultPlaceLevel.textContent === ''
         resultTime.textContent = formatClock(screen.result.elapsed)
         resultLevel.textContent = String(screen.result.level)
         resultKills.textContent = String(screen.result.kills)

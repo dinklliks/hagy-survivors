@@ -1735,6 +1735,19 @@ body {
   display: none;
 }
 
+/* A run at a place's level above 0 and its extra pay (ui/screens.ts placeLevelLine), in the level picker's gold. */
+.result-place-level {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.result-place-level[hidden] {
+  display: none;
+}
+
 /* An achievement the run just earned, and the starting weapon it opened (ui/screens.ts unlockLines). */
 .result-unlocks {
   display: flex;
