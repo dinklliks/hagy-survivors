@@ -47,6 +47,7 @@ const LOSS: RunResult = {
   evolutions: 0,
   bossesBeaten: 1,
   coins: 0,
+  chests: 0,
   weapons: ['card', 'whistle'],
 }
 const WIN: RunResult = { ...LOSS, won: true, elapsed: 430_000, level: 24, kills: 1500, hitsTaken: 7, evolutions: 2, bossesBeaten: 3 }

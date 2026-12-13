@@ -549,7 +549,12 @@ describe('a seeded full run', () => {
   function play(run: Run, until: Ms): GameEvent[] {
     const out: GameEvent[] = []
     while (run.elapsed < until && run.result === null) {
-      const input = run.choice !== null ? [{ type: 'choose', index: 0 } as const] : []
+      const input =
+        run.chest !== null
+          ? [{ type: 'closeChest' } as const]
+          : run.choice !== null
+            ? [{ type: 'choose', index: 0 } as const]
+            : []
       for (const e of step(run, 50, input, FULL_LIMITS)) if (e.type !== 'kills') out.push(e)
     }
     return out

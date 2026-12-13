@@ -936,6 +936,17 @@ export const FOOD_MIN_MISSING = 1
 /** As drawn: a chest's slow shine sweeps over it once per this-long, in ms (reduced motion: no shine). */
 export const CHEST_SHINE_PERIOD: Ms = 2400
 
+// ---------- The chest's gamble (chest.ts) ----------
+
+/** How many rewards a chest can hold; one draw from the objects' stream picks one (CHEST_WEIGHTS). */
+export const CHEST_SIZES: readonly number[] = [1, 3, 5]
+/** Each size's share of the draw, in CHEST_SIZES' order (they add up to 1). */
+export const CHEST_WEIGHTS: readonly number[] = [0.75, 0.2, 0.05]
+/** The biggest size (the jackpot) also adds this many coins to the run's coins. */
+export const CHEST_JACKPOT_COINS = 50
+/** The size the first chest ever gets, with no draw (`ChestTuning.first`, set from the save in 1.6). */
+export const CHEST_FIRST_SIZE = 3
+
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts
 // `statsFor` folds them into the numbers the weapons and Hagy read, once per pick.

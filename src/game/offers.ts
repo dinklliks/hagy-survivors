@@ -230,10 +230,11 @@ function applyFiller(run: Run, id: FillerId): void {
 
 /**
  * If the XP gathered covers the next level: goes up one level, rolls its cards, opens the choice
- * (`run.choice`) and sends `levelUp`. Returns whether a choice opened.
+ * (`run.choice`) and sends `levelUp`. Returns whether a choice opened. Never while a chest's reel is
+ * open (`run.chest`): the XP waits, and closing the chest (chest.ts `closeChest`) opens it.
  */
 export function openChoice(run: Run): boolean {
-  if (run.choice !== null || !levelUp(run, run.config.xp)) return false
+  if (run.choice !== null || run.chest !== null || !levelUp(run, run.config.xp)) return false
   const offers = rollOffers(run)
   run.choice = { level: run.level, offers }
   run.events.push({ type: 'levelUp', level: run.level, offers })

@@ -7,8 +7,8 @@
 //   `foodMinMissing` health is missing.
 // - A magnet sets every resting "שקט" token on the street flying to him (`vacuumXp`) and sends
 //   `magnet`. It moves no food.
-// - A chest gives what chest.ts `openChest` picks (an evolution, a level, health, or coins) and
-//   sends `chest`. It always opens.
+// - A chest gives what chest.ts `openChest` picks (1, 3 or 5 rewards: evolutions, levels, health
+//   or coins) and sends `chest`. It always opens, at most one a step (a second waits on the ground).
 //
 // The items live in one small fixed pool of typed arrays; nothing here allocates per frame (an
 // event object per heal is fine: a few a minute).
@@ -167,9 +167,11 @@ const MAGNET: GameEvent = { type: 'magnet' }
  * - food is eaten when at least `foodMinMissing` health is missing: he gets `foodHeal` back (capped
  *   at max health) and `heal` is sent; otherwise it stays;
  * - a magnet is picked up: every resting token flies to him and `magnet` is sent;
- * - a chest is opened (chest.ts `openChest`): it always has something to give.
- *   This runs before the tokens' turn, so a level-up later in the step rolls its cards after the
- *   chest's reward; and never while a choice is open (`step` returns before it).
+ * - a chest is opened (chest.ts `openChest`, with its reel): it always has something to give. At
+ *   most one opens a step; another under him waits on the ground for a later step.
+ *   This runs before the tokens' turn, so a level-up later in the step waits for the chest to
+ *   close and rolls its cards after the chest's rewards; and never while a choice or a chest is
+ *   open (`step` returns before it).
  */
 export function stepLoot(run: Run): void {
   const l = run.loot
@@ -177,6 +179,7 @@ export function stepLoot(run: Run): void {
   const hagy = run.hagy
   const reach = run.stats.hagy.radius + tuning.radius
   const reach2 = reach * reach
+  let opened = false
   for (let i = 0; i < l.capacity; i++) {
     if (l.alive[i] === 0) continue
     const dx = l.x[i] - hagy.x
@@ -195,7 +198,8 @@ export function stepLoot(run: Run): void {
       l.alive[i] = 0
       vacuumXp(run.tokens, run.config.xp)
       run.events.push(MAGNET)
-    } else if (l.kind[i] === LOOT_CHEST) {
+    } else if (l.kind[i] === LOOT_CHEST && !opened) {
+      opened = true
       openChest(run, l.x[i], l.y[i])
       l.alive[i] = 0
     }

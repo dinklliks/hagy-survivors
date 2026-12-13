@@ -23,6 +23,7 @@ const RESULT: RunResult = {
   evolutions: 0,
   bossesBeaten: 0,
   coins: 12,
+  chests: 0,
   weapons: [],
 }
 const CHOICE: Choice = {

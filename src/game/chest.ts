@@ -1,6 +1,9 @@
 // What an opened chest gives. Every mini-boss leaves one where it fell (bosses.ts); Hagy opens it
-// by walking over it (loot.ts `stepLoot`). The run doesn't pause and no choice opens: the chest
-// picks for him, in this order:
+// by walking over it (loot.ts `stepLoot`). First its size: how many rewards it holds, one draw
+// from the objects' stream over `ChestTuning.sizes` by their `weights` (no draw, CHEST_FIRST_SIZE,
+// for the first chest of a run with `first`, which the save sets until a chest has ever been
+// opened). Then that many rewards, each picked after the one before was given (so what is left to
+// level is checked each time), in this order:
 //
 // 1. a ready evolution (the first of `readyEvolutions`, in the order he got the weapons; no draw),
 //    applied through `applyOffer` like the card, so the weapon is used at once and `evolve` is sent;
@@ -14,13 +17,36 @@
 //    chest always opens: it never stays on the ground.
 //
 // After 1 or 2 the run's numbers are recomputed (`run.stats = statsFor(run)`), as after a pick.
-// Opening sends `{ type: 'chest', reward, x, y }` (where the chest lay) after what the reward itself sent.
+// The biggest size is the jackpot: its `jackpotCoins` go to the run's coins as well. Opening sends
+// `{ type: 'chest', size, rewards, jackpot, x, y, reel }` (where the chest lay) after what the
+// rewards themselves sent. With its reel, the run then holds (`run.chest`, run.ts `held`) until a
+// `closeChest`, which lets a level-up reached meanwhile open its cards (`openChoice` waits for it).
 
-import { applyOffer, readyEvolutions } from './offers.ts'
+import { applyOffer, openChoice, readyEvolutions } from './offers.ts'
 import { statsFor } from './passives.ts'
 import type { Run } from './run.ts'
+import { CHEST_FIRST_SIZE, CHEST_JACKPOT_COINS, CHEST_SIZES, CHEST_WEIGHTS } from './tuning.ts'
 import type { ChestReward } from './types.ts'
 import { topLevel } from './weapons.ts'
+
+/** The chest's numbers a run reads (`RunConfig.chest`), so the save and later luck can pass changed copies. */
+export interface ChestTuning {
+  /** How many rewards a chest can hold, smallest first; the last (the biggest) is the jackpot. */
+  readonly sizes: readonly number[]
+  /** Each size's share of the draw, in `sizes`' order. */
+  readonly weights: readonly number[]
+  /** Coins the jackpot adds to the run's coins, on top of its rewards. */
+  readonly jackpotCoins: number
+  /** The run's first chest holds CHEST_FIRST_SIZE, with no draw (the first chest ever, from the save). */
+  readonly first: boolean
+}
+
+export const CHEST_TUNING: ChestTuning = {
+  sizes: CHEST_SIZES,
+  weights: CHEST_WEIGHTS,
+  jackpotCoins: CHEST_JACKPOT_COINS,
+  first: false,
+}
 
 /** A chest's one level on a weapon or passive he holds (also the card that would give it). */
 export type ChestLevel = Extract<ChestReward, { kind: 'weapon' | 'passive' }>
@@ -65,11 +91,24 @@ export function chestReward(run: Run): ChestReward {
 }
 
 /**
- * Opens a chest lying at (`x`, `y`; Hagy's feet if not given): decides its reward (`chestReward`),
- * gives it and sends `chest` with that place. Returns the reward.
+ * The size of the chest opened now: CHEST_FIRST_SIZE with no draw for the run's first chest with
+ * `first`, otherwise one draw from the objects' stream over `sizes` by `weights`.
  */
-export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy.y): ChestReward {
-  const reward = chestReward(run)
+export function chestSize(run: Run): number {
+  const tuning = run.config.chest
+  if (tuning.first && run.chestsOpened === 0) return CHEST_FIRST_SIZE
+  let total = 0
+  for (const w of tuning.weights) total += w
+  let roll = run.objects.rng.next() * total
+  for (let k = 0; k < tuning.sizes.length; k++) {
+    roll -= tuning.weights[k] ?? 0
+    if (roll < 0) return tuning.sizes[k]
+  }
+  return tuning.sizes[tuning.sizes.length - 1]
+}
+
+/** Gives one reward (what `chestReward` picked), sending what it sends. */
+function giveReward(run: Run, reward: ChestReward): void {
   switch (reward.kind) {
     case 'evolve':
       applyOffer(run, { kind: 'evolve', id: reward.weapon })
@@ -90,6 +129,44 @@ export function openChest(run: Run, x: number = run.hagy.x, y: number = run.hagy
       run.coins += reward.amount
       break
   }
-  run.events.push({ type: 'chest', reward, x, y })
-  return reward
+}
+
+/**
+ * Opens a chest lying at (`x`, `y`; Hagy's feet if not given): draws its size (`chestSize`), gives
+ * that many rewards one after another (`chestReward` each time), adds the jackpot's coins for the
+ * biggest size, counts it (`run.chestsOpened`) and sends `chest` with that place. With `reel`, the
+ * run then holds on it (`run.chest`) until `closeChest`. Returns the rewards, in order.
+ */
+export function openChest(
+  run: Run,
+  x: number = run.hagy.x,
+  y: number = run.hagy.y,
+  reel: boolean = true,
+): readonly ChestReward[] {
+  const { sizes, jackpotCoins } = run.config.chest
+  const size = chestSize(run)
+  const rewards: ChestReward[] = []
+  for (let k = 0; k < size; k++) {
+    const reward = chestReward(run)
+    giveReward(run, reward)
+    rewards.push(reward)
+  }
+  const jackpot = sizes.length > 0 && size === sizes[sizes.length - 1]
+  if (jackpot) run.coins += jackpotCoins
+  run.chestsOpened++
+  run.events.push({ type: 'chest', size, rewards, jackpot, x, y, reel })
+  if (reel) run.chest = { size, rewards }
+  return rewards
+}
+
+/**
+ * Closes the open chest's reel: the run goes on, and a level-up its tokens reached while it was
+ * open opens now (`openChoice`), so the cards follow the chest. Returns false (and changes
+ * nothing) when no chest is open.
+ */
+export function closeChest(run: Run): boolean {
+  if (run.chest === null) return false
+  run.chest = null
+  openChoice(run)
+  return true
 }

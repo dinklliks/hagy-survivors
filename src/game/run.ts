@@ -4,7 +4,7 @@
 // XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
 // calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave and the bosses' chests (loot.ts, chest.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
 // (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended, and the counts its summary
-// reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found).
+// reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found, chests opened).
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts) and a letter of The Choir's rings. A fans' bus that goes down splits into its fans
@@ -12,12 +12,14 @@
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
 // Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
-// advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again. With
+// advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again. A chest
+// opened with its reel holds the run the same way (chest.ts) until a `closeChest`. With
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
 
 import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
 import { splitFallen } from './bus.ts'
+import { CHEST_TUNING, closeChest, type ChestTuning } from './chest.ts'
 import {
   CHOIR_TUNING,
   burstLetters,
@@ -72,12 +74,14 @@ import {
 import { CRIT_CHANCE, CRIT_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
 import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
+  ChestReward,
   Choice,
   EnemyKindTuning,
   GameEvent,
   InputAction,
   KillsEvent,
   Ms,
+  OpenChest,
   PlaceId,
   RunResult,
   StepInput,
@@ -137,6 +141,8 @@ export interface RunConfig {
   readonly objects: ObjectTuning
   /** Food, magnets and chests on the ground: how many of each may lie there, the reach, food's heal. */
   readonly loot: LootTuning
+  /** The chest's sizes, their weights, the jackpot's coins, and whether the run's first chest holds 3. */
+  readonly chest: ChestTuning
   /** Coming back at health 0: how many times a run may (the shop's revive), with how much health, the clear. */
   readonly revive: ReviveTuning
   /** The chance a weapon hit is critical (hits.ts), before what the run adds (`run.stats.critChance`). */
@@ -159,6 +165,7 @@ export const RUN_CONFIG: RunConfig = {
   choir: CHOIR_TUNING,
   objects: OBJECT_TUNING,
   loot: LOOT_TUNING,
+  chest: CHEST_TUNING,
   revive: REVIVE_TUNING,
   critChance: CRIT_CHANCE,
 }
@@ -209,8 +216,10 @@ export interface Run extends LevelProgress {
   evolutions: number
   /** Bosses gone down so far (bosses.ts `stepBosses`; The Choir here). */
   bossesBeaten: number
-  /** Coins found so far (the coins filler, a chest's coins); the run's pay is added when it ends (progress/economy.ts). */
+  /** Coins found so far (the coins filler, a chest's coins and jackpot); the run's pay is added when it ends (progress/economy.ts). */
   coins: number
+  /** Chests opened so far (chest.ts `openChest`). */
+  chestsOpened: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
   /**
@@ -253,6 +262,8 @@ export interface Run extends LevelProgress {
   readonly loot: Loot
   /** The open level-up (its 3 cards), or `null` while the run goes on. */
   choice: Choice | null
+  /** The chest whose reel is open (its size and rewards, already given), or `null`; the run holds while it is set. */
+  chest: OpenChest | null
   /** Rerolls of the level-up's cards left this run (`config.offers.rerolls` at the start). */
   rerolls: number
   /** Revives left this run (`config.revive.count` at the start). */
@@ -294,6 +305,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     evolutions: 0,
     bossesBeaten: 0,
     coins: 0,
+    chestsOpened: 0,
     stepKills: createKillsEvent(),
     stepHits: createHitsEvent(createRng((seed ^ CRIT_SEED_MIX) >>> 0), stats.critChance),
     stepXp: { type: 'xp', amount: 0 },
@@ -309,6 +321,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     objects: createStreetObjects(seed),
     loot: createLoot(),
     choice: null,
+    chest: null,
     rerolls: config.offers.rerolls,
     revives: config.revive.count,
     move: { x: 0, y: 0 },
@@ -332,22 +345,29 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
  * a reroll left); one counts per step, and none after that step's pick, so it never rolls a
  * choice the player hasn't seen. If the pick leaves no choice open, the step goes on with its
  * time as usual.
+ *
+ * While a chest's reel is open (`run.chest`) the run holds the same way (`held`). A `closeChest`
+ * closes it and opens a level-up reached meanwhile; a `choose` or `reroll` after it in the same
+ * step doesn't count, so neither touches cards the player hasn't seen.
  */
 export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): readonly GameEvent[] {
   run.events.length = 0
   if (run.result !== null) return run.events
   let picked = false
   let rerolled = false
+  let closed = false
   for (const action of input) {
     if (action.type === 'choose') {
-      if (!picked && run.choice !== null) picked = chooseOffer(run, action.index)
+      if (!picked && !closed && run.choice !== null) picked = chooseOffer(run, action.index)
     } else if (action.type === 'reroll') {
-      if (!picked && !rerolled) rerolled = rerollChoice(run)
+      if (!picked && !rerolled && !closed) rerolled = rerollChoice(run)
+    } else if (action.type === 'closeChest') {
+      if (!closed) closed = closeChest(run)
     } else {
       applyAction(run, action)
     }
   }
-  if (run.choice !== null) return run.events
+  if (held(run)) return run.events
 
   const ms = Math.min(MAX_FRAME_STEP, Math.max(0, dt))
   if (ms > 0) {
@@ -386,10 +406,18 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     // After the objects broke (their drops are down), before the tokens move (a magnet's fly now).
     stepLoot(run)
     pickUpXp(run, ms)
-    // A level-up freezes the street right there: the rest of the step waits for the pick.
-    if (run.choice === null) hurtHagy(run, ms)
+    // A level-up or a chest's reel freezes the street right there: the rest of the step waits.
+    if (!held(run)) hurtHagy(run, ms)
   }
   return run.events
+}
+
+/**
+ * Whether the run is held, advancing nothing until the player acts: a level-up's cards are open
+ * (`run.choice`) or a chest's reel is (`run.chest`).
+ */
+export function held(run: Run): boolean {
+  return run.choice !== null || run.chest !== null
 }
 
 /**
@@ -510,11 +538,12 @@ export function runResult(run: Run, won: boolean): RunResult {
     evolutions: run.evolutions,
     bossesBeaten: run.bossesBeaten,
     coins: run.coins,
+    chests: run.chestsOpened,
     weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
   }
 }
 
-/** Applies a `move` or `releaseAll` (a `choose` or `reroll` goes through `step`, which allows one per step). */
+/** Applies a `move` or `releaseAll` (a `choose`, `reroll` or `closeChest` goes through `step`, which allows one per step). */
 function applyAction(run: Run, action: InputAction): void {
   switch (action.type) {
     case 'move': {
@@ -531,6 +560,7 @@ function applyAction(run: Run, action: InputAction): void {
       break
     case 'choose':
     case 'reroll':
+    case 'closeChest':
       break
   }
 }
@@ -619,8 +649,24 @@ export function runDigest(run: Run): string {
   const st = run.stats
   parts.push('|', st.extraCards, st.areaScale, st.speedScale, st.regen, st.hagy.maxSpeed)
   parts.push(st.damageScale, st.cooldownScale, st.pickupScale, st.xp.pickupRadius)
-  parts.push('|', run.rerolls, run.revives)
+  parts.push('|', run.rerolls, run.revives, run.chestsOpened)
+  if (run.chest === null) parts.push('|', 'no chest')
+  else parts.push('|', 'chest', run.chest.size, ...run.chest.rewards.map(rewardKey))
   if (run.choice === null) parts.push('|', 'no choice')
   else parts.push('|', 'choice', run.choice.level, ...run.choice.offers.map(offerKey))
   return parts.join(' ')
+}
+
+/** A chest reward as a short string, for `runDigest`. */
+function rewardKey(reward: ChestReward): string {
+  switch (reward.kind) {
+    case 'evolve':
+      return `evolve:${reward.weapon}`
+    case 'weapon':
+    case 'passive':
+      return `${reward.kind}:${reward.id}:${reward.level}`
+    case 'health':
+    case 'coins':
+      return `${reward.kind}:${reward.amount}`
+  }
 }

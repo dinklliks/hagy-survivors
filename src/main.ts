@@ -9,8 +9,9 @@
 // events and the health bar follows the run. The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
 // follows the run (The Choir's too, in the same row). A chest opened (`chest`) puts up its gold
-// banner for a level or an evolution (a longer, larger one); its health shows only as the heal
-// sign. A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
+// banner for its first reward, a level or an evolution (a longer, larger one); its health shows
+// only as the heal sign. Until the reel (task 1.5) is on screen, a chest that holds the run is
+// closed at once on the next step (`closeChest`), so the cards of a level-up follow it. A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
 // "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Either way, right then and only
 // then, the run is settled into the save (progress/economy.ts: its coins, the lifetime stats, one
@@ -203,7 +204,11 @@ const loop = createLoop(
       else if (event.type === 'levelUp') offerCards()
       else if (event.type === 'reroll') showCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
-      else if (event.type === 'chest') showChestBanner(event.reward)
+      else if (event.type === 'chest') {
+        // Until the reel shows it (1.5): the first reward's banner, and the chest closes right away.
+        showChestBanner(event.rewards[0])
+        if (event.reel) loop.input({ type: 'closeChest' })
+      }
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
   },
@@ -356,7 +361,8 @@ function showBanner(event: Extract<GameEvent, { type: 'wave' | 'bossWarning' }>)
 }
 
 /** What a chest gave: a level's banner, or an evolution's longer, larger one; none for health. */
-function showChestBanner(reward: ChestReward): void {
+function showChestBanner(reward: ChestReward | undefined): void {
+  if (reward === undefined) return
   const view = chestBanner(reward, CONTENT.cards, CONTENT.chest)
   if (view !== null) hud.banner(view, run.elapsed, view.grand === true ? CHEST_EVOLVE_BANNER : CHEST_BANNER)
 }

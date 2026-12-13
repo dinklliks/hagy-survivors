@@ -70,6 +70,7 @@ const EXTRA_LOSS: RunResult = {
   evolutions: 3,
   bossesBeaten: 3,
   coins: 0,
+  chests: 0,
   weapons: ['card'],
 }
 

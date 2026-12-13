@@ -30,6 +30,7 @@ const WIN: RunResult = {
   evolutions: 2,
   bossesBeaten: 3,
   coins: 30,
+  chests: 0,
   weapons: ['red-card', 'final-whistle'],
 }
 const LOSS: RunResult = { ...WIN, won: false, elapsed: 200_000, bossesBeaten: 1 }

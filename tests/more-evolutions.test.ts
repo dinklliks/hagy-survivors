@@ -190,7 +190,7 @@ describe('the three new pairs', () => {
   it('a chest gives each one when it is ready', () => {
     for (const [weapon, partner, evolved] of PAIRS) {
       const run = holding(weapon, [[partner, 2]])
-      expect(openChest(run)).toEqual({ kind: 'evolve', weapon, evolved })
+      expect(openChest(run)[0]).toEqual({ kind: 'evolve', weapon, evolved })
       expect(run.weapons[0].evolved).toBe(true)
       expect(run.events).toContainEqual({ type: 'evolve', weapon, evolved })
     }

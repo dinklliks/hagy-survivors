@@ -305,6 +305,15 @@ export interface Choice {
   readonly offers: readonly Offer[]
 }
 
+/**
+ * A chest opened with its reel (chest.ts `openChest`): its size and the rewards it already gave,
+ * in order. The run holds while it is open, until a `closeChest`.
+ */
+export interface OpenChest {
+  readonly size: number
+  readonly rewards: readonly ChestReward[]
+}
+
 // ---------- Input ----------
 
 /** What the player did since the last step, in order. */
@@ -317,6 +326,8 @@ export type InputAction =
   | { type: 'choose'; index: 0 | 1 | 2 }
   /** Roll the open level-up's 3 cards again (only with a reroll left this run; offers.ts `rerollChoice`). */
   | { type: 'reroll' }
+  /** Close the open chest's reel (chest.ts `closeChest`): the run goes on, or a level-up reached meanwhile opens. */
+  | { type: 'closeChest' }
 
 export type StepInput = readonly InputAction[]
 
@@ -345,8 +356,10 @@ export interface RunResult {
   readonly evolutions: number
   /** Bosses that went down (the mini-bosses and The Choir). */
   readonly bossesBeaten: number
-  /** Coins found during the run (the coins filler, a chest with nothing else to give), before the run's own pay. */
+  /** Coins found during the run (the coins filler, a chest's coins and its jackpot), before the run's own pay. */
   readonly coins: number
+  /** Chests he opened. */
+  readonly chests: number
   /** The weapons he held, by id, in the order he got them (an evolved one by its evolved id). */
   readonly weapons: readonly (WeaponId | EvolvedWeaponId)[]
 }
@@ -473,11 +486,20 @@ export type GameEvent =
   /** Hagy walked over a magnet: every resting "שקט" token on the street flies to him. */
   | { type: 'magnet' }
   /**
-   * Hagy opened a chest a mini-boss left at (`x`, `y`): `reward` is what it gave. Sent after what
-   * the reward itself sends (`evolve` for an evolution, `heal` from `chest` for health). The run
-   * doesn't pause and no choice opens. One made per chest.
+   * Hagy opened a chest that lay at (`x`, `y`): it held `size` rewards, all already given, in
+   * order (`rewards`); `jackpot` for the biggest size (its coins are added too). Sent after what
+   * the rewards themselves send (`evolve` for an evolution, `heal` from `chest` for health). With
+   * `reel` the run holds (`run.chest`) until a `closeChest`. One made per chest.
    */
-  | { type: 'chest'; reward: ChestReward; x: number; y: number }
+  | {
+      type: 'chest'
+      size: number
+      rewards: readonly ChestReward[]
+      jackpot: boolean
+      x: number
+      y: number
+      reel: boolean
+    }
   /**
    * The run is over (`run.result` holds the same result); from now on `step` changes nothing.
    * `result.won` is true when The Choir went down, false when Hagy's health ran out.

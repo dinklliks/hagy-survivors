@@ -354,7 +354,7 @@ describe('emitEvents', () => {
 
   it('gold confetti where an opened chest lay (not round Hagy), with no tint or shake of its own', () => {
     const system = createParticles()
-    const opened: GameEvent = { type: 'chest', reward: { kind: 'weapon', id: 'card', level: 2 }, x: 9, y: 5 }
+    const opened: GameEvent = { type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 2 }], jackpot: false, x: 9, y: 5, reel: true }
     emitEvents(system, [opened], AT, FULL, Math.random)
     expect(liveCount(system)).toBe(burstSize('chest', FULL))
     for (const p of live(system)) {
@@ -370,7 +370,7 @@ describe('emitEvents', () => {
     const system = createParticles()
     const events: GameEvent[] = [
       { type: 'evolve', weapon: 'card', evolved: 'red-card' },
-      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' }, x: 9, y: 5 },
+      { type: 'chest', size: 1, rewards: [{ kind: 'evolve', weapon: 'card', evolved: 'red-card' }], jackpot: false, x: 9, y: 5, reel: true },
     ]
     emitEvents(system, events, AT, FULL, Math.random)
     expect(liveCount(system)).toBe(burstSize('evolve', FULL) + burstSize('chest', FULL))
@@ -410,7 +410,7 @@ describe('emitEvents', () => {
       { type: 'hagiEnd' },
       { type: 'wave', wave: 1, arrives: null },
       { type: 'bossWarning', boss: 'choir', lead: 3000 },
-      { type: 'runOver', result: { won: false, place: 'street', extra: false, elapsed: 1000, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, weapons: [] } },
+      { type: 'runOver', result: { won: false, place: 'street', extra: false, elapsed: 1000, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, chests: 0, weapons: [] } },
     ]
     emitEvents(system, quiet, AT, FULL, half)
     emitEvents(system, [], AT, FULL, half)

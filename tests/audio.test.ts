@@ -162,6 +162,7 @@ describe('slotsForStep', () => {
     evolutions: 0,
     bossesBeaten: 0,
     coins: 0,
+    chests: 0,
     weapons: ['card'],
   })
 
@@ -184,7 +185,7 @@ describe('slotsForStep', () => {
       [{ type: 'runOver', result: result(false) }, 'lose'],
       [{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }, 'break'],
       [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }, 'eat'],
-      [{ type: 'chest', reward: { kind: 'weapon', id: 'card', level: 3 }, x: 1, y: 2 }, 'chest'],
+      [{ type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 3 }], jackpot: false, x: 1, y: 2, reel: true }, 'chest'],
       [{ type: 'reroll', level: 2, offers: [] }, 'level-up'],
       [{ type: 'revive', health: 50, cleared: 4, radius: 3 }, 'rage'],
     ]
@@ -215,17 +216,17 @@ describe('slotsForStep', () => {
   it('a chest sounds `chest` whatever it gives; the heal it gives is silent under it', () => {
     const health: GameEvent[] = [
       { type: 'heal', amount: 30, health: 80, from: 'chest', look: null },
-      { type: 'chest', reward: { kind: 'health', amount: 30 }, x: 1, y: 2 },
+      { type: 'chest', size: 1, rewards: [{ kind: 'health', amount: 30 }], jackpot: false, x: 1, y: 2, reel: true },
     ]
     expect(slotsForStep(health)).toEqual(['chest'])
     expect(slotsForStep([{ type: 'heal', amount: 30, health: 80, from: 'chest', look: null }])).toEqual([])
-    expect(slotsForStep([{ type: 'chest', reward: { kind: 'passive', id: 'legs', level: 2 }, x: 1, y: 2 }])).toEqual([
+    expect(slotsForStep([{ type: 'chest', size: 1, rewards: [{ kind: 'passive', id: 'legs', level: 2 }], jackpot: false, x: 1, y: 2, reel: true }])).toEqual([
       'chest',
     ])
     // An evolution from a chest: the evolve's own sound, then the chest's.
     const evolution: GameEvent[] = [
       { type: 'evolve', weapon: 'card', evolved: 'red-card' },
-      { type: 'chest', reward: { kind: 'evolve', weapon: 'card', evolved: 'red-card' }, x: 1, y: 2 },
+      { type: 'chest', size: 1, rewards: [{ kind: 'evolve', weapon: 'card', evolved: 'red-card' }], jackpot: false, x: 1, y: 2, reel: true },
     ]
     expect(slotsForStep(evolution)).toEqual(['evolve', 'chest'])
   })
