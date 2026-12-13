@@ -27,7 +27,9 @@
 // best when longer, the result screen marking a new record. The places screen also shows the weapon
 // the run starts with and opens the starting-weapon picker (ui/start-weapon.ts): the card, or any
 // weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
-// is saved and every new run starts with it alone. Once the street is won, the places screen's
+// is saved and every new run starts with it alone. Beside it, the character the run is played as
+// opens the character picker (ui/characters.ts): Hagy, or a referee a place's win opened
+// (progress/characters.ts); his pick is saved and may set the starting weapon to his own. Once the street is won, the places screen's
 // "המשחק של היום" opens the daily game's panel (ui/daily.ts): its play starts the day's run
 // (`startDaily`: the day's key taken right then, the try marked in the save, the day's seed and its
 // config from game/daily.ts, no upgrades, Hagy with the weapon picked there); the run keeps that key,
@@ -107,7 +109,7 @@ import type { ExtraRecord } from './progress/records.ts'
 import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
-import { characterFor } from './progress/characters.ts'
+import { characterFor, pickCharacter } from './progress/characters.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
@@ -128,6 +130,7 @@ import {
 import { createRotateOverlay } from './ui/rotate.ts'
 import { chestReelView, createChestReel, type ChestReelView } from './ui/chest-reel.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
+import { charactersView, createCharacters } from './ui/characters.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createDaily, dailyView } from './ui/daily.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
@@ -280,9 +283,14 @@ const settings = createSettings({
 })
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
-const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onDaily: openDaily, onClose: closePlaces })
+const places = createPlaces(
+  { onPick: pickPlace, onExtra: pickExtra, onCharacter: openCharacters, onWeapon: openWeapons, onDaily: openDaily, onClose: closePlaces },
+  undefined,
+  facePhoto,
+)
 const daily = createDaily({ onPlay: startDaily, onClose: closeDaily })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
+const characters = createCharacters({ onPick: pickCharacterFor, onClose: closeCharacters }, facePhoto)
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll, onBlock: block })
 const chestReel = createChestReel(
   { onClose: closeChest, onLand: landChest },
@@ -304,6 +312,7 @@ app.append(
   iosInstall.el,
   places.el,
   weapons.el,
+  characters.el,
   daily.el,
   rotate.el,
 )
@@ -557,6 +566,7 @@ function openPlaces(): void {
 }
 
 function closePlaces(): void {
+  closeCharacters()
   closeWeapons()
   closeDaily()
   screens.el.inert = false
@@ -584,6 +594,30 @@ function pickWeapon(id: WeaponId): void {
   const picked = pickStartWeapon(defaultStorage(), id)
   places.setWeapon(startWeaponFor(picked.save))
   closeWeapons()
+}
+
+// ---------- Character ----------
+
+/** Over the places screen, which stops taking taps and keys until it closes. */
+function openCharacters(): void {
+  places.el.inert = true
+  characters.show(charactersView(loadSave(defaultStorage())))
+}
+
+function closeCharacters(): void {
+  places.el.inert = false
+  characters.show(null)
+}
+
+/**
+ * An open character was picked: saved as the one played, the places screen shows him and the
+ * starting weapon (his pick may have set it to his own). A pick that couldn't be saved changes nothing.
+ */
+function pickCharacterFor(id: CharacterId): void {
+  const picked = pickCharacter(defaultStorage(), id)
+  places.setCharacter(characterFor(picked.save))
+  places.setWeapon(startWeaponFor(picked.save))
+  closeCharacters()
 }
 
 /** An open place was picked: the run starts there. */
@@ -716,12 +750,13 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop, the settings, the install steps, the weapon picker, the daily panel or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the settings, the install steps, the weapon or character picker, the daily panel or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
   else if (settings.isOpen()) closeSettings()
   else if (iosInstall.isOpen()) closeIosInstall()
   else if (weapons.isOpen()) closeWeapons()
+  else if (characters.isOpen()) closeCharacters()
   else if (daily.isOpen()) closeDaily()
   else if (places.isOpen()) closePlaces()
   else if (loop.status().kind === 'paused') resume()

@@ -3382,6 +3382,22 @@ body {
   opacity: 0.7;
 }
 
+/* The character's button (ui/characters.ts) and the weapon's side by side, under the title; on a
+   narrow phone the weapon's wraps under the character's. The character's is the same pill with his
+   face in place of the weapon's drawing. */
+.places-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.places-character-face {
+  border-radius: 50%;
+}
+
 /* The daily game's button (ui/daily.ts), under the title once the street is won: a full-width gold
    pill with a calendar, so the day's game is the first thing on the places screen. */
 .places-daily {
@@ -3839,6 +3855,17 @@ body {
 
 .sw-close {
   margin-top: 2px;
+}
+
+/* The character picker (ui/characters.ts) is the same layer and rows, with his face in the
+   drawing's place; a locked one's line and lock both show. */
+.ch-face {
+  width: 44px;
+  height: 44px;
+}
+
+.ch-row.locked .ch-face {
+  filter: grayscale(1) brightness(0.6);
 }
 
 /* ---------- Settings (ui/settings.ts) ---------- */

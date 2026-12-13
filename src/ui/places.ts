@@ -4,8 +4,9 @@
 // starts the run there; a locked one is greyed, with a lock and what it needs ("נפתח אחרי ניצחון
 // ברחוב"). Under a place already won, a slim "תוספת זמן" button starts its extra time (no Choir,
 // played for time) and shows the place's best time there. Under the title, a button shows the
-// weapon the run starts with ("יוצאים עם: כרטיס צהוב") and opens the starting-weapon picker
-// (ui/start-weapon.ts). Once the street is won, a gold "המשחק של היום" button at the top opens the
+// character the run is played as (his face and name) and opens the character picker
+// (ui/characters.ts), and beside it a button shows the weapon the run starts with ("יוצאים עם:
+// כרטיס צהוב") and opens the starting-weapon picker (ui/start-weapon.ts). Once the street is won, a gold "המשחק של היום" button at the top opens the
 // daily game's panel (ui/daily.ts). "חזרה" or Esc goes back to the screen it came from.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
@@ -14,11 +15,14 @@
 
 import { CONTENT, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
+import type { CharacterId } from '../game/characters.ts'
 import { PLACE_IDS } from '../game/places.ts'
 import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
+import { characterFor } from '../progress/characters.ts'
 import { bestExtra } from '../progress/records.ts'
-import type { Save } from '../progress/save.ts'
+import { DEFAULT_CHARACTER, type Save } from '../progress/save.ts'
 import { dailyOpen, extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { paintFace, type FacePhoto } from './characters.ts'
 import { formatClock } from './hud.ts'
 import { weaponIconHtml } from './start-weapon.ts'
 
@@ -45,6 +49,8 @@ export interface PlacesView {
   readonly current: PlaceId | null
   /** Whether the daily game's button shows (the street won). */
   readonly daily: boolean
+  /** The character the next run is played as, on the button under the title. */
+  readonly character: CharacterId
 }
 
 /** What opens a place: winning the one before it, in that place's words. */
@@ -59,10 +65,11 @@ export function extraLabel(best: Ms): string {
 
 /**
  * The places screen for a save: a row per place in order, each won one with its extra time and
- * best (a save without `bestExtra` has none); `current` is the place last played.
+ * best (a save without `bestExtra` has none); `current` is the place last played; `character` the
+ * one picked while open (a save without the pick: Hagy).
  */
 export function placesView(
-  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra'>>,
+  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character'>>,
   current: PlaceId | null = null,
   order: readonly PlaceId[] = PLACE_IDS,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
@@ -82,7 +89,12 @@ export function placesView(
     }
   })
   const known = current !== null && rows.some((r) => r.id === current && r.open)
-  return { rows, current: known ? current : null, daily: dailyOpen(save) }
+  const character = characterFor({
+    placesWon: save.placesWon,
+    characters: save.characters ?? [],
+    character: save.character ?? DEFAULT_CHARACTER,
+  })
+  return { rows, current: known ? current : null, daily: dailyOpen(save), character }
 }
 
 export interface PlacesHandlers {
@@ -90,6 +102,8 @@ export interface PlacesHandlers {
   onPick(id: PlaceId): void
   /** A won place's "תוספת זמן": start its extra time. */
   onExtra(id: PlaceId): void
+  /** The character's button: open his picker. */
+  onCharacter(): void
   /** The starting weapon's button: open the picker. */
   onWeapon(): void
   /** "המשחק של היום": open the daily game's panel. */
@@ -105,11 +119,15 @@ export interface PlacesScreen {
   show(view: PlacesView | null): void
   /** The weapon the run starts with, on the button under the title. */
   setWeapon(id: WeaponId): void
+  /** The character the run is played as, on the button beside the weapon's (`show` sets it too). */
+  setCharacter(id: CharacterId): void
   isOpen(): boolean
 }
 
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const CLOCK_ICON = `<svg class="place-extra-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="2.6" /><path d="M12 9.5v4.4l2.8 1.8M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>`
+/** The character button's face, in CSS px (style.css `.places-character-face`). */
+const BUTTON_FACE = 34
 const SWAP_ICON = `<svg class="places-weapon-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l-7 6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const DAILY_ICON = `<svg class="places-daily-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M3.5 10h17M8 2.8v4.4M16 2.8v4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M12 12.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor" /></svg>`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
@@ -156,7 +174,11 @@ function rowHtml(row: PlaceRow, current: boolean): string {
     </li>`
 }
 
-export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = () => isTouchDevice()): PlacesScreen {
+export function createPlaces(
+  handlers: PlacesHandlers,
+  touch: () => boolean = () => isTouchDevice(),
+  photo: FacePhoto = () => null,
+): PlacesScreen {
   const el = document.createElement('div')
   el.className = 'places'
   el.hidden = true
@@ -164,18 +186,32 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
     <section class="places-panel" role="dialog" aria-modal="true" aria-labelledby="places-title">
       <h2 id="places-title" class="places-title">לאן הולכים?</h2>
       <button type="button" class="places-daily" hidden>${DAILY_ICON}<span>${escapeHtml(CONTENT.daily.title)}</span></button>
-      <button type="button" class="places-weapon"></button>
+      <div class="places-picks">
+        <button type="button" class="places-weapon places-character"><canvas class="places-weapon-icon places-character-face" aria-hidden="true"></canvas><span class="places-weapon-name places-character-name"></span>${SWAP_ICON}</button>
+        <button type="button" class="places-weapon"></button>
+      </div>
       <ul class="places-rows"></ul>
       <button type="button" class="screen-button places-close">${BACK_ICON}<span>חזרה</span></button>
     </section>`
   const list = el.querySelector<HTMLUListElement>('.places-rows')!
   const close = el.querySelector<HTMLButtonElement>('.places-close')!
-  const weapon = el.querySelector<HTMLButtonElement>('.places-weapon')!
+  const weapon = el.querySelector<HTMLButtonElement>('.places-weapon:not(.places-character)')!
+  const character = el.querySelector<HTMLButtonElement>('.places-character')!
+  const face = character.querySelector<HTMLCanvasElement>('.places-character-face')!
+  const characterName = character.querySelector<HTMLSpanElement>('.places-character-name')!
   const daily = el.querySelector<HTMLButtonElement>('.places-daily')!
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   daily.addEventListener('click', () => handlers.onDaily())
   close.addEventListener('click', () => handlers.onClose())
   weapon.addEventListener('click', () => handlers.onWeapon())
+  character.addEventListener('click', () => handlers.onCharacter())
+
+  function setCharacter(id: CharacterId): void {
+    const name = CONTENT.characters[id].name
+    character.setAttribute('aria-label', `משחקים בתור: ${name}. החלפת דמות`)
+    characterName.textContent = name
+    paintFace(face, id, BUTTON_FACE, photo(id))
+  }
   list.addEventListener('click', (e) => {
     const extra = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-extra')
     const extraId = PLACE_IDS.find((p) => p === extra?.dataset.id)
@@ -205,6 +241,7 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
       if (el.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.current)).join('')
       daily.hidden = !view.daily
+      setCharacter(view.character)
       el.hidden = false
       // Keys only: a focus ring on a phone looks like a bug. Enter plays the last place again.
       if (touch()) return
@@ -217,6 +254,7 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
       weapon.setAttribute('aria-label', `יוצאים עם: ${name}. החלפת נשק פתיחה`)
       weapon.innerHTML = `${weaponIconHtml(id, 'places-weapon-icon')}<span class="places-weapon-label">יוצאים עם:</span><span class="places-weapon-name">${escapeHtml(name)}</span>${SWAP_ICON}`
     },
+    setCharacter,
     isOpen: () => !el.hidden,
   }
 }
