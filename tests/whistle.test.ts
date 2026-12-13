@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { createEnemyPool, createKillsEvent, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, step, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import { ENEMY_KINDS, ENEMY_POOL_SIZE, WHISTLE_LEVELS, WHISTLE_WAVE_POOL } from '../src/game/tuning.ts'
 import type { EnemyKindTuning } from '../src/game/types.ts'
 import { stepWeapons } from '../src/game/weapons.ts'
 import { blowWhistle, createWhistleWaves, liveWaves, startWave, stepWaves } from '../src/game/weapons/whistle.ts'
+
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
 
 /** A tough kid that stands still, so hits can be counted without anyone going down. */
 const TOUGH: readonly EnemyKindTuning[] = [{ id: 'kid', radius: 0.35, speed: 0, health: 1000, damage: 0, xp: 1, boss: false }]
@@ -27,7 +32,7 @@ type World = ReturnType<typeof world>
 
 function frame(w: World, dt: number): void {
   rebuildGrid(w.grid, w.enemies, 0, 0)
-  stepWaves(w.waves, w.enemies, w.grid, w.kinds, dt, w.kills)
+  stepWaves(w.waves, w.enemies, w.grid, w.kinds, dt, w.kills, NO_CRITS)
 }
 
 describe('the ring pool', () => {

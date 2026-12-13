@@ -14,6 +14,7 @@ import { fireBeam, startBeam, stepBeam, sweepTouches } from '../src/game/weapons
 /** No spawns, no bosses, no objects of their own, tough shouters that stand still: the VAR alone. */
 const VAR_ONLY: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
   bosses: NO_BOSSES,
   objects: NO_OBJECTS,

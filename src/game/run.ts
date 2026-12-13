@@ -36,6 +36,7 @@ import {
   type EnemyPool,
 } from './enemies.ts'
 import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
+import { clearHits, createHitsEvent, type StepHits } from './hits.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
 import { LOOT_TUNING, createLoot, stepLoot, type Loot, type LootTuning } from './loot.ts'
 import {
@@ -68,7 +69,7 @@ import {
   type CrowdTuning,
   type Spawner,
 } from './spawner.ts'
-import { ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
+import { CRIT_CHANCE, CRIT_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
 import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
   Choice,
@@ -138,6 +139,8 @@ export interface RunConfig {
   readonly loot: LootTuning
   /** Coming back at health 0: how many times a run may (the shop's revive), with how much health, the clear. */
   readonly revive: ReviveTuning
+  /** The chance a weapon hit is critical (hits.ts), before what the run adds (`run.stats.critChance`). */
+  readonly critChance: number
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -157,6 +160,7 @@ export const RUN_CONFIG: RunConfig = {
   objects: OBJECT_TUNING,
   loot: LOOT_TUNING,
   revive: REVIVE_TUNING,
+  critChance: CRIT_CHANCE,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -209,6 +213,11 @@ export interface Run extends LevelProgress {
   coins: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
+  /**
+   * This step's weapon hits, refilled every step and sent as the `hits` event when any landed,
+   * with the critical hits' own stream (`seed ^ CRIT_SEED_MIX`) and chance (`stats.critChance`).
+   */
+  readonly stepHits: StepHits
   /** This step's XP picked up, refilled every step and sent as the `xp` event when any was. */
   readonly stepXp: XpEvent
   /** The "שקט" tokens the silenced dropped (fixed-size pool, XP_TOKEN_POOL_SIZE slots). */
@@ -286,6 +295,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     bossesBeaten: 0,
     coins: 0,
     stepKills: createKillsEvent(),
+    stepHits: createHitsEvent(createRng((seed ^ CRIT_SEED_MIX) >>> 0), stats.critChance),
     stepXp: { type: 'xp', amount: 0 },
     tokens,
     level: 1,
@@ -391,20 +401,24 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
  * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
  * it's on, every token flies to him. Every kill goes through `damageEnemy` into `run.stepKills`;
  * when any fell, the total grows and one `kills` event is sent (after `rageStart` and `hagiStart`,
- * holding their kills too). A shouter silenced here can no longer touch Hagy this step. The
+ * holding their kills too). Every weapon hit goes through `weaponHit` (hits.ts: maybe a crit) into
+ * `run.stepHits`, sent as one `hits` event right after `kills` when any landed (Hagy Mode lists none). A shouter silenced here can no longer touch Hagy this step. The
  * weapons and Hagy Mode's clear also mark the street objects they touch; those break in
  * `stepObjects`, later in the step, with no kill.
  */
 function hitCrowd(run: Run, ms: Ms): void {
   const kills = run.stepKills
+  const hits = run.stepHits
   clearKills(kills)
+  clearHits(hits)
+  hits.critChance = run.stats.critChance
   fadeFlashes(run.enemies, ms)
   stepWeapons(run, ms)
   const { kinds } = run.config.crowd
   const objectKinds = run.config.objects.kinds
-  stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, run.hagy, run.objects, objectKinds)
-  stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, run.objects, objectKinds)
-  stepBeam(run, ms, kills)
+  stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, hits, run.hagy, run.objects, objectKinds)
+  stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, hits, run.objects, objectKinds)
+  stepBeam(run, ms, kills, hits)
   rollHagiDrop(run.pickups, kills, run.config.pickups)
   stepRage(run, ms, kills)
   stepHagi(run, ms, kills)
@@ -412,6 +426,7 @@ function hitCrowd(run: Run, ms: Ms): void {
     run.kills += kills.count
     run.events.push(kills)
   }
+  if (hits.count > 0) run.events.push(hits)
 }
 
 /**

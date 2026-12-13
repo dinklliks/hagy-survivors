@@ -441,6 +441,17 @@ export const ENEMY_HIT_FLASH: Ms = 90
  * number. A Hagy Mode clear of 300 shouters still reports 300, with this many places.
  */
 export const KILL_PLACES_MAX = 24
+/** Share of the weapons' hits on a live shouter that are critical (the base of `RunStats.critChance`). */
+export const CRIT_CHANCE = 0.05
+/** A critical hit's damage is the hit's times this. */
+export const CRIT_SCALE = 2
+/** Mixed into the run's seed for the critical hits' own stream (`seed ^ CRIT_SEED_MIX`). */
+export const CRIT_SEED_MIX = 0xc2b2ae35
+/**
+ * Most hits a step lists for the damage numbers (the `hits` event). When the list is full, a new
+ * hit takes the place of the smallest one if it is bigger.
+ */
+export const HIT_LOG_SIZE = 64
 
 // ---------- Weapons ----------
 

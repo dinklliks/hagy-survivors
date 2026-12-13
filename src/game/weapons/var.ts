@@ -17,8 +17,9 @@
 // stopped, so a fast sweep on a long frame can't skip anyone. The beam lives on the run (one, as
 // only one VAR is held); nothing here allocates per frame.
 
-import { damageEnemy, type EnemyPool } from '../enemies.ts'
+import type { EnemyPool } from '../enemies.ts'
 import { forEachNear } from '../grid.ts'
+import { weaponHit, type StepHits } from '../hits.ts'
 import { markInSweep, nearestObject } from '../objects.ts'
 import type { Run } from '../run.ts'
 import { ENEMY_POOL_SIZE } from '../tuning.ts'
@@ -198,6 +199,7 @@ let sweepBeam: VarBeam | null = null
 let sweepEnemies: EnemyPool | null = null
 let sweepKinds: readonly EnemyKindTuning[] = []
 let sweepKills: KillsEvent | null = null
+let sweepHits: StepHits | null = null
 let sweepX = 0
 let sweepY = 0
 let sweepFrom = 0
@@ -217,16 +219,17 @@ function sweepOne(e: number): void {
   }
   if (!touched) return
   beam.hit[e] = 1
-  damageEnemy(enemies, e, beam.damage, sweepKills!)
+  weaponHit(enemies, e, beam.damage, sweepKills!, sweepHits!)
 }
 
 /**
  * Turns the sweep on for `dt` ms (to its end) from Hagy where he stands, then hits every shouter not
  * yet hit by this sweep whose body a line passed over this step, and marks every street object a
- * line passed over. A sweep that has reached its end is over after that last hit. Kills land in `kills`.
+ * line passed over. A sweep that has reached its end is over after that last hit. Kills land in `kills`,
+ * the hits (and their crits) in `hits` (the run's own unless given).
  * Reads the grid as rebuilt this frame.
  */
-export function stepBeam(run: Run, dt: Ms, kills: KillsEvent): void {
+export function stepBeam(run: Run, dt: Ms, kills: KillsEvent, hits: StepHits = run.stepHits): void {
   const beam = run.beam
   if (!beam.active || !(dt > 0)) return
   const before = beam.angle
@@ -239,6 +242,7 @@ export function stepBeam(run: Run, dt: Ms, kills: KillsEvent): void {
   sweepEnemies = run.enemies
   sweepKinds = kinds
   sweepKills = kills
+  sweepHits = hits
   sweepX = run.hagy.x
   sweepY = run.hagy.y
   sweepFrom = before
@@ -247,6 +251,7 @@ export function stepBeam(run: Run, dt: Ms, kills: KillsEvent): void {
   sweepBeam = null
   sweepEnemies = null
   sweepKills = null
+  sweepHits = null
   for (let k = 0; k < beam.lines; k++) {
     const from = sweepFrom + (k * Math.PI * 2) / beam.lines
     markInSweep(run.objects, run.config.objects.kinds, sweepX, sweepY, from, sweepSpan, beam.length, beam.half)

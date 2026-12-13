@@ -19,8 +19,9 @@
 // A ring's band marks every street object it overlaps, by the same rule (objects.ts `markInBand`);
 // they break later in the step.
 
-import { damageEnemy, type EnemyPool } from '../enemies.ts'
+import type { EnemyPool } from '../enemies.ts'
 import { forEachNear, type Grid } from '../grid.ts'
+import { weaponHit, type StepHits } from '../hits.ts'
 import { markInBand, objectInCircle, type StreetObjects } from '../objects.ts'
 import type { Run } from '../run.ts'
 import { ENEMY_POOL_SIZE, OBJECT_KINDS, WHISTLE_BAND, WHISTLE_WAVE_POOL } from '../tuning.ts'
@@ -162,6 +163,7 @@ let hitWaves: WhistleWaves | null = null
 let hitEnemies: EnemyPool | null = null
 let hitKinds: readonly EnemyKindTuning[] = []
 let hitKills: KillsEvent | null = null
+let hitHits: StepHits | null = null
 let hitRing = 0
 
 function hitOne(e: number): void {
@@ -181,7 +183,7 @@ function hitOne(e: number): void {
   if (d - body > r || d + body < r - waves.band[w]) return
   if (!hit) {
     waves.hit[flag] = 1
-    damageEnemy(enemies, e, waves.damage[w], hitKills!)
+    weaponHit(enemies, e, waves.damage[w], hitKills!, hitHits!)
     if (enemies.alive[e] === 0) return
   }
   // "שריקת סיום": carried on the front (its back edge on the ring's line), up to the ring's push.
@@ -202,7 +204,7 @@ function hitOne(e: number): void {
  * that ring whose body overlaps its band (its `band` metres back from the front). A pushing ring
  * ("שריקת סיום") also carries each shouter it has hit that is still in its band out to its front,
  * until that shouter has been pushed the ring's `push` (never a boss). A ring that has reached its stop is gone
- * after that last hit. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects`
+ * after that last hit. Kills land in `kills`, the hits (and their crits) in `hits`. Reads `grid` as rebuilt this frame. With `objects`
  * given (of kinds `objectKinds`), each ring also marks every object its band overlaps.
  */
 export function stepWaves(
@@ -212,6 +214,7 @@ export function stepWaves(
   kinds: readonly EnemyKindTuning[],
   dt: Ms,
   kills: KillsEvent,
+  hits: StepHits,
   objects: StreetObjects | null = null,
   objectKinds: readonly ObjectKindTuning[] = OBJECT_KINDS,
 ): void {
@@ -222,6 +225,7 @@ export function stepWaves(
   hitEnemies = enemies
   hitKinds = kinds
   hitKills = kills
+  hitHits = hits
   for (let w = 0; w < waves.capacity; w++) {
     if (waves.alive[w] === 0) continue
     waves.radius[w] = Math.min(waves.maxRadius[w], waves.radius[w] + (waves.speed[w] * dt) / 1000)
@@ -233,4 +237,5 @@ export function stepWaves(
   hitWaves = null
   hitEnemies = null
   hitKills = null
+  hitHits = null
 }

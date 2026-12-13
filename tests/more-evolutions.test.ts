@@ -6,6 +6,8 @@ import { NO_BOSSES } from '../src/game/bosses.ts'
 import { openChest } from '../src/game/chest.ts'
 import { createKillsEvent, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
 import { rebuildGrid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { NO_OBJECTS, placeObject } from '../src/game/objects.ts'
 import { pairHint, readyEvolutions } from '../src/game/offers.ts'
@@ -54,12 +56,16 @@ import { fireAllAngles, fireBeam, stepBeam } from '../src/game/weapons/var.ts'
 import { CONTENT } from '../src/content.ts'
 import { cardView, hintText } from '../src/ui/level-up.ts'
 
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
+
 /**
  * No spawns, no bosses, no objects of their own, a Hagy who never falls, and tough shouters that
  * stand still and never hurt him: each test places its own.
  */
 const STILL: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   hagy: { ...HAGY_TUNING, maxHealth: 1e9 },
   bosses: NO_BOSSES,
   objects: NO_OBJECTS,
@@ -372,7 +378,7 @@ describe('the slipper storm (slipper + legs)', () => {
     const home = { x: 0, y: 0 }
     const fly = (ms: Ms) => {
       rebuildGrid(run.grid, run.enemies, 0, 0)
-      stepProjectiles(p, run.enemies, run.grid, run.config.crowd.kinds, ms, kills, home)
+      stepProjectiles(p, run.enemies, run.grid, run.config.crowd.kinds, ms, kills, NO_CRITS, home)
     }
     // About a tenth of a second out: its heading has turned by the turn rate times its time in flight.
     fly(SUBSTEP * 12 + 1)

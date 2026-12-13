@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { clearKills, createEnemyPool, createKillsEvent, liveCount, spawnEnemy } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { applyOffer } from '../src/game/offers.ts'
 import { RAGE_TUNING, clearView, isRaging, rageMeter, stepRage } from '../src/game/rage.ts'
@@ -27,6 +28,9 @@ import {
 import type { EnemyKindTuning, GameEvent, InputAction, Ms } from '../src/game/types.ts'
 import { createWhistleWaves, liveWaves, startWave, stepWaves } from '../src/game/weapons/whistle.ts'
 import { dropXp, xpToNext } from '../src/game/xp.ts'
+
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
 
 /** A test boss: a big, tough, slow shouter with its own numbers (the real mini-boss is in ENEMY_KINDS). */
 const BOSS_KIND: EnemyKindTuning = { ...ENEMY_KINDS[2], radius: 0.5, speed: 1, health: 500, damage: 20, xp: 30, boss: true }
@@ -178,7 +182,7 @@ describe('the meter', () => {
     const far = place(run, KID, 0, 20) // past the view: left alone
     let events: readonly GameEvent[] = []
     for (let i = 0; i < 100 && run.kills === 0; i++) events = step(run, 16, NONE, FULL_LIMITS)
-    expect(events.map((e) => e.type)).toEqual(['rageStart', 'kills'])
+    expect(events.map((e) => e.type)).toEqual(['rageStart', 'kills', 'hits'])
     expect(events[0]).toEqual({ type: 'rageStart', cleared: 1 })
     expect(events[1]).toMatchObject({ type: 'kills', count: 2 })
     expect(run.kills).toBe(2)
@@ -392,7 +396,7 @@ describe('"שריקת סיום" and bosses', () => {
     startWave(waves, 0, 0, 8, FINAL_WHISTLE_SPEED, 5, FINAL_WHISTLE_BAND, FINAL_WHISTLE_PUSH)
     for (let k = 0; k < 60 && liveWaves(waves) > 0; k++) {
       rebuildGrid(grid, enemies, 0, 0)
-      stepWaves(waves, enemies, grid, tough, 20, kills)
+      stepWaves(waves, enemies, grid, tough, 20, kills, NO_CRITS)
     }
     expect(enemies.health[boss]).toBe(995)
     expect([enemies.x[boss], enemies.y[boss]]).toEqual([1, 0])

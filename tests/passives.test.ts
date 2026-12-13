@@ -40,6 +40,7 @@ import { LOOT_FOOD, liveLoot, placeLoot } from '../src/game/loot.ts'
 /** No spawns, and tough shouters that stand still, so each test places its own and counts hits. */
 const STILL: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   crowd: {
     ...CROWD_TUNING,
     waves: [],

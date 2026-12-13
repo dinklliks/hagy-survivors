@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEnemyPool, createKillsEvent, spawnEnemy, type EnemyPool } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid, type Grid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import {
   PROJECTILE_CARD,
   clearProjectiles,
@@ -21,6 +23,9 @@ import {
   SUBSTEP,
 } from '../src/game/tuning.ts'
 import type { EnemyKindTuning, KillsEvent } from '../src/game/types.ts'
+
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
 
 /** A thin shouter and a tough one, both standing still. */
 const KINDS: readonly EnemyKindTuning[] = [
@@ -48,7 +53,7 @@ const HOME = { x: 0, y: 0 }
 /** One frame: the grid rebuilt where the crowd stands, then the projectiles' sub-steps. */
 function frame(w: World, dt: number, kinds: readonly EnemyKindTuning[] = KINDS): void {
   rebuildGrid(w.grid, w.enemies, 0, 0)
-  stepProjectiles(w.shots, w.enemies, w.grid, kinds, dt, w.kills, HOME)
+  stepProjectiles(w.shots, w.enemies, w.grid, kinds, dt, w.kills, NO_CRITS, HOME)
 }
 
 /** A card flying along +x from the origin. */

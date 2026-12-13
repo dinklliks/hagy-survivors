@@ -11,8 +11,8 @@
 // longer slow it already has is kept). A boss is scalded but never slowed. It marks street objects
 // by the same rule, over its own wider radius.
 
-import { damageEnemy } from '../enemies.ts'
 import { forEachNear } from '../grid.ts'
+import { weaponHit } from '../hits.ts'
 import { markInCircle } from '../objects.ts'
 import type { Run } from '../run.ts'
 import type { Ms, SteamLevel } from '../types.ts'
@@ -36,7 +36,7 @@ function scald(e: number): void {
   if (dx * dx + dy * dy >= reach * reach) return
   tickHits++
   if (tickSlow > 0 && !kind.boss) enemies.slow[e] = Math.max(enemies.slow[e], tickSlow)
-  damageEnemy(enemies, e, tickDamage, run.stepKills)
+  weaponHit(enemies, e, tickDamage, run.stepKills, run.stepHits)
 }
 
 /**

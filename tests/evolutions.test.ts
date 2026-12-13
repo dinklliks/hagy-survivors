@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { CONTENT } from '../src/content.ts'
 import { createEnemyPool, createKillsEvent, kindIndex, killEnemy, spawnEnemy, type EnemyPool } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid, type Grid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import { pairHint, readyEvolutions, rollOffers } from '../src/game/offers.ts'
 import { givePassive, statsFor } from '../src/game/passives.ts'
 import {
@@ -50,6 +52,9 @@ import {
   stepWaves,
 } from '../src/game/weapons/whistle.ts'
 import { cardView, hintText, levelUpView } from '../src/ui/level-up.ts'
+
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
 
 /** No spawns, and tough shouters that stand still and never hurt him: each test places its own. */
 const STILL: RunConfig = {
@@ -256,7 +261,7 @@ const kills = createKillsEvent()
 
 function fly(f: Field, dt: number): void {
   rebuildGrid(f.grid, f.enemies, 0, 0)
-  stepProjectiles(f.shots, f.enemies, f.grid, TOUGH, dt, kills, { x: 0, y: 0 })
+  stepProjectiles(f.shots, f.enemies, f.grid, TOUGH, dt, kills, NO_CRITS, { x: 0, y: 0 })
 }
 
 /** A red card thrown along +x from the origin with the tuned numbers. */
@@ -393,7 +398,7 @@ describe('"שריקת סיום"', () => {
 
   function grow(w: Ring, dt: number): void {
     rebuildGrid(w.grid, w.enemies, 0, 0)
-    stepWaves(w.waves, w.enemies, w.grid, TOUGH, dt, kills)
+    stepWaves(w.waves, w.enemies, w.grid, TOUGH, dt, kills, NO_CRITS)
   }
 
   function final(w: Ring, maxRadius: number): number {

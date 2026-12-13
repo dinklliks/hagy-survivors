@@ -367,6 +367,20 @@ export interface KillsEvent {
 }
 
 /**
+ * The weapons' hits in one step: `count` of them listed (`x`, `y` where the shouter stood, the
+ * `amount` dealt, `crit` 1 for a critical hit), at most the arrays' length. A run makes one and
+ * refills it every step, so it is never one event per hit and never a new object.
+ */
+export interface HitsEvent {
+  readonly type: 'hits'
+  count: number
+  readonly x: Float64Array
+  readonly y: Float64Array
+  readonly amount: Float64Array
+  readonly crit: Uint8Array
+}
+
+/**
  * The XP Hagy picked up in one step, however many tokens reached him: their total. A run makes
  * one of these and refills it every step (sent only when he picked any up), so it is never one
  * event per token and never a new object.
@@ -383,6 +397,11 @@ export interface XpEvent {
 export type GameEvent =
   /** Shouters silenced this step (the run's one reused `KillsEvent`). */
   | KillsEvent
+  /**
+   * The weapons' hits this step, the biggest kept when there were more than fit (the run's one
+   * reused `HitsEvent`, game/hits.ts), sent right after `kills`. Hagy Mode's clear lists none.
+   */
+  | HitsEvent
   /** XP picked up this step (the run's one reused `XpEvent`), before any `levelUp` it brings. */
   | XpEvent
   /**

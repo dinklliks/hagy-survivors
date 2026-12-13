@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createEnemyPool, createKillsEvent, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import {
   PROJECTILE_CARD,
   PROJECTILE_SLIPPER,
@@ -15,6 +17,9 @@ import { ENEMY_KINDS, SLIPPER_LEVELS, SLIPPER_MAX_FLIGHT, SLIPPER_RADIUS, SLIPPE
 import type { EnemyKindTuning, Vec } from '../src/game/types.ts'
 import { WEAPONS, stepWeapons } from '../src/game/weapons.ts'
 import { throwSlippers } from '../src/game/weapons/slipper.ts'
+
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
 
 /** A tough shouter that stands still, so hits can be counted. */
 const TOUGH: readonly EnemyKindTuning[] = [{ id: 'kid', radius: 0.3, speed: 0, health: 1000, damage: 0, xp: 1, boss: false }]
@@ -40,7 +45,7 @@ type World = ReturnType<typeof world>
 
 function frame(w: World, dt: number, home: Vec = w.home): void {
   rebuildGrid(w.grid, w.enemies, 0, 0)
-  stepProjectiles(w.shots, w.enemies, w.grid, TOUGH, dt, w.kills, home)
+  stepProjectiles(w.shots, w.enemies, w.grid, TOUGH, dt, w.kills, NO_CRITS, home)
 }
 
 /** A slipper flying along +x from the origin: 10 m/s, 4 m out, 2 hits a leg. */

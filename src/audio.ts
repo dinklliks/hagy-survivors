@@ -198,7 +198,8 @@ export function resolveSlot(
  * boss going down sounds through its kill, and The Choir's through `runOver`; only food's heal
  * sounds, the level-up filler's has the cards' sound; the magnet is silent, its tokens' pickup
  * sounds as `xp`; a chest sounds `chest`, and the heal it gives is silent under it; a reroll
- * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode).
+ * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode; the hits list is
+ * silent, its step sounds through `kills`).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -234,6 +235,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'hagiEnd':
     case 'bossDown':
     case 'magnet':
+    case 'hits':
       return null
   }
 }

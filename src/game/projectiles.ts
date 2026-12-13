@@ -2,7 +2,7 @@
 // crowd's, so a run allocates no projectiles. Projectiles are the only thing that moves in fixed
 // 1/120 s sub-steps (`fixedSteps`): a card covers a few centimetres per sub-step, far less than the
 // narrowest shouter it can hit, so even a 50 ms frame can't carry it through one. Hits are found
-// through the grid (as rebuilt this frame) and go through `damageEnemy`. A projectile hits each
+// through the grid (as rebuilt this frame) and go through `weaponHit` (hits.ts: a crit, the hits list). A projectile hits each
 // shouter once, at most `pierce + 1` of them, and is gone after that or once it has flown its range.
 //
 // Mom's slipper (`PROJECTILE_SLIPPER`) is a boomerang: once it has flown its range, or used its hits
@@ -22,8 +22,9 @@
 // each sub-step's move; they break later in the step. Passing over one uses no hit and leaves the
 // projectile's memory and flight as they were.
 
-import { damageEnemy, type EnemyPool } from './enemies.ts'
+import type { EnemyPool } from './enemies.ts'
 import { forEachNear, type Grid } from './grid.ts'
+import { weaponHit, type StepHits } from './hits.ts'
 import { markInCircle, type StreetObjects } from './objects.ts'
 import { fixedSteps } from './substeps.ts'
 import { OBJECT_KINDS, PROJECTILE_HIT_MEMORY, PROJECTILE_POOL_SIZE, SLIPPER_MAX_FLIGHT, SUBSTEP } from './tuning.ts'
@@ -229,6 +230,7 @@ let hitPool: ProjectilePool | null = null
 let hitEnemies: EnemyPool | null = null
 let hitKinds: readonly EnemyKindTuning[] = []
 let hitKills: KillsEvent | null = null
+let hitHits: StepHits | null = null
 let hitSlot = 0
 
 function hitOne(e: number): void {
@@ -246,7 +248,7 @@ function hitOne(e: number): void {
   pool.hits[row + n] = e
   pool.hitCount[p] = n + 1
   pool.hitsLeft[p]--
-  damageEnemy(enemies, e, pool.damage[p], hitKills!)
+  weaponHit(enemies, e, pool.damage[p], hitKills!, hitHits!)
 }
 
 /**
@@ -257,7 +259,7 @@ function hitOne(e: number): void {
  * this frame) and is removed on reaching him or after SLIPPER_MAX_FLIGHT. A red card that hit
  * someone this sub-step and has hits left turns to its next shouter (`bounce`), and homes on it
  * while it lives. One with a `turn` curls its flight by it before each sub-step's move while it flies
- * out. Kills land in `kills`. Reads `grid` as rebuilt this frame. With `objects` given
+ * out. Kills land in `kills`, the hits (and their crits) in `hits`. Reads `grid` as rebuilt this frame. With `objects` given
  * (of kinds `objectKinds`), every projectile also marks each object it overlaps after each
  * sub-step's move (its hits, memory and flight untouched).
  */
@@ -268,6 +270,7 @@ export function stepProjectiles(
   kinds: readonly EnemyKindTuning[],
   dt: Ms,
   kills: KillsEvent,
+  hits: StepHits,
   home: Vec,
   objects: StreetObjects | null = null,
   objectKinds: readonly ObjectKindTuning[] = OBJECT_KINDS,
@@ -283,6 +286,7 @@ export function stepProjectiles(
   hitEnemies = enemies
   hitKinds = kinds
   hitKills = kills
+  hitHits = hits
   const { x, y, vx, vy, travel, age, alive, kind, back, target, hitsLeft, turn } = pool
   for (let s = 0; s < steps; s++) {
     for (let i = 0; i < pool.capacity; i++) {
@@ -321,6 +325,7 @@ export function stepProjectiles(
   hitPool = null
   hitEnemies = null
   hitKills = null
+  hitHits = null
 }
 
 // The bounce's search state, like the hit test's: one callback, no closures per frame.

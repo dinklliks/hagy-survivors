@@ -32,6 +32,7 @@ import {
 /** No spawns and a crowd that stands still: each test places its own shouters. */
 const STILL: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   crowd: { ...CROWD_TUNING, waves: [], kinds: ENEMY_KINDS.map((k) => ({ ...k, speed: 0 })) },
 }
 const KID = kindIndex('kid')

@@ -10,6 +10,7 @@ import { steamTick } from '../src/game/weapons/steam.ts'
 /** Steam alone, no spawns; shouters stand still and are too tough to fall, so ticks can be counted. */
 const STEAM_ONLY: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   startWeapons: ['steam'],
   crowd: {
     ...CROWD_TUNING,
@@ -99,7 +100,7 @@ describe('steam in a run', () => {
   })
 
   it('kids pressing on him go down through `step`, counted as kills', () => {
-    const config: RunConfig = { ...RUN_CONFIG, startWeapons: ['steam'], crowd: { ...CROWD_TUNING, waves: [] } }
+    const config: RunConfig = { ...RUN_CONFIG, critChance: 0, startWeapons: ['steam'], crowd: { ...CROWD_TUNING, waves: [] } }
     const run = createRun(1, config)
     spawnEnemy(run.enemies, KID, 1, 0)
     spawnEnemy(run.enemies, KID, -1, 0)

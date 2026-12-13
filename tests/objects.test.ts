@@ -3,6 +3,8 @@ import { NO_BOSSES } from '../src/game/bosses.ts'
 import { choirCame } from '../src/game/choir.ts'
 import { createEnemyPool, createKillsEvent, kindIndex, spawnEnemy } from '../src/game/enemies.ts'
 import { createGrid, rebuildGrid } from '../src/game/grid.ts'
+import { createHitsEvent } from '../src/game/hits.ts'
+import { createRng } from '../src/game/rng.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import {
   NO_OBJECTS,
@@ -57,6 +59,9 @@ import { throwSlippers } from '../src/game/weapons/slipper.ts'
 import { steamTick } from '../src/game/weapons/steam.ts'
 import { blowWhistle, finalWhistleRadius, liveWaves } from '../src/game/weapons/whistle.ts'
 
+/** Weapon hits with no critical hits, so each one does exactly its damage. */
+const NO_CRITS = createHitsEvent(createRng(1), 0)
+
 const HALF_W = SPAWN_WIDTH / 2
 const HALF_H = SPAWN_HEIGHT / 2
 const FRAME: Ms = 1000 / 60
@@ -69,6 +74,7 @@ const TOUGH = { ...HAGY_TUNING, maxHealth: 1e9 }
 /** No crowd, no bosses, no weapons: only Hagy and the objects. */
 const EMPTY: RunConfig = {
   ...RUN_CONFIG,
+  critChance: 0, // no critical hits: each hit does exactly its damage
   hagy: TOUGH,
   crowd: { ...CROWD_TUNING, waves: [] },
   bosses: NO_BOSSES,
@@ -427,7 +433,7 @@ type FlightWorld = ReturnType<typeof flightWorld>
 
 function fly(w: FlightWorld, dt: Ms, home = { x: 0, y: 0 }): void {
   rebuildGrid(w.grid, w.enemies, 0, 0)
-  stepProjectiles(w.shots, w.enemies, w.grid, STILL_TOUGH, dt, w.kills, home, w.objects, OBJECT_KINDS)
+  stepProjectiles(w.shots, w.enemies, w.grid, STILL_TOUGH, dt, w.kills, NO_CRITS, home, w.objects, OBJECT_KINDS)
 }
 
 describe('marking and breaking', () => {

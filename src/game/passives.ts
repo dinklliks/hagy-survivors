@@ -127,6 +127,8 @@ export interface RunStats {
   readonly cooldownScale: number
   /** The "שקט" tokens' pickup-radius scale (the quiet magnet), 1 without it. */
   readonly pickupScale: number
+  /** The chance a weapon hit is critical (hits.ts): the config's, for now. */
+  readonly critChance: number
   /** Hagy's numbers, top speed included. */
   readonly hagy: HagyTuning
   /**
@@ -170,6 +172,7 @@ export function statsFor(run: {
     damageScale: ds,
     cooldownScale: cs,
     pickupScale,
+    critChance: config.critChance,
     hagy: { ...config.hagy, maxSpeed: config.hagy.maxSpeed * speedScale },
     weapons: {
       ...config.weapons,
