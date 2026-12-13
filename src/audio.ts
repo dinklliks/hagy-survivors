@@ -82,7 +82,7 @@ export type OneShotSlot =
   | 'xp'
   /** He reached a new level: the cards come up. */
   | 'level-up'
-  /** A card turned a weapon into its evolved form. */
+  /** A card turned a weapon into its evolved form, or merged two evolved weapons. */
   | 'evolve'
   /**
    * The crowd's next wave (a referee's whistle); also a boss's weak moment opening, and the
@@ -247,6 +247,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'block':
       return 'level-up'
     case 'evolve':
+    case 'merge':
       return 'evolve'
     case 'rageStart':
     case 'revive':

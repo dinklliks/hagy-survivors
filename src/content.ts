@@ -9,7 +9,17 @@
 // game plays a generic sound (or nothing) instead.
 
 import type { VoicePack } from './audio.ts'
-import type { DailyTwistId, EvolvedWeaponId, FillerId, FoodLook, PassiveId, PlaceId, ShouterKindId, WeaponId } from './game/types.ts'
+import type {
+  DailyTwistId,
+  EvolvedWeaponId,
+  FillerId,
+  FoodLook,
+  MergedWeaponId,
+  PassiveId,
+  PlaceId,
+  ShouterKindId,
+  WeaponId,
+} from './game/types.ts'
 import type { AchievementId } from './progress/achievements.ts'
 import type { UpgradeId } from './progress/upgrades.ts'
 
@@ -79,6 +89,8 @@ export interface CardText {
 export interface ChestWords {
   /** Over the evolved form's name, such as "אבולוציה!". */
   readonly evolve: string
+  /** Over a merged weapon's name, such as "איחוד!". */
+  readonly merge: string
   /** Before the new level's number, such as "רמה" ("רמה 3"). */
   readonly level: string
   /** Over the coins it gave ("+15"), such as "מטבעות". */
@@ -131,6 +143,8 @@ export interface CardContent {
   readonly passives: Record<PassiveId, CardText>
   /** A weapon's evolved form (offered once the weapon is at its top level and its partner is held). */
   readonly evolved: Record<EvolvedWeaponId, CardText>
+  /** Two evolved weapons merged into one (offered once both are held evolved; it frees a slot). */
+  readonly merged: Record<MergedWeaponId, CardText>
   /** The small rewards that fill a level-up when fewer than 3 real choices are left. */
   readonly fillers: Record<FillerId, CardText>
 }
@@ -284,6 +298,10 @@ export const CONTENT: Content = {
       'injury-time': { name: 'זמן פציעות', text: 'הקפאה רחבה וארוכה שגם כואבת' },
       'full-rulebook': { name: 'ספר החוקים המלא', text: 'פי שניים ספרים במעגל רחב' },
     },
+    merged: {
+      'full-judgement': { name: 'שיפוט מלא', text: 'כרטיס אדום ו-VAR בנשק אחד' },
+      'storm-finale': { name: 'סערה וסיום', text: 'כפכפים ושריקת סיום בנשק אחד' },
+    },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },
       rage: { name: 'עוד עצבים', text: 'ממלא חלק ממד העצבים' },
@@ -307,6 +325,7 @@ export const CONTENT: Content = {
   },
   chest: {
     evolve: 'אבולוציה!',
+    merge: 'איחוד!',
     level: 'רמה',
     coins: 'מטבעות',
     reel: 'קופה!',

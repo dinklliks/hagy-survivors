@@ -1,7 +1,8 @@
 // The level-up cards: when Hagy reaches a level the run holds still (the loop's `choosing`) and
 // this layer shows the choice's 3 cards, stacked on a phone held upright, each one big tap target
 // with its icon, name, what it does, its level pips and the pair hint ("אבולוציה עם ...": the
-// other half of an evolution he already holds, from offers.ts `pairHint`). A pick
+// other half of an evolution he already holds, or "איחוד עם ..." on an evolution that merges with an
+// evolved weapon he holds, from offers.ts `pairHint`). A pick
 // (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`. With
 // the run's reroll left (the shop's one-time purchase), a "חלוקה מחדש" button under the cards calls
 // `onReroll`; main sends the `reroll` action (`loop.act`) and shows the new cards, without it.
@@ -23,7 +24,7 @@ import { CONTENT, type CardContent } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { RunConfig } from '../game/run.ts'
 import { LEVEL_UP_TAP_DELAY } from '../game/tuning.ts'
-import type { Choice, EvolvedWeaponId, FillerId, Ms, Offer, PassiveId, WeaponId } from '../game/types.ts'
+import type { Choice, EvolvedWeaponId, FillerId, MergedWeaponId, Ms, Offer, PassiveId, WeaponId } from '../game/types.ts'
 import { blockId, offerKey, type PairHint } from '../game/offers.ts'
 import { topLevel } from '../game/weapons.ts'
 
@@ -36,11 +37,11 @@ export function pickAllowed(shownAt: Ms, pressedAt: Ms, delay: Ms = LEVEL_UP_TAP
   return Number.isFinite(shownAt) && Number.isFinite(pressedAt) && pressedAt - shownAt >= delay
 }
 
-/** A card's colour family: yellow weapons, mint passives, a glowing red evolution, plain fillers. */
+/** A card's colour family: yellow weapons, mint passives, a glowing red evolution (or merge), plain fillers. */
 export type CardTone = 'weapon' | 'passive' | 'evolve' | 'filler'
 
-/** Which drawing a card shows (the weapon, passive, evolved form or filler it gives). */
-export type CardIcon = WeaponId | PassiveId | EvolvedWeaponId | FillerId
+/** Which drawing a card shows (the weapon, passive, evolved or merged form or filler it gives). */
+export type CardIcon = WeaponId | PassiveId | EvolvedWeaponId | MergedWeaponId | FillerId
 
 /** Everything one card shows. */
 export interface CardView {
@@ -52,11 +53,11 @@ export interface CardView {
   readonly badge: string
   readonly name: string
   readonly text: string
-  /** Level pips: `level` of `top` filled (the last filled one is the level this card gives); none for evolutions and fillers. */
+  /** Level pips: `level` of `top` filled (the last filled one is the level this card gives); none for evolutions, merges and fillers. */
   readonly pips: { readonly level: number; readonly top: number } | null
   /** The pair hint ("אבולוציה עם כיס גדול", from `pairHint` via `hintText`); `null` hides it. */
   readonly hint: string | null
-  /** Whether a block can take it off (a weapon or passive card; evolutions and fillers can't be blocked). */
+  /** Whether a block can take it off (a weapon or passive card; evolutions, merges and fillers can't be blocked). */
   readonly blockable: boolean
 }
 
@@ -75,16 +76,20 @@ const BADGES = {
   newPassive: 'חדש',
   upgrade: 'שדרוג',
   evolve: 'אבולוציה!',
+  merge: 'איחוד!',
   filler: 'בונוס',
 } as const
 
 /**
- * The pair hint's words: "אבולוציה עם" and the name of the half he holds. Short, so it fits the
- * card's foot on a 320 px phone (the names are a few words, content.ts).
+ * The pair hint's words: "אבולוציה עם" and the name of the half he holds, or "איחוד עם" and the
+ * evolved form he holds that this evolution merges with. Short, so it fits the card's foot on a
+ * 320 px phone (the names are a few words, content.ts).
  */
 export function hintText(hint: PairHint, text: CardContent = CONTENT.cards): string {
-  const held = hint.held.kind === 'weapon' ? text.weapons[hint.held.id] : text.passives[hint.held.id]
-  return `אבולוציה עם ${held.name}`
+  const { held } = hint
+  if (held.kind === 'evolved') return `איחוד עם ${text.evolved[held.id].name}`
+  const words = held.kind === 'weapon' ? text.weapons[held.id] : text.passives[held.id]
+  return `אבולוציה עם ${words.name}`
 }
 
 /**
@@ -134,7 +139,11 @@ export function cardView(
       const evolved = config.weapons[offer.id].evolved
       const words = evolved === null ? text.weapons[offer.id] : text.evolved[evolved]
       const icon = evolved ?? offer.id
-      return { key, tone: 'evolve', icon, badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint: null, blockable }
+      return { key, tone: 'evolve', icon, badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint, blockable }
+    }
+    case 'merge': {
+      const words = text.merged[offer.id]
+      return { key, tone: 'evolve', icon: offer.id, badge: BADGES.merge, name: words.name, text: words.text, pips: null, hint: null, blockable }
     }
     case 'filler': {
       const words = text.fillers[offer.id]
@@ -251,7 +260,7 @@ const book = (cx: number, cy: number, w: number, h: number, angle: number, cover
   </g>`
 }
 
-const ICONS: Record<CardIcon, string> = {
+const BASE_ICONS: Record<Exclude<CardIcon, MergedWeaponId>, string> = {
   card: card('#ffd23f', -12),
   'red-card': `${card('#ff4b4b', 10)}${spark(9, 12, 6)}${spark(40, 36, 5)}${spark(39, 9, 3.5)}`,
   whistle: whistle(WHISTLE_RINGS),
@@ -493,6 +502,20 @@ const ICONS: Record<CardIcon, string> = {
     <circle cx="31" cy="17" r="11" fill="#ffd23f" stroke="${INK}" stroke-width="2.4" />
     <circle cx="31" cy="17" r="6.5" fill="none" stroke="#d9a514" stroke-width="2" />
     <path d="M25 11c2-2 4-2.6 6-2.6" stroke="rgb(255 255 255 / 0.8)" stroke-width="2.4" stroke-linecap="round" fill="none" />`,
+}
+
+// A merged weapon: its two evolved forms' drawings, smaller and overlapping corner to corner, in a
+// gold ring.
+const mergedIcon = (a: string, b: string) => `
+  <circle cx="24" cy="24" r="22" fill="rgb(255 210 63 / 0.16)" stroke="#ffd23f" stroke-width="2.4" />
+  <g transform="translate(1 1) scale(0.62)">${a}</g>
+  <g transform="translate(17 17) scale(0.62)">${b}</g>
+  ${spark(41, 7, 5)}`
+
+const ICONS: Record<CardIcon, string> = {
+  ...BASE_ICONS,
+  'full-judgement': mergedIcon(BASE_ICONS['red-card'], BASE_ICONS['all-angles']),
+  'storm-finale': mergedIcon(BASE_ICONS['slipper-storm'], BASE_ICONS['final-whistle']),
 }
 
 /** A card's drawing (the inside of a 48 × 48 `<svg>`), for other screens that show the same item. */

@@ -8,6 +8,7 @@
 //
 // 1. a ready evolution (the first of `readyEvolutions`, in the order he got the weapons; no draw),
 //    applied through `applyOffer` like the card, so the weapon is used at once and `evolve` is sent;
+//    with none, a ready merge (the first of `readyMerges`; no draw), the same way, sending `merge`;
 // 2. otherwise one level on something he holds that isn't full: a weapon below its top level and
 //    not evolved, or a passive below its top level, picked with one draw from the objects' stream
 //    (`run.objects.rng`, never `run.rng`, so a chest never shifts the cards), also through
@@ -23,7 +24,7 @@
 // rewards themselves sent. With its reel, the run then holds (`run.chest`, run.ts `held`) until a
 // `closeChest`, which lets a level-up reached meanwhile open its cards (`openChoice` waits for it).
 
-import { applyOffer, openChoice, readyEvolutions } from './offers.ts'
+import { applyOffer, openChoice, readyCards } from './offers.ts'
 import { statsFor } from './passives.ts'
 import type { Run } from './run.ts'
 import { CHEST_FIRST_SIZE, CHEST_JACKPOT_COINS, CHEST_LUCK_SHIFT, CHEST_SIZES, CHEST_WEIGHTS } from './tuning.ts'
@@ -81,11 +82,12 @@ export function chestLevels(run: Run): ChestLevel[] {
  * objects' stream, so call this only to open a chest (`openChest`); the other rules draw nothing.
  */
 export function chestReward(run: Run): ChestReward {
-  const evolution = readyEvolutions(run)[0]
-  if (evolution !== undefined && evolution.kind === 'evolve') {
-    const evolved = run.config.weapons[evolution.id].evolved
-    if (evolved !== null) return { kind: 'evolve', weapon: evolution.id, evolved }
+  const ready = readyCards(run)[0]
+  if (ready !== undefined && ready.kind === 'evolve') {
+    const evolved = run.config.weapons[ready.id].evolved
+    if (evolved !== null) return { kind: 'evolve', weapon: ready.id, evolved }
   }
+  if (ready !== undefined && ready.kind === 'merge') return { kind: 'merge', merged: ready.id }
   const levels = chestLevels(run)
   if (levels.length > 0) {
     return levels[Math.min(levels.length - 1, Math.floor(run.objects.rng.next() * levels.length))]
@@ -126,6 +128,10 @@ function giveReward(run: Run, reward: ChestReward): void {
   switch (reward.kind) {
     case 'evolve':
       applyOffer(run, { kind: 'evolve', id: reward.weapon })
+      run.stats = statsFor(run)
+      break
+    case 'merge':
+      applyOffer(run, { kind: 'merge', id: reward.merged })
       run.stats = statsFor(run)
       break
     case 'weapon':

@@ -36,9 +36,9 @@ export interface ReelChest {
 export interface ReelRewardView {
   readonly tone: 'evolve' | 'weapon' | 'passive' | 'health' | 'coins'
   readonly icon: CardIcon
-  /** The big line: the evolved form's name, "+1 <item>", "+30" or "+15". */
+  /** The big line: the evolved (or merged) form's name, "+1 <item>", "+30" or "+15". */
   readonly name: string
-  /** The small line: "אבולוציה!", "רמה 3", "חיים" or "מטבעות". */
+  /** The small line: "אבולוציה!", "איחוד!", "רמה 3", "חיים" or "מטבעות". */
   readonly line: string
 }
 
@@ -72,6 +72,8 @@ export function reelRewardView(reward: ChestReward, cards: CardContent, words: C
   switch (reward.kind) {
     case 'evolve':
       return { tone: 'evolve', icon: reward.evolved, name: named(cards.evolved[reward.evolved], reward.evolved), line: words.evolve }
+    case 'merge':
+      return { tone: 'evolve', icon: reward.merged, name: named(cards.merged[reward.merged], reward.merged), line: words.merge }
     case 'weapon':
       return { tone: 'weapon', icon: reward.id, name: `${LTR('+1')} ${named(cards.weapons[reward.id], reward.id)}`, line: `${words.level} ${reward.level}` }
     case 'passive':

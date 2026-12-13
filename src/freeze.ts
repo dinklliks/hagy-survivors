@@ -1,5 +1,5 @@
-// Short freezes on big moments: after a boss goes down, an evolution or Hagy Mode starting, the run
-// stands still for a few dozen ms (FREEZE_* in tuning.ts) while particles, damage numbers and the
+// Short freezes on big moments: after a boss goes down, an evolution (or a merge) or Hagy Mode
+// starting, the run stands still for a few dozen ms (FREEZE_* in tuning.ts) while particles, damage numbers and the
 // drawing go on, so the moment lands. Ordinary kills never freeze, and nothing freezes under reduced
 // motion. Pure: main keeps the counter (`freezeLeft`) and steps the run by `frozenStep` each frame,
 // so input still applies during a freeze but no run time passes.
@@ -15,7 +15,7 @@ export function freezeFor(events: readonly GameEvent[], reducedMotion: boolean):
     const ms =
       event.type === 'bossDown'
         ? FREEZE_BOSS_DOWN
-        : event.type === 'evolve'
+        : event.type === 'evolve' || event.type === 'merge'
           ? FREEZE_EVOLVE
           : event.type === 'rageStart'
             ? FREEZE_RAGE

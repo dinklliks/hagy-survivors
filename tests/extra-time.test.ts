@@ -21,7 +21,7 @@ import {
 } from '../src/game/tuning.ts'
 import type { GameEvent, Ms, PlaceId, RunResult } from '../src/game/types.ts'
 import { EXTRA_GROWTH, createGrownWave, grownRow, waveAt } from '../src/game/waves.ts'
-import { WEAPON_IDS, giveWeapon } from '../src/game/weapons.ts'
+import { MERGES, WEAPON_IDS, giveWeapon } from '../src/game/weapons.ts'
 import { recordRun, settleRun } from '../src/progress/economy.ts'
 import { bestExtra, withExtraTime } from '../src/progress/records.ts'
 import { emptySave, SAVE_KEY } from '../src/progress/save.ts'
@@ -180,7 +180,9 @@ describe('an extra-time run', () => {
   it('a level-up with everything full shows 3 different fillers', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) {
       const run = createRun(seed, quietExtra())
-      for (const id of WEAPON_IDS) giveWeapon(run.weapons, id)
+      // Every weapon but each merge's second half (as if merged away), so no merge is ready.
+      const merged = new Set(Object.values(MERGES).map((m) => m.second))
+      for (const id of WEAPON_IDS) if (!merged.has(id)) giveWeapon(run.weapons, id)
       for (const w of run.weapons) {
         w.level = WEAPON_LEVELS
         w.evolved = true

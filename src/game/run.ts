@@ -668,7 +668,10 @@ export function runDigest(run: Run): string {
   }
   parts.push(e.fallCount)
   parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
-  for (const w of run.weapons) parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
+  for (const w of run.weapons) {
+    parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
+    if (w.merged !== undefined) parts.push(w.merged.id, w.merged.level, w.merged.cooldown)
+  }
   const p = run.projectiles
   parts.push('|', p.carry)
   for (let i = 0; i < p.capacity; i++) {
@@ -763,6 +766,8 @@ function rewardKey(reward: ChestReward): string {
   switch (reward.kind) {
     case 'evolve':
       return `evolve:${reward.weapon}`
+    case 'merge':
+      return `merge:${reward.merged}`
     case 'weapon':
     case 'passive':
       return `${reward.kind}:${reward.id}:${reward.level}`

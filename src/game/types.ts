@@ -493,12 +493,14 @@ export type FoodLook =
 export type HealSource = 'food' | 'filler' | 'chest'
 
 /**
- * What an opened chest gave (chest.ts): a ready evolution (`weapon` turned into `evolved`), one
- * level on a weapon or passive he holds (`level` is its new level), health (`amount` given), or,
- * with no health to give, coins (`amount` added to the run's coins).
+ * What an opened chest gave (chest.ts): a ready evolution (`weapon` turned into `evolved`), a ready
+ * merge (two evolved weapons turned into `merged`), one level on a weapon or passive he holds
+ * (`level` is its new level), health (`amount` given), or, with no health to give, coins (`amount`
+ * added to the run's coins).
  */
 export type ChestReward =
   | { readonly kind: 'evolve'; readonly weapon: WeaponId; readonly evolved: EvolvedWeaponId }
+  | { readonly kind: 'merge'; readonly merged: MergedWeaponId }
   | { readonly kind: 'weapon'; readonly id: WeaponId; readonly level: number }
   | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
   | { readonly kind: 'health'; readonly amount: number }
@@ -548,6 +550,13 @@ export type EvolvedWeaponId =
   | 'penalty-kick'
   | 'injury-time'
   | 'full-rulebook'
+
+/**
+ * Two evolved weapons merged into one (`MERGES`, weapons.ts): "שיפוט מלא" (the red card
+ * with "VAR מכל הזוויות") and "סערה וסיום" (the slipper storm with "שריקת סיום"). It fires both
+ * evolved forms, each at its own numbers, from one slot.
+ */
+export type MergedWeaponId = 'full-judgement' | 'storm-finale'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {
@@ -669,6 +678,8 @@ export type Offer =
   | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
   /** A weapon at its top level whose partner passive he holds turns into its evolved form. */
   | { readonly kind: 'evolve'; readonly id: WeaponId }
+  /** Both evolved weapons of a merge (`MERGES`) held: they become one merged weapon, freeing a slot. */
+  | { readonly kind: 'merge'; readonly id: MergedWeaponId }
   /** A small reward: some health, a rage top-up, every "שקט" token on the street flying to him, or a few coins. */
   | { readonly kind: 'filler'; readonly id: FillerId }
 
@@ -738,8 +749,11 @@ export interface RunResult {
   readonly coins: number
   /** Chests he opened. */
   readonly chests: number
-  /** The weapons he held, by id, in the order he got them (an evolved one by its evolved id). */
-  readonly weapons: readonly (WeaponId | EvolvedWeaponId)[]
+  /**
+   * The weapons he held, by id, in the order he got them (an evolved one by its evolved id, a merged
+   * one by its merged id; the weapon merged into it is not listed apart).
+   */
+  readonly weapons: readonly (WeaponId | EvolvedWeaponId | MergedWeaponId)[]
   /** A daily run's day and first try (`RunConfig.daily`); `null` for any other run. */
   readonly daily: DailyRun | null
 }
@@ -818,6 +832,11 @@ export type GameEvent =
    * is used at once in its new form).
    */
   | { type: 'evolve'; weapon: WeaponId; evolved: EvolvedWeaponId }
+  /**
+   * A level-up card or a chest merged evolved weapon `partner` into evolved weapon `weapon`, which
+   * became `merged` (it keeps its slot, `partner`'s is free, and both forms are used at once).
+   */
+  | { type: 'merge'; weapon: WeaponId; partner: WeaponId; merged: MergedWeaponId }
   /** A shouter's touch cost Hagy `damage`, leaving `health`; he is protected for a moment. */
   | { type: 'hurt'; damage: number; health: number }
   /**

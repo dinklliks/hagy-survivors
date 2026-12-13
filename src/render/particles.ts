@@ -526,6 +526,7 @@ export function emitEvents(
         emit(system, 'levelUp', hx, hy, HAGY_HEIGHT, effects, random)
         break
       case 'evolve':
+      case 'merge':
         emit(system, 'evolve', hx, hy, HAGY_HEIGHT, effects, random)
         break
       case 'rageStart':

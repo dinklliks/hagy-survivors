@@ -5,9 +5,9 @@
 // `isTouchDevice` lives in device.ts. `navigator` is injected so tests run in plain Node.
 
 import { CONTENT } from './content.ts'
-import type { DailyRun, EvolvedWeaponId, Ms, PlaceId, RunResult } from './game/types.ts'
+import type { DailyRun, Ms, PlaceId, RunResult } from './game/types.ts'
 import type { ExtraRecord } from './progress/records.ts'
-import type { CardWords } from './render/share-card.ts'
+import { formName, type CardWords, type FormId } from './render/share-card.ts'
 import { formatClock } from './ui/hud.ts'
 
 /**
@@ -15,9 +15,9 @@ import { formatClock } from './ui/hud.ts'
  * extra-time run, or the daily game (`day` its key, `practice` a later try that day).
  */
 export type ShareResult =
-  | { kind: 'win' | 'loss'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[] }
-  | { kind: 'extra'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[]; record: boolean }
-  | { kind: 'daily'; place: PlaceId; time: Ms; level: number; evolved: readonly EvolvedWeaponId[]; day: string; won: boolean; practice: boolean }
+  | { kind: 'win' | 'loss'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[] }
+  | { kind: 'extra'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[]; record: boolean }
+  | { kind: 'daily'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[]; day: string; won: boolean; practice: boolean }
 
 /** What the share button sends: the text line, and the card image once it has been drawn. */
 export interface ShareContent {
@@ -28,11 +28,7 @@ export interface ShareContent {
 /** The words the text line takes from content.ts: the card's (passed in by tests). */
 export type ShareWords = CardWords
 
-const WORDS: ShareWords = { places: CONTENT.places, evolved: CONTENT.cards.evolved }
-
-function isEvolved(id: string, words: ShareWords): id is EvolvedWeaponId {
-  return Object.prototype.hasOwnProperty.call(words.evolved, id)
-}
+const WORDS: ShareWords = { places: CONTENT.places, evolved: CONTENT.cards.evolved, merged: CONTENT.cards.merged }
 
 /** A day's key (`YYYY-MM-DD`) as the daily lines show it: "13.12" (day and month, no zero in front). */
 export function dayLabel(key: string): string {
@@ -54,14 +50,14 @@ export function shareResultOf(
     place: result.place,
     time: result.elapsed,
     level: Math.max(1, Math.floor(result.level)),
-    evolved: result.weapons.filter((id): id is EvolvedWeaponId => isEvolved(id, words)),
+    evolved: result.weapons.filter((id): id is FormId => formName(id, words) !== null),
   }
   if (result.daily) return { kind: 'daily', ...base, day: result.daily.day, won: result.won, practice: !result.daily.first }
   if (result.extra) return { kind: 'extra', ...base, record: record?.record === true }
   return { kind: result.won ? 'win' : 'loss', ...base }
 }
 
-/** "א", "א וב", "א, ב וג": the evolved forms' names in a Hebrew list. */
+/** "א", "א וב", "א, ב וג": the evolved (and merged) forms' names in a Hebrew list. */
 function nameList(names: readonly string[]): string {
   if (names.length <= 1) return names.join('')
   return `${names.slice(0, -1).join(', ')} ו${names[names.length - 1]}`
@@ -75,7 +71,7 @@ function nameList(names: readonly string[]): string {
 export function shareText(result: ShareResult, url: string, words: ShareWords = WORDS): string {
   const place = words.places[result.place] ?? words.places.street
   const time = formatClock(result.time)
-  const names = nameList(result.evolved.map((id) => words.evolved[id].name))
+  const names = nameList(result.evolved.map((id) => formName(id, words) ?? id))
   const evolved = names === '' ? '' : `, עם ${names}`
   let line: string
   if (result.kind === 'daily') {

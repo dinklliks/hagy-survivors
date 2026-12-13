@@ -16,7 +16,7 @@ import { FULL_LIMITS, RUN_CONFIG, createRun, step, type Run, type RunConfig } fr
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import { FILLER_COINS, MAX_PASSIVES, MAX_WEAPONS, OFFER_COUNT, PASSIVE_LEVELS, WEAPON_LEVELS } from '../src/game/tuning.ts'
 import type { Offer } from '../src/game/types.ts'
-import { WEAPONS, WEAPON_IDS, giveWeapon } from '../src/game/weapons.ts'
+import { MERGES, WEAPONS, WEAPON_IDS, giveWeapon } from '../src/game/weapons.ts'
 import { dropXp, liveTokens, xpToNext } from '../src/game/xp.ts'
 
 /** No spawns: nothing but what each test sets up. */
@@ -30,7 +30,9 @@ const keys = (offers: readonly Offer[]) => offers.map(offerKey)
  * evolved, so the card's is the only evolution these tests can meet (the card not evolved).
  */
 function maxedOut(run: Run): void {
-  for (const id of WEAPON_IDS) giveWeapon(run.weapons, id)
+  // Every weapon but each merge's second half (as if merged away), so no merge is ready.
+  const merged = new Set(Object.values(MERGES).map((m) => m.second))
+  for (const id of WEAPON_IDS) if (!merged.has(id)) giveWeapon(run.weapons, id)
   for (const w of run.weapons) {
     w.level = WEAPON_LEVELS
     if (w.id !== 'card') w.evolved = true

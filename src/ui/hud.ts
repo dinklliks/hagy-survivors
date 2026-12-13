@@ -124,7 +124,8 @@ const LTR = (text: string): string => `\u2066${text}\u2069`
 /**
  * The banner for what an opened chest gave (`reward`), with the items' names from `cards` and the
  * banner's own `words` (content.ts): a level is "+1 <item's name>" (big) under "<level> <n>", its
- * new level; an evolution is `words.evolve` ("אבולוציה!") over the evolved form's name, `grand`.
+ * new level; an evolution is `words.evolve` ("אבולוציה!") over the evolved form's name, `grand`,
+ * and a merge `words.merge` ("איחוד!") over the merged weapon's name, `grand` too.
  * Coins are "+15" (big) under `words.coins`. Health gives `null`: no banner, the heal sign shows
  * it. A name content.ts lacks shows its id.
  */
@@ -133,6 +134,8 @@ export function chestBanner(reward: ChestReward, cards: CardContent, words: Ches
   switch (reward.kind) {
     case 'evolve':
       return { tone: 'chest', small: words.evolve, big: named(cards.evolved[reward.evolved], reward.evolved), grand: true }
+    case 'merge':
+      return { tone: 'chest', small: words.merge, big: named(cards.merged[reward.merged], reward.merged), grand: true }
     case 'weapon':
     case 'passive': {
       const text = reward.kind === 'weapon' ? cards.weapons[reward.id] : cards.passives[reward.id]

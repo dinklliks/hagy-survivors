@@ -1,7 +1,9 @@
 // The level-up: which 3 cards a level offers, opening the choice, and applying the card picked.
 //
 // The cards are drawn with the run's seeded generator, so a seed and the same picks replay. A
-// ready evolution (a weapon at its top level whose partner passive he holds) always gets a slot.
+// ready evolution (a weapon at its top level whose partner passive he holds) always gets a slot,
+// and so does a ready merge (both evolved weapons of a `MERGES` pair held): picking it turns the
+// first into the merged weapon and takes the second off the list, so its slot is free.
 // The other slots go, at random, to real choices: a new weapon (under the weapon cap), a new
 // passive (under the passive cap), or the next level of something he holds (below its top level).
 // When fewer than 3 real choices are left, small rewards (fillers) fill the rest, so the cards are
@@ -15,7 +17,8 @@
 //
 // Before a pair is complete, a card whose other half he already holds says so (`pairHint`): a
 // weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
-// evolved) that it is the partner of.
+// evolved) that it is the partner of, an evolution's card when its evolved form merges with an
+// evolved weapon he holds.
 
 import { PASSIVE_IDS, givePassive, passiveLevel, statsFor } from './passives.ts'
 import type { Run } from './run.ts'
@@ -29,8 +32,8 @@ import {
   OFFER_COUNT,
   PASSIVE_LEVELS,
 } from './tuning.ts'
-import type { EvolvedWeaponId, FillerId, Offer, PassiveId, WeaponId } from './types.ts'
-import { WEAPON_IDS, giveWeapon, topLevel } from './weapons.ts'
+import type { EvolvedWeaponId, FillerId, MergedWeaponId, Offer, PassiveId, WeaponId } from './types.ts'
+import { MERGED_IDS, MERGES, WEAPON_IDS, giveWeapon, holdsWeapon, topLevel } from './weapons.ts'
 import { levelUp, vacuumXp } from './xp.ts'
 
 /** The offer numbers a run reads (`RunConfig.offers`), so places and upgrades can pass changed copies. */
@@ -74,6 +77,7 @@ export function offerKey(offer: Offer): string {
     case 'passive':
       return `${offer.kind}:${offer.id}:${offer.level}`
     case 'evolve':
+    case 'merge':
     case 'filler':
       return `${offer.kind}:${offer.id}`
   }
@@ -81,7 +85,7 @@ export function offerKey(offer: Offer): string {
 
 /**
  * The id a block puts in `run.blocked` for `offer` (`weapon:<id>` / `passive:<id>`), or `null` for
- * an evolution or a filler, which can't be blocked.
+ * an evolution, a merge or a filler, which can't be blocked.
  */
 export function blockId(offer: Offer): string | null {
   return offer.kind === 'weapon' || offer.kind === 'passive' ? `${offer.kind}:${offer.id}` : null
@@ -103,10 +107,32 @@ export function readyEvolutions(run: Run): Offer[] {
 }
 
 /**
+ * Merges ready now, in `MERGED_IDS`' order: both weapons of the pair held, both evolved (a merged
+ * weapon merges no further).
+ */
+export function readyMerges(run: Pick<Run, 'weapons'>): Offer[] {
+  const ready: Offer[] = []
+  for (const id of MERGED_IDS) {
+    const { first, second } = MERGES[id]
+    const a = run.weapons.find((w) => w.id === first)
+    const b = run.weapons.find((w) => w.id === second)
+    if (a === undefined || b === undefined || !a.evolved || !b.evolved) continue
+    if (a.merged !== undefined || b.merged !== undefined) continue
+    ready.push({ kind: 'merge', id })
+  }
+  return ready
+}
+
+/** The cards that always get a slot: ready evolutions, then ready merges. */
+export function readyCards(run: Run): Offer[] {
+  return [...readyEvolutions(run), ...readyMerges(run)]
+}
+
+/**
  * The real choices other than evolutions, in a fixed order (weapons by registry, then passives):
  * for each one he holds below its top level, its next level; for each one he doesn't hold, a new
- * one while he holds fewer than the cap. An evolved weapon levels no further. Nothing blocked
- * (`run.blocked`) is offered.
+ * one while he holds fewer than the cap. An evolved weapon levels no further, and a weapon merged
+ * into another is held (never offered as new). Nothing blocked (`run.blocked`) is offered.
  */
 export function realOffers(run: Run): Offer[] {
   const tuning = run.config.offers
@@ -115,7 +141,7 @@ export function realOffers(run: Run): Offer[] {
     if (run.blocked.includes(`weapon:${id}`)) continue
     const held = run.weapons.find((w) => w.id === id)
     if (held === undefined) {
-      if (run.weapons.length < tuning.maxWeapons) offers.push({ kind: 'weapon', id, level: 1 })
+      if (run.weapons.length < tuning.maxWeapons && !holdsWeapon(run.weapons, id)) offers.push({ kind: 'weapon', id, level: 1 })
     } else if (!held.evolved && held.level < topLevel(run.config.weapons[id])) {
       offers.push({ kind: 'weapon', id, level: held.level + 1 })
     }
@@ -140,28 +166,36 @@ function drawInto(run: Run, from: Offer[], to: Offer[], count: number): void {
 }
 
 /**
- * The 3 cards for a level-up, all different: ready evolutions first (each gets a slot), then real
- * choices drawn at random, then fillers drawn at random for what's left. Uses the run's generator.
+ * The 3 cards for a level-up, all different: ready evolutions and merges first (each gets a slot),
+ * then real choices drawn at random, then fillers drawn at random for what's left. Uses the run's
+ * generator.
  */
 export function rollOffers(run: Run): Offer[] {
-  const offers = readyEvolutions(run).slice(0, OFFER_COUNT)
+  const offers = readyCards(run).slice(0, OFFER_COUNT)
   drawInto(run, realOffers(run), offers, OFFER_COUNT - offers.length)
   const fillers: Offer[] = FILLER_IDS.map((id) => ({ kind: 'filler', id }))
   drawInto(run, fillers, offers, OFFER_COUNT - offers.length)
   return offers
 }
 
-/** The half of a pair Hagy already holds, and what the pair evolves into (`pairHint`). */
+/** The half of a pair Hagy already holds, and what the pair evolves (or merges) into (`pairHint`). */
 export interface PairHint {
-  /** The passive on a weapon's card, the weapon on a passive's card. */
-  readonly held: { readonly kind: 'weapon'; readonly id: WeaponId } | { readonly kind: 'passive'; readonly id: PassiveId }
-  readonly evolved: EvolvedWeaponId
+  /**
+   * The passive on a weapon's card, the weapon on a passive's card, the evolved form on an
+   * evolution's card that merges with it.
+   */
+  readonly held:
+    | { readonly kind: 'weapon'; readonly id: WeaponId }
+    | { readonly kind: 'passive'; readonly id: PassiveId }
+    | { readonly kind: 'evolved'; readonly id: EvolvedWeaponId }
+  readonly evolved: EvolvedWeaponId | MergedWeaponId
 }
 
 /**
  * The pair hint for `offer`'s card, or `null`: for a weapon whose partner passive he holds, that
  * passive; for a passive that is the partner of a weapon he holds (not yet evolved), the first such
- * weapon. Evolutions and fillers have none, and so does a weapon with no evolution yet.
+ * weapon; for an evolution whose weapon is half of a merge, the other half when he holds it evolved
+ * (not merged). Merges and fillers have none, and so does a weapon with no evolution yet.
  */
 export function pairHint(
   run: Pick<Run, 'config' | 'weapons' | 'passives'>,
@@ -183,7 +217,19 @@ export function pairHint(
       }
       return null
     }
-    case 'evolve':
+    case 'evolve': {
+      for (const id of MERGED_IDS) {
+        const { first, second } = MERGES[id]
+        const other = offer.id === first ? second : offer.id === second ? first : null
+        if (other === null) continue
+        const held = run.weapons.find((w) => w.id === other)
+        const form = registry[other].evolved
+        if (held === undefined || !held.evolved || held.merged !== undefined || form === null) continue
+        return { held: { kind: 'evolved', id: form }, evolved: id }
+      }
+      return null
+    }
+    case 'merge':
     case 'filler':
       return null
   }
@@ -191,7 +237,8 @@ export function pairHint(
 
 /**
  * Gives Hagy what `offer` says. An evolution counts toward the run's evolutions and sends `evolve`;
- * the health filler sends `heal` when it gave any; the coins filler adds to the run's coins.
+ * a merge turns its first weapon into the merged one (`OwnedWeapon.merged`, both forms used at
+ * once), takes the second off the list and sends `merge`; the health filler sends `heal` when it gave any; the coins filler adds to the run's coins.
  */
 export function applyOffer(run: Run, offer: Offer): void {
   switch (offer.kind) {
@@ -218,10 +265,28 @@ export function applyOffer(run: Run, offer: Offer): void {
       run.events.push({ type: 'evolve', weapon: weapon.id, evolved })
       break
     }
+    case 'merge':
+      mergeWeapons(run, offer.id)
+      break
     case 'filler':
       applyFiller(run, offer.id)
       break
   }
+}
+
+/** Merges `id`'s two evolved weapons into the first (see `applyOffer`); nothing unless it is ready. */
+function mergeWeapons(run: Run, id: MergedWeaponId): void {
+  const { first, second } = MERGES[id]
+  const a = run.weapons.find((w) => w.id === first)
+  const at = run.weapons.findIndex((w) => w.id === second)
+  const b = run.weapons[at]
+  if (a === undefined || b === undefined || !a.evolved || !b.evolved) return
+  if (a.merged !== undefined || b.merged !== undefined) return
+  // Both forms go at once, like an evolution: the pick is the big moment.
+  a.merged = { id, level: b.level, cooldown: 0 }
+  a.cooldown = 0
+  run.weapons.splice(at, 1)
+  run.events.push({ type: 'merge', weapon: first, partner: second, merged: id })
 }
 
 function applyFiller(run: Run, id: FillerId): void {
@@ -278,10 +343,11 @@ export function rerollChoice(run: Run): boolean {
 /**
  * Blocks card `index` of the open choice: a weapon or passive card, with a block left. Uses up a
  * block, adds its item to `run.blocked` (never offered again this run), deals a new card in its
- * place by `rollOffers`' rules (a ready evolution not on the cards first, then a real choice, then
- * a filler) from the run's generator, never one of the other cards nor anything blocked, and sends
- * `block`. The choice stays open. Returns false (and changes nothing) when no choice is open, there
- * is no such card, it is an evolution or a filler, or no block is left.
+ * place by `rollOffers`' rules (a ready evolution or merge not on the cards first, then a real
+ * choice, then a filler) from the run's generator, never one of the other cards nor anything
+ * blocked, and sends `block`. The choice stays open. Returns false (and changes nothing) when no
+ * choice is open, there is no such card, it is an evolution, a merge or a filler, or no block is
+ * left.
  */
 export function blockOffer(run: Run, index: number): boolean {
   const choice = run.choice
@@ -294,7 +360,7 @@ export function blockOffer(run: Run, index: number): boolean {
   run.blocked.push(id)
   const others = new Set(choice.offers.filter((_, k) => k !== index).map(offerKey))
   const fresh = (list: Offer[]) => list.filter((o) => !others.has(offerKey(o)))
-  const drawn: Offer[] = fresh(readyEvolutions(run)).slice(0, 1)
+  const drawn: Offer[] = fresh(readyCards(run)).slice(0, 1)
   drawInto(run, fresh(realOffers(run)), drawn, 1 - drawn.length)
   drawInto(run, fresh(FILLER_IDS.map((f): Offer => ({ kind: 'filler', id: f }))), drawn, 1 - drawn.length)
   const offers = choice.offers.slice()

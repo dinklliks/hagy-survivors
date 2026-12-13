@@ -11,7 +11,7 @@
 // in the dev server). Hagy's photo is the one main.ts already loads (`createPhoto(...).image()`).
 
 import { CONTENT, type PlaceText } from '../content.ts'
-import type { DailyRun, EvolvedWeaponId, PlaceId, RunResult } from '../game/types.ts'
+import type { DailyRun, EvolvedWeaponId, MergedWeaponId, PlaceId, RunResult } from '../game/types.ts'
 import type { ExtraRecord } from '../progress/records.ts'
 import { dayLabel } from '../share.ts'
 import { formatClock } from '../ui/hud.ts'
@@ -35,9 +35,23 @@ export type CardResult = Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' |
 export interface CardWords {
   readonly places: Readonly<Record<PlaceId, PlaceText>>
   readonly evolved: Readonly<Record<EvolvedWeaponId, { readonly name: string }>>
+  /** The merged weapons' names; without them a merged weapon isn't named. */
+  readonly merged?: Readonly<Record<MergedWeaponId, { readonly name: string }>>
 }
 
-const WORDS: CardWords = { places: CONTENT.places, evolved: CONTENT.cards.evolved }
+const WORDS: CardWords = { places: CONTENT.places, evolved: CONTENT.cards.evolved, merged: CONTENT.cards.merged }
+
+/** An evolved or a merged weapon's id: the forms a result names. */
+export type FormId = EvolvedWeaponId | MergedWeaponId
+
+/** The name of `id`'s evolved or merged form in `words`, or `null` for any other id (a plain weapon). */
+export function formName(id: string, words: CardWords): string | null {
+  const has = (record: object) => Object.prototype.hasOwnProperty.call(record, id)
+  if (has(words.evolved)) return words.evolved[id as EvolvedWeaponId].name
+  const merged = words.merged
+  if (merged !== undefined && has(merged)) return merged[id as MergedWeaponId].name
+  return null
+}
 
 export interface CardView {
   /** The game's name, at the top. */
@@ -50,7 +64,7 @@ export interface CardView {
   big: string
   /** The words under it, with his level. */
   bigLabel: string
-  /** The evolved forms' names, in the order they were held; empty when none evolved. */
+  /** The evolved (and merged) forms' names, in the order they were held; empty when none evolved. */
   weapons: string[]
   /** His face's mood: by his level at the end (`moodFor`, no Hagy Mode). */
   mood: Mood
@@ -63,10 +77,6 @@ export interface CardView {
 /** `https://example.site/` → `example.site`; a path is kept (`dinklliks.github.io/hagy-survivors`). */
 export function cardAddress(url: string): string {
   return url.replace(/^[a-z]+:\/\//i, '').replace(/\/+$/, '')
-}
-
-function isEvolved(id: string, words: CardWords): id is EvolvedWeaponId {
-  return Object.prototype.hasOwnProperty.call(words.evolved, id)
 }
 
 /**
@@ -98,7 +108,7 @@ export function cardView(
         : place.name,
     big: formatClock(result.elapsed),
     bigLabel,
-    weapons: result.weapons.filter((id) => isEvolved(id, words)).map((id) => words.evolved[id].name),
+    weapons: result.weapons.map((id) => formName(id, words)).filter((name) => name !== null),
     mood: moodFor({ level, raging: false }),
     golden: screen.won || screen.record,
     address: cardAddress(url),

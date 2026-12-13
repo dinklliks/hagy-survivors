@@ -2,7 +2,9 @@
 // and its evolved form) and the list a run owns. Every frame each owned weapon counts its cooldown
 // down; once it's ready the weapon is used, and the cooldown starts again only if it did something
 // (a card with no shouter in range waits, ready, and goes the moment one comes near). A weapon is
-// used at most once a frame. Each weapon's behaviour lives in `weapons/<id>.ts`.
+// used at most once a frame. Each weapon's behaviour lives in `weapons/<id>.ts`. Two evolved
+// weapons of a merge (`MERGES`) can become one merged weapon in the first one's slot: it uses both
+// evolved forms, each at its own numbers and on its own cooldown.
 
 import type { Run } from './run.ts'
 import {
@@ -77,6 +79,7 @@ import type {
   CardLevel,
   EvolvedWeaponId,
   FlagLevel,
+  MergedWeaponId,
   Ms,
   PassiveId,
   PenaltyLevel,
@@ -494,6 +497,30 @@ export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'sli
  */
 export const START_WEAPON_IDS: readonly WeaponId[] = WEAPON_IDS.slice(0, 5)
 
+/** What two evolved weapons merge into: the `first` keeps its slot, the `second` goes into it. */
+export interface MergeDef {
+  readonly first: WeaponId
+  readonly second: WeaponId
+}
+
+/** The merges ("שיפוט מלא": red card + "VAR מכל הזוויות"; "סערה וסיום": slipper storm + "שריקת סיום"). */
+export const MERGES: Readonly<Record<MergedWeaponId, MergeDef>> = {
+  'full-judgement': { first: 'card', second: 'var' },
+  'storm-finale': { first: 'slipper', second: 'whistle' },
+}
+
+/** Every merge id, in a fixed order (the cards and the chest look at them in it). */
+export const MERGED_IDS: readonly MergedWeaponId[] = ['full-judgement', 'storm-finale']
+
+/** The second weapon merged into an owned weapon: its id, its level, and its own cooldown. */
+export interface MergedPart {
+  readonly id: MergedWeaponId
+  /** The second weapon's level when it merged (its top level: only evolved weapons merge). */
+  readonly level: number
+  /** ms until the second form can be used again; 0 or less is ready. */
+  cooldown: Ms
+}
+
 /** A weapon a run holds. */
 export interface OwnedWeapon {
   readonly id: WeaponId
@@ -503,6 +530,11 @@ export interface OwnedWeapon {
   evolved: boolean
   /** ms until it can be used again; 0 or less is ready. */
   cooldown: Ms
+  /**
+   * Set once a merge turned it into a merged weapon (it is `MERGES[id].first`, evolved): the second
+   * weapon, gone from the list, whose evolved form it now uses as well. Absent until then.
+   */
+  merged?: MergedPart
 }
 
 /**
@@ -529,83 +561,106 @@ export function levelOf<L extends WeaponLevel>(def: WeaponDef<L>, level: number)
 }
 
 /**
+ * Whether weapon `id` is held: owned itself, or merged into an owned weapon (so it is never offered
+ * again as a new weapon).
+ */
+export function holdsWeapon(owned: readonly OwnedWeapon[], id: WeaponId): boolean {
+  return owned.some((w) => w.id === id || (w.merged !== undefined && MERGES[w.merged.id].second === id))
+}
+
+/**
  * Counts every owned weapon's cooldown down by `dt` ms and uses each one that is ready. A use that
  * did something adds the level's cooldown (keeping what the frame overshot, so the pace doesn't
- * drift with the frame rate); one that found nothing to do waits at 0.
+ * drift with the frame rate); one that found nothing to do waits at 0. A merged weapon does the same
+ * for its second form, on that form's own cooldown, right after its first.
  */
 export function stepWeapons(run: Run, dt: Ms): void {
   for (const weapon of run.weapons) {
     weapon.cooldown -= dt
-    if (weapon.cooldown > 0) continue
-    const cooldown = useWeapon(run, weapon)
-    weapon.cooldown = cooldown === null ? 0 : Math.max(0, weapon.cooldown + cooldown)
+    if (weapon.cooldown <= 0) {
+      const cooldown = useWeapon(run, weapon.id, weapon.level, weapon.evolved)
+      weapon.cooldown = cooldown === null ? 0 : Math.max(0, weapon.cooldown + cooldown)
+    }
+    const part = weapon.merged
+    if (part === undefined) continue
+    part.cooldown -= dt
+    if (part.cooldown > 0) continue
+    const cooldown = useWeapon(run, MERGES[part.id].second, part.level, true)
+    part.cooldown = cooldown === null ? 0 : Math.max(0, part.cooldown + cooldown)
   }
 }
 
 /**
- * Uses `weapon` once, in its evolved form once it has evolved, with its numbers from `run.stats`
- * (the passives folded in); returns its cooldown when it did something, else null.
+ * Uses weapon `id` at `level` once, in its evolved form when `evolved`, with its numbers from
+ * `run.stats` (the passives folded in); returns its cooldown when it did something, else null.
  */
-function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
-  switch (weapon.id) {
+function useWeapon(run: Run, id: WeaponId, at: number, evolved: boolean): Ms | null {
+  switch (id) {
     case 'card': {
       const def = run.stats.weapons.card
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return throwRedCards(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return throwRedCards(run, def, level) ? level.cooldown : null
       return throwCards(run, def, level) ? level.cooldown : null
     }
     case 'whistle': {
       const def = run.stats.weapons.whistle
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return blowFinalWhistle(run, def, level) ? def.final.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return blowFinalWhistle(run, def, level) ? def.final.cooldown : null
       return blowWhistle(run, level, def.band, def.echoes, def.echoGap) ? level.cooldown : null
     }
     case 'steam': {
       const def = run.stats.weapons.steam
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return saunaTick(run, def, level) ? def.sauna.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return saunaTick(run, def, level) ? def.sauna.cooldown : null
       return steamTick(run, level) ? level.cooldown : null
     }
     case 'slipper': {
       const def = run.stats.weapons.slipper
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return throwStorm(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return throwStorm(run, def, level) ? level.cooldown : null
       return throwSlippers(run, def, level) ? level.cooldown : null
     }
     case 'var': {
       const def = run.stats.weapons.var
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return fireAllAngles(run, def) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return fireAllAngles(run, def) ? level.cooldown : null
       return fireBeam(run, def, level) ? level.cooldown : null
     }
     case 'flag': {
       const def = run.stats.weapons.flag
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return plantOffside(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return plantOffside(run, def, level) ? level.cooldown : null
       return plantFlag(run, def, level) ? level.cooldown : null
     }
     case 'penalty': {
       const def = run.stats.weapons.penalty
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return placeKick(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return placeKick(run, def, level) ? level.cooldown : null
       return placeSpot(run, def, level) ? level.cooldown : null
     }
     case 'stopwatch': {
       const def = run.stats.weapons.stopwatch
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return injuryTime(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return injuryTime(run, def, level) ? level.cooldown : null
       return stopClock(run, def, level) ? level.cooldown : null
     }
     case 'rulebook': {
       const def = run.stats.weapons.rulebook
-      const level = levelOf(def, weapon.level)
-      if (weapon.evolved) return openFullRulebook(run, def, level) ? level.cooldown : null
+      const level = levelOf(def, at)
+      if (evolved) return openFullRulebook(run, def, level) ? level.cooldown : null
       return openRulebook(run, def, level) ? level.cooldown : null
     }
   }
 }
 
-/** The id a weapon shows as in results: its evolved form's once it has evolved (and has one). */
-export function shownId(weapon: OwnedWeapon, registry: WeaponRegistry = WEAPONS): WeaponId | EvolvedWeaponId {
+/**
+ * The id a weapon shows as in results: its merged form's once merged, its evolved form's once it
+ * has evolved (and has one).
+ */
+export function shownId(
+  weapon: OwnedWeapon,
+  registry: WeaponRegistry = WEAPONS,
+): WeaponId | EvolvedWeaponId | MergedWeaponId {
+  if (weapon.merged !== undefined) return weapon.merged.id
   return weapon.evolved ? (registry[weapon.id].evolved ?? weapon.id) : weapon.id
 }
