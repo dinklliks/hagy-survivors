@@ -26,7 +26,9 @@
 // `emit`, `emitEvents`, `stepParticles` and `shakeOffset` are pure apart from the pool they change
 // in place, and run in plain Node; `drawParticles` touches the canvas and is checked in the dev server.
 
+import { isFinal } from '../game/enemies.ts'
 import {
+  ENEMY_KINDS,
   PARTICLE_FLASH_TIME,
   PARTICLE_KILL_BURSTS,
   PARTICLE_KILL_RESERVE,
@@ -299,8 +301,8 @@ const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = {
   matkot: 2.6,
   choir: CHOIR_HEAD_LIFT,
 }
-/** The Choir's two bursts start on its head's rim. */
-const CHOIR_FROM = CHOIR_HEAD_RADIUS * 0.8
+/** A final boss's two bursts start on The Choir's head's rim (the finals' big burst). */
+const FINAL_FROM = CHOIR_HEAD_RADIUS * 0.8
 /** The smallest a particle is drawn, in CSS px, so it reads on a small phone. */
 const MIN_PX = 2
 
@@ -491,8 +493,8 @@ export interface BurstPlaces {
 /**
  * Emits the bursts for a step's events, in order: flecks at each of the first PARTICLE_KILL_BURSTS
  * kill places, sparks off Hagy when he's hurt, confetti round him on a level-up and (bigger) on an
- * evolution, embers as Hagy Mode starts (and as a revive brings him back), confetti where a boss went down (two bursts off The
- * Choir's head), flecks in its colours where a street object broke, green sparks off Hagy when he
+ * evolution, embers as Hagy Mode starts (and as a revive brings him back), confetti where a boss went down (two bigger bursts for a
+ * final, off The Choir's head), flecks in its colours where a street object broke, green sparks off Hagy when he
  * eats (not for the level-up's health filler: its cards already burst), a ring of sparks off
  * him for a magnet, and gold confetti where an opened chest lay. The rest add nothing. Allocates
  * nothing.
@@ -527,9 +529,9 @@ export function emitEvents(
         emit(system, 'rage', hx, hy, HAGY_HEIGHT, effects, random)
         break
       case 'bossDown':
-        if (e.boss === 'choir') {
-          emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT.choir, effects, random, CHOIR_FROM)
-          emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT.choir, effects, random, CHOIR_FROM * 0.5)
+        if (isFinal(ENEMY_KINDS, e.boss)) {
+          emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT[e.boss], effects, random, FINAL_FROM)
+          emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT[e.boss], effects, random, FINAL_FROM * 0.5)
         } else {
           emit(system, 'bossDown', e.x, e.y, BOSS_HEIGHT[e.boss], effects, random)
         }

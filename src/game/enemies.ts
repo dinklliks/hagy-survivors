@@ -146,6 +146,15 @@ export function kindIndex(id: EnemyKindId, kinds: readonly EnemyKindTuning[] = E
   return i
 }
 
+/**
+ * Whether a kind is a final boss (`EnemyKindTuning.final`): by its place in `kinds` (a pool slot's
+ * `kind`) or by its id. An id the table lacks is not final.
+ */
+export function isFinal(kinds: readonly EnemyKindTuning[], kindIndexOrId: number | EnemyKindId): boolean {
+  const kind = typeof kindIndexOrId === 'number' ? kinds[kindIndexOrId] : kinds.find((k) => k.id === kindIndexOrId)
+  return kind?.final === true
+}
+
 // ---------- Damage and kills ----------
 
 /** An empty kills report with room for `places` kill places. A run makes one and reuses it. */

@@ -4,7 +4,8 @@
 // `ahead`, The Choir forming in sight), and walks in: a boss kind in the same pool
 // as the crowd (its `boss` flag keeps Hagy Mode, the "חגי" calm and "שריקת סיום" from skipping
 // the fight). It is hurt like anyone, through `damageEnemy`, and drops its kind's big XP token
-// when it goes down, and every boss but The Choir leaves a chest where it fell (loot.ts, chest.ts).
+// when it goes down, and every boss but a final (`final`, The Choir) leaves a chest where it fell
+// (loot.ts, chest.ts).
 // The run tracks every live boss by its pool slot (one arrival number per
 // slot), reports each one's fall (`bossDown`, The Choir's from run.ts), and shows one bar in the
 // HUD: the latest arrival still alive. In extra time (places.ts `extraConfig`) the schedule is the
@@ -109,7 +110,7 @@ export function stepBosses(run: Run): number {
         const event: GameEvent = { type: 'bossDown', boss: kind.id as BossKindId, x: pool.x[i], y: pool.y[i] }
         run.events.push(event)
         run.bossesBeaten++
-        if (kind.id !== 'choir') placeLoot(run.loot, pool.x[i], pool.y[i], LOOT_CHEST, 0, run.config.loot)
+        if (!kind.final) placeLoot(run.loot, pool.x[i], pool.y[i], LOOT_CHEST, 0, run.config.loot)
       }
       state.arrival[i] = 0
       state.tracked--

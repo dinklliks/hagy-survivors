@@ -58,6 +58,11 @@ export interface EnemyKindTuning {
    * fight; "שריקת סיום" doesn't push it.
    */
   readonly boss: boolean
+  /**
+   * A final boss (The Choir): beating it wins the run, it leaves no chest, it starts the
+   * gathering fight (choir.ts) and extra time leaves it out. Its look is separate (by its id).
+   */
+  readonly final?: true
   /** It shouts (the megaphone people): a cone drawn on the ground, then it hurts (shouts.ts). */
   readonly shout?: ShoutTuning
   /** Going down (through damage, not The Choir's pull) it splits into a group (the fans' bus; bus.ts). */

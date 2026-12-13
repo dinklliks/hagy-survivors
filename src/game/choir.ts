@@ -16,7 +16,7 @@
 // (run.ts sends `runOver` with `won: true`).
 // Nothing here allocates per frame: the letters live in a fixed pool of typed arrays.
 
-import { killEnemy, spawnEnemy } from './enemies.ts'
+import { isFinal, killEnemy, spawnEnemy } from './enemies.ts'
 import type { Run } from './run.ts'
 import {
   CHOIR_CHANT,
@@ -170,14 +170,14 @@ export function choirAge(run: Pick<Run, 'choir' | 'elapsed'>): Ms {
 }
 
 /**
- * Whether The Choir went down: it had come and its slot is no longer a live Choir. Checked right
- * after the hits, before anything else can take the slot.
+ * Whether The Choir (the place's final boss) went down: it had come and its slot is no longer a
+ * live final. Checked right after the hits, before anything else can take the slot.
  */
 export function choirBeaten(run: Pick<Run, 'choir' | 'enemies' | 'config'>): boolean {
   const slot = run.choir.slot
   if (slot < 0) return false
   const pool = run.enemies
-  return pool.alive[slot] === 0 || run.config.crowd.kinds[pool.kind[slot]].id !== 'choir'
+  return pool.alive[slot] === 0 || !isFinal(run.config.crowd.kinds, pool.kind[slot])
 }
 
 /**
@@ -188,7 +188,7 @@ export function choirBeaten(run: Pick<Run, 'choir' | 'enemies' | 'config'>): boo
 export function stepChoir(run: Run, ms: Ms, arrived: number): void {
   const state = run.choir
   moveLetters(state.letters, ms)
-  if (arrived >= 0 && state.since < 0 && run.config.crowd.kinds[run.enemies.kind[arrived]].id === 'choir') {
+  if (arrived >= 0 && state.since < 0 && isFinal(run.config.crowd.kinds, run.enemies.kind[arrived])) {
     startChoir(run, arrived)
     return
   }

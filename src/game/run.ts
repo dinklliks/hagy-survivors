@@ -74,6 +74,7 @@ import {
 import { CRIT_CHANCE, CRIT_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
 import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
+  BossKindId,
   ChestReward,
   Choice,
   EnemyKindTuning,
@@ -386,11 +387,13 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0)
     rebuildGrid(run.grid, run.enemies, hagy.x, hagy.y)
     hitCrowd(run, ms)
-    // The Choir down: the run is won, right there (a touch this step can't take it back).
+    // The final boss (The Choir) down: the run is won, right there (a touch this step can't take
+    // it back). Its `bossDown` names the fallen kind.
     if (choirBeaten(run)) {
       // Its freed slot still holds where it fell (stepBosses won't see it: the run ends here).
       const slot = run.choir.slot
-      run.events.push({ type: 'bossDown', boss: 'choir', x: run.enemies.x[slot], y: run.enemies.y[slot] })
+      const boss = config.crowd.kinds[run.enemies.kind[slot]].id as BossKindId
+      run.events.push({ type: 'bossDown', boss, x: run.enemies.x[slot], y: run.enemies.y[slot] })
       run.bossesBeaten++
       run.choir.slot = -1
       run.result = runResult(run, true)

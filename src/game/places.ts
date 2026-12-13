@@ -14,6 +14,7 @@
 
 import { BOSS_TUNING, type BossTuning } from './bosses.ts'
 import { CHOIR_TUNING, type ChoirTuning } from './choir.ts'
+import { isFinal } from './enemies.ts'
 import { OBJECT_TUNING, type ObjectTuning } from './objects.ts'
 import { RUN_CONFIG, type RunConfig } from './run.ts'
 import { EXTRA_GROWTH } from './waves.ts'
@@ -184,7 +185,7 @@ export function placeConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
 
 /**
  * A run's config for `place`'s extra time on top of `base`: as `placeConfig`, with `extra` set,
- * no Choir (its bosses are the place's mini-bosses only, coming round again every
+ * no final boss (its bosses are the place's mini-bosses only, coming round again every
  * EXTRA_BOSS_REPEAT, each leaving its chest as usual) and the crowd's table rising past its last
  * row (`EXTRA_GROWTH`). Whether the place has extra time open is unlocks.ts `extraOpen`.
  */
@@ -195,6 +196,6 @@ export function extraConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
     ...config,
     extra: true,
     crowd: { ...config.crowd, growth: EXTRA_GROWTH },
-    bosses: { schedule: schedule.filter((b) => b.kind !== 'choir'), warning, repeat: EXTRA_BOSS_REPEAT },
+    bosses: { schedule: schedule.filter((b) => !isFinal(config.crowd.kinds, b.kind)), warning, repeat: EXTRA_BOSS_REPEAT },
   }
 }

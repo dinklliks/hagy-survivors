@@ -150,7 +150,7 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * to miss, so the fight lasts about half a minute; Hagy Mode or a "חגי" bubble takes 10%
    * (RAGE_BOSS_SHARE). No token: beating it ends the run.
    */
-  { id: 'choir', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true },
+  { id: 'choir', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
   /**
    * The wedding hall's first mini-boss (2:30, HALL_BOSSES): the uncle who won't stop dancing at
    * Hagy. A little bigger and tougher than the street's first, as slow as a megaphone person, so

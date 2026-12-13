@@ -57,7 +57,7 @@ import './style.css'
 import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from './audio.ts'
 import { createDebugPanel, createFpsMeter, debugFlags, debugText, fillCrowd } from './debug.ts'
 import { bossHealthShare, shownBoss } from './game/bosses.ts'
-import { liveCount } from './game/enemies.ts'
+import { isFinal, liveCount } from './game/enemies.ts'
 import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
@@ -367,7 +367,7 @@ async function shareRun(): Promise<void> {
 /** The crowd's next wave (a short banner) or a boss's warning (until it arrives). */
 function showBanner(event: Extract<GameEvent, { type: 'wave' | 'bossWarning' }>): void {
   if (event.type === 'wave') hud.banner(waveBanner(event.wave, event.arrives, CONTENT.crowdNames, CONTENT.places[run.config.place]?.heats), run.elapsed, WAVE_BANNER)
-  else hud.banner(bossBanner(bossName(CONTENT.bosses, event.boss), event.boss === 'choir'), run.elapsed, event.lead)
+  else hud.banner(bossBanner(bossName(CONTENT.bosses, event.boss), isFinal(run.config.crowd.kinds, event.boss)), run.elapsed, event.lead)
 }
 
 /** What a chest gave: a level's banner, or an evolution's longer, larger one; none for health. */
