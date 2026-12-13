@@ -1,7 +1,8 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
-   cards (ui/level-up.ts), the shop (ui/shop.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop, places and settings 35, starting-weapon picker 36, rotate 100 (over everything). */
+   cards (ui/level-up.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
+   ui/install.ts) and the rotate overlay (ui/rotate.ts).
+   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -312,7 +313,9 @@ body {
 
 /* The update offer (start and result screens, pwa/register.ts `offersUpdate`): a glass pill with a
    gold rim across the top from the mute and gear chips, so it never pushes the screen's content.
-   On the result screen it fades in over the same delay its taps are ignored for (--tap-delay). */
+   On the result screen it fades in over the same delay its taps are ignored for (--tap-delay).
+   The install chip (`.screen-install`, ui/install.ts: "התקנה" or "שחזור") is the same pill in the
+   same spot, shown only when no update waits. */
 .screen-update {
   position: absolute;
   z-index: 1;
@@ -3369,4 +3372,37 @@ body {
 .settings-close {
   align-self: center;
   margin-top: 2px;
+}
+
+/* ---------- iPhone install instructions (ui/install.ts) ---------- */
+/* The settings' layer and panel (z 35), with the save code just copied and three numbered steps,
+   each ending in the mark iOS shows for it. */
+.install-steps {
+  margin: 0;
+  padding: 10px 12px;
+  padding-inline-start: 34px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.install-steps li + li {
+  margin-top: 8px;
+}
+
+.install-steps li::marker {
+  color: var(--yellow);
+  font-weight: 900;
+}
+
+.install-mark {
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  vertical-align: -5px;
+  margin-inline-start: 2px;
+  color: #5aa9ff;
 }

@@ -21,6 +21,9 @@
 // screens show an "עדכון" chip at the top, across from the mute and gear chips; never the pause,
 // the countdown or the cards (`offersUpdate`). Tapped (on the result screen, after the same delay),
 // it says "מעדכן…" and main loads the new version.
+// In the same spot, when no update waits, the install chip (ui/install.ts, `setInstallOffer`):
+// "התקנה" after the second finished run in a browser that can install, or "שחזור" in the installed
+// app before its first run. Tapped (on the result screen, after the same delay), main acts on it.
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -34,9 +37,10 @@ import { RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
 import type { ExtraRecord } from '../progress/records.ts'
-import { offersUpdate } from '../pwa/register.ts'
+import { betweenRuns, offersUpdate } from '../pwa/register.ts'
 import { shareLabel } from '../share.ts'
 import { formatClock } from './hud.ts'
+import { installChipView, type InstallOffer } from './install.ts'
 import { createMuteButton } from './mute-button.ts'
 
 export type Screen =
@@ -134,6 +138,8 @@ export interface ScreenHandlers {
   onShare(): void
   /** The update chip on the start and result screens: load the new version that waits. */
   onUpdate(): void
+  /** The install chip on the start and result screens: install the game, or restore a save code (ui/install.ts). */
+  onInstall(): void
 }
 
 export interface Screens {
@@ -151,6 +157,8 @@ export interface Screens {
   setShareNote(note: string): void
   /** Whether a new version waits: the update chip shows on the start and result screens only. */
   setUpdateReady(ready: boolean): void
+  /** What the install chip offers (ui/install.ts `installOffer`); it shows on the start and result screens, unless an update waits. */
+  setInstallOffer(offer: InstallOffer): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -189,6 +197,9 @@ const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><sp
 const GEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.6 1.7.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.7 2.6.5v3.4l-2.6.5-.8 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.8-.5 2.6h-3.4l-.5-2.6-1.7-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.7-2.6-.5v-3.4l2.6-.5.8-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.8z" /><circle cx="12" cy="12" r="3.4" /></svg>`
 const SHARE_ICON = `<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /><path d="M7.5 7.5 12 3l4.5 4.5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></g></svg>`
 const UPDATE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5" /><path d="M19.4 10A8 8 0 1 0 20 14" /></g></svg>`
+/** A phone with an arrow down into it: put the game on the home screen. */
+const INSTALL_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M12 7v7" /><path d="M9 11.5 12 14.5l3-3" /></g></svg>`
+const RESTORE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 4.5V10H9" /><path d="M4.3 14.5a8 8 0 1 0 1.9-8.3L3.5 10" /></g></svg>`
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
 
 /** How to walk: a thumb on a phone, the keys on a laptop. */
@@ -304,10 +315,17 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   update.hidden = true
   const updateLabel = update.querySelector<HTMLSpanElement>('.screen-update-label')!
   el.append(update)
+  const install = document.createElement('button')
+  install.type = 'button'
+  install.className = 'screen-update screen-install'
+  install.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
+  install.hidden = true
+  el.append(install)
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
   let updateReady = false
   let updating = false
+  let installOffer: InstallOffer = null
 
   /** The chip's words: "עדכון" (a new version waits) or "מעדכן…" once tapped. */
   const showUpdate = (): void => {
@@ -316,12 +334,25 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     updateLabel.textContent = updating ? 'מעדכן…' : 'עדכון'
     update.setAttribute('aria-label', updating ? 'מעדכן את המשחק' : 'יש גרסה חדשה של המשחק: לעדכן')
   }
+  /** The install chip shows in the update chip's spot when that is empty. */
+  const showInstall = (): void => {
+    install.hidden = installOffer === null || !betweenRuns(current) || !update.hidden
+    if (installOffer === null) return
+    const view = installChipView(installOffer)
+    install.innerHTML = `${installOffer === 'restore' ? RESTORE_ICON : INSTALL_ICON}<span class="screen-update-label">${view.label}</span>`
+    install.setAttribute('aria-label', view.aria)
+  }
   showUpdate()
+  install.addEventListener('click', () => {
+    if (current === 'result' && performance.now() - resultShownAt < RESULT_TAP_DELAY) return
+    handlers.onInstall()
+  })
   update.addEventListener('click', () => {
     if (updating) return
     if (current === 'result' && performance.now() - resultShownAt < RESULT_TAP_DELAY) return
     updating = true
     showUpdate()
+    showInstall()
     handlers.onUpdate()
   })
 
@@ -345,6 +376,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       mute.el.hidden = screen.kind !== 'start' && screen.kind !== 'pause' && screen.kind !== 'result'
       gear.hidden = screen.kind !== 'start' && screen.kind !== 'result'
       showUpdate()
+      showInstall()
       if (screen.kind === 'result') {
         const view = resultView(screen.result, record)
         // The win form (and a new record's) swaps the red card for the golden one and lights the screen up (style.css).
@@ -393,6 +425,11 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       // Nothing waits any more (main couldn't send the update): the chip can be tapped again later.
       if (!ready) updating = false
       showUpdate()
+      showInstall()
+    },
+    setInstallOffer(offer) {
+      installOffer = offer
+      showInstall()
     },
   }
 }

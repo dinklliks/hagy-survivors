@@ -33,7 +33,11 @@
 // build, the service worker (pwa/register.ts, pwa/sw.ts) is registered once the page has loaded,
 // so the next visit plays offline. A new version found later waits; the start and result screens
 // offer it (never a run, its pause or the cards), and accepted, the page reloads into it once the
-// new worker is in charge, still between runs. Each step's events sound their
+// new worker is in charge, still between runs. After the second finished run, the same corner
+// offers to install the game (ui/install.ts): the browser's own dialog where there is one
+// (`beforeinstallprompt`, held until then), or on an iPhone the save code copied and the steps to
+// add it to the home screen; either answer ends the offer. The installed app with no run on it yet
+// offers "שחזור" there instead, which opens the settings' restore box. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -78,12 +82,23 @@ import type { ExtraRecord } from './progress/records.ts'
 import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
-import { restoreSave } from './progress/savecode.ts'
+import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
+import {
+  createIosInstall,
+  installOffer,
+  isIos,
+  isStandalone,
+  promptInstall,
+  readAnswered,
+  writeAnswered,
+  type InstallOffer,
+  type InstallPromptEvent,
+} from './ui/install.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createPlaces, placesView } from './ui/places.ts'
@@ -193,8 +208,10 @@ const screens = createScreens({
   onSettings: openSettings,
   onShare: shareRun,
   onUpdate: acceptUpdate,
+  onInstall: install,
 })
 const settings = createSettings({ onCopy: copyCode, onRestore: restoreCode, onMute: toggleMute, onClose: closeSettings })
+const iosInstall = createIosInstall({ onClose: closeIosInstall })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
 const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
@@ -211,6 +228,7 @@ app.append(
   screens.el,
   shop.el,
   settings.el,
+  iosInstall.el,
   places.el,
   weapons.el,
   rotate.el,
@@ -260,6 +278,7 @@ function endRun(result: RunResult): void {
   screens.setRecord(settled.record)
   screens.setBank(settled.save.coins)
   prepareShare(result, settled.record)
+  syncInstall()
   loop.stop()
 }
 
@@ -517,6 +536,7 @@ function restoreCode(code: string): void {
   if (restored.ok) settings.clearRestore()
   settings.show(settingsView(save, audio.isMuted(), restoreNote(restored)))
   screens.setBank(save.coins)
+  syncInstall()
 }
 
 function closeSettings(): void {
@@ -550,10 +570,11 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop, the settings, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the settings, the install steps, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
   else if (settings.isOpen()) closeSettings()
+  else if (iosInstall.isOpen()) closeIosInstall()
   else if (weapons.isOpen()) closeWeapons()
   else if (places.isOpen()) closePlaces()
   else if (loop.status().kind === 'paused') resume()
@@ -582,6 +603,75 @@ refresh()
 screens.show(screenFor(loop.status(), run.result))
 screens.setBank(loadSave(defaultStorage()).coins)
 syncMute()
+
+// ---------- Install ----------
+
+/** The browser's install dialog, held from its `beforeinstallprompt` until the chip is tapped (one use). */
+let installEvent: InstallPromptEvent | null = null
+/** What the install chip offers now. */
+let offer: InstallOffer = null
+
+/** The install chip follows the save's run count, the held dialog and the answer kept on this device. */
+function syncInstall(): void {
+  const storage = defaultStorage()
+  offer = installOffer({
+    runs: loadSave(storage).runs,
+    standalone: isStandalone(),
+    ios: isIos(),
+    canPrompt: installEvent !== null,
+    answered: readAnswered(storage),
+  })
+  screens.setInstallOffer(offer)
+}
+
+/** The install chip was tapped: the browser's dialog, the iPhone steps, or (installed) the restore box. */
+function install(): void {
+  if (offer === 'restore') openSettings()
+  else if (offer === 'prompt' && installEvent !== null) {
+    const event = installEvent
+    installEvent = null
+    void promptInstall(event).then((outcome) => {
+      if (outcome === 'dismissed') writeAnswered(defaultStorage())
+      syncInstall()
+    })
+    syncInstall()
+  } else if (offer === 'ios') openIosInstall()
+}
+
+/**
+ * The save code goes to the clipboard first (this tap is the gesture the clipboard needs), then
+ * the steps show over the screen; shown once, the offer is answered.
+ */
+function openIosInstall(): void {
+  const code = encodeSave(loadSave(defaultStorage()))
+  const copying = copyText(code)
+  writeAnswered(defaultStorage())
+  screens.el.inert = true
+  iosInstall.show({ code, note: null })
+  void copying.then((copied) => {
+    if (!iosInstall.isOpen()) return
+    iosInstall.show({ code, note: copyNote(copied) })
+    if (!copied) iosInstall.selectCode()
+  })
+}
+
+function closeIosInstall(): void {
+  screens.el.inert = false
+  iosInstall.show(null)
+  syncInstall()
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  // No mini-infobar on the first visit: the chip offers it, after the second run.
+  e.preventDefault()
+  installEvent = e as unknown as InstallPromptEvent
+  syncInstall()
+})
+window.addEventListener('appinstalled', () => {
+  installEvent = null
+  syncInstall()
+})
+syncInstall()
 
 // ---------- Updates ----------
 

@@ -1096,6 +1096,8 @@ export const BOSS_BAR_STEP = 0.005
  * meant for the run (a thumb still tapping as Hagy goes down) doesn't start the next one.
  */
 export const RESULT_TAP_DELAY: Ms = 600
+/** The install chip (ui/install.ts) shows from this many finished runs on: after the second. */
+export const INSTALL_AFTER_RUNS = 2
 /**
  * A level-up card (a tap, a click or the keys 1 / 2 / 3) counts only for a press that began at
  * least this long after the cards appeared, so a thumb or key already busy steering never picks
