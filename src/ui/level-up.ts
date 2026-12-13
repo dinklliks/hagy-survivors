@@ -234,6 +234,23 @@ const smallSlipper = (transform: string) => `
     <path d="M18.3 19.5h11.4v4.5H18.3z" fill="#f4f2ea" stroke="${INK}" stroke-width="2" stroke-linejoin="round" />
   </g>`
 
+/**
+ * A closed book centred on (`cx`, `cy`), `w` × `h` units, turned `angle` degrees: a `cover` with a
+ * dark spine on the left, cream page edges on the right and a gold band.
+ */
+const book = (cx: number, cy: number, w: number, h: number, angle: number, cover: string) => {
+  const x = cx - w / 2
+  const y = cy - h / 2
+  const ink = Math.max(1.4, w * 0.11)
+  return `
+  <g transform="rotate(${angle} ${cx} ${cy})">
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${w * 0.1}" fill="${cover}" stroke="${INK}" stroke-width="${ink}" />
+    <path d="M${x + w * 0.2} ${y}v${h}" stroke="${INK}" stroke-width="${ink * 0.7}" />
+    <path d="M${x + w - ink} ${y + h * 0.1}v${h * 0.8}" stroke="#f4f2ea" stroke-width="${ink}" />
+    <rect x="${x + w * 0.32}" y="${y + h * 0.28}" width="${w * 0.44}" height="${h * 0.2}" fill="#ffd23f" stroke="${INK}" stroke-width="${ink * 0.6}" />
+  </g>`
+}
+
 const ICONS: Record<CardIcon, string> = {
   card: card('#ffd23f', -12),
   'red-card': `${card('#ff4b4b', 10)}${spark(9, 12, 6)}${spark(40, 36, 5)}${spark(39, 9, 3.5)}`,
@@ -358,6 +375,21 @@ const ICONS: Record<CardIcon, string> = {
     <rect x="27" y="29" width="19" height="14" rx="2.5" fill="#1d1d27" stroke="${INK}" stroke-width="2" />
     <text x="36.5" y="40" text-anchor="middle" font-family="system-ui, sans-serif" font-size="11" font-weight="900" fill="#ff4b4b">+5</text>
     ${spark(40, 9, 5)}`,
+  // The referee's rulebook, with a smaller one flying round it on a dashed orbit.
+  rulebook: `
+    <circle cx="24" cy="25" r="19" fill="none" stroke="#ffd98a" stroke-width="2" stroke-dasharray="3 3" />
+    ${book(24, 25, 18, 23, -10, '#2f55d4')}
+    ${book(39, 9, 9, 11, 25, '#2f55d4')}
+    <path d="M30 4a19 19 0 0 0-11 2" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity="0.6" />`,
+  // The rulebook in red and gold, four books round it on a wider glowing orbit.
+  'full-rulebook': `
+    <circle cx="24" cy="24" r="21" fill="rgb(255 210 63 / 0.18)" stroke="#ffd23f" stroke-width="2.4" />
+    ${book(24, 24, 16, 20, -8, '#d42b3d')}
+    ${book(24, 4.5, 7, 9, 0, '#d42b3d')}
+    ${book(43.5, 24, 7, 9, 90, '#d42b3d')}
+    ${book(24, 43.5, 7, 9, 180, '#d42b3d')}
+    ${book(4.5, 24, 7, 9, 270, '#d42b3d')}
+    ${spark(39, 9, 5)}`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />

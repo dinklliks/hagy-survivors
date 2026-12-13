@@ -9,6 +9,7 @@ import type {
   CardLevel,
   FlagLevel,
   PenaltyLevel,
+  RulebookLevel,
   ConeMoveTuning,
   EnemyKindTuning,
   FanRingMoveTuning,
@@ -912,6 +913,31 @@ export const STOPWATCH_LEVELS: readonly StopwatchLevel[] = [
 /** ms between one pulse of a use and the next (the "amount" passive's extra pulses), round Hagy where he is then. */
 export const STOPWATCH_PULSE_GAP: Ms = 500
 
+// ---------- The rulebook ----------
+
+/**
+ * The rulebook's 5 levels: every `cooldown` ms (once a shouter is within RULEBOOK_TARGET_RANGE: it
+ * waits, ready, like the flag) `count` books circle Hagy at `radius` for `orbit` ms, evenly spaced,
+ * and every body a book passes takes `damage` (each body at most once per RULEBOOK_REHIT ms, whichever
+ * book). Below the top level the orbit ends a little before the next use; the duration passive
+ * closes that gap.
+ */
+export const RULEBOOK_LEVELS: readonly RulebookLevel[] = [
+  { damage: 10, cooldown: 4500, count: 1, radius: 1.8, orbit: 3000 },
+  { damage: 12, cooldown: 4300, count: 2, radius: 1.9, orbit: 3100 },
+  { damage: 14, cooldown: 4100, count: 2, radius: 2.05, orbit: 3200 },
+  { damage: 17, cooldown: 3900, count: 3, radius: 2.2, orbit: 3300 },
+  { damage: 21, cooldown: 3600, count: 4, radius: 2.4, orbit: 3400 },
+]
+/** rad/s the books turn round Hagy (positive: clockwise on screen, +x toward +y): about one turn in 2 s. */
+export const RULEBOOK_SPIN = 3.2
+/** A book's hit radius, in metres: a body overlapping it (centres closer than the two radii) is hit. */
+export const RULEBOOK_BOOK_RADIUS = 0.35
+/** ms before the books can hit the same body again. */
+export const RULEBOOK_REHIT: Ms = 600
+/** It starts an orbit only while some shouter is this close to Hagy, in metres (else it waits, ready). */
+export const RULEBOOK_TARGET_RANGE = 5
+
 // ---------- Evolutions ----------
 // A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
 // The evolved form keeps the weapon's top level for what isn't listed here, read through
@@ -1013,6 +1039,15 @@ export const PENALTY_KICK_BURST: Ms = 350
 export const INJURY_TIME_DAMAGE = 30
 export const INJURY_TIME_RADIUS_SCALE = 1.3
 export const INJURY_TIME_FREEZE_SCALE = 1.4
+/**
+ * "ספר החוקים המלא" (rulebook + amount): FULL_RULEBOOK_COUNT books (twice the top level's, plus the
+ * "amount" passive's extra) on an orbit FULL_RULEBOOK_RADIUS_SCALE times the top level's radius,
+ * each pass costing FULL_RULEBOOK_DAMAGE. Its orbit time (duration included), cooldown and rehit
+ * are the top level's.
+ */
+export const FULL_RULEBOOK_DAMAGE = 28
+export const FULL_RULEBOOK_COUNT = 8
+export const FULL_RULEBOOK_RADIUS_SCALE = 1.35
 
 // ---------- XP and levels ----------
 

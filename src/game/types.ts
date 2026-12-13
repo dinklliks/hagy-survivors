@@ -507,7 +507,7 @@ export type ChestReward =
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. */
-export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag' | 'penalty' | 'stopwatch'
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag' | 'penalty' | 'stopwatch' | 'rulebook'
 
 /**
  * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
@@ -534,8 +534,9 @@ export type PassiveId =
  * that pushes back), the sauna (steam's: a wider, hotter aura that slows whoever stands in it), the
  * slipper storm (a ring of big slippers whirling out all round Hagy and back) and "VAR מכל הזוויות"
  * (the VAR's: two longer beams sweeping the whole circle round him), "קו נבדל" (the flag's: two
- * longer lines crossing ahead of him), "פנדל!" (the penalty spot's: traps that explode in a ring) and
- * "זמן פציעות" (the stopwatch's: a wider, longer freeze that also hurts).
+ * longer lines crossing ahead of him), "פנדל!" (the penalty spot's: traps that explode in a ring),
+ * "זמן פציעות" (the stopwatch's: a wider, longer freeze that also hurts) and "ספר החוקים המלא" (the
+ * rulebook's: twice the books on a wider orbit).
  */
 export type EvolvedWeaponId =
   | 'red-card'
@@ -546,6 +547,7 @@ export type EvolvedWeaponId =
   | 'offside-line'
   | 'penalty-kick'
   | 'injury-time'
+  | 'full-rulebook'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {
@@ -638,6 +640,20 @@ export interface StopwatchLevel extends WeaponLevel {
   readonly radius: number
   /** How long a shouter it reaches stands frozen (a boss walks slowed), in ms. */
   readonly freeze: Ms
+}
+
+/**
+ * One level of the rulebook (the table is `RULEBOOK_LEVELS` in tuning.ts): every cooldown, `count`
+ * books circle Hagy at `radius` for `orbit` ms, each body they pass taking `damage` (at most once
+ * per the rulebook's `rehit` ms).
+ */
+export interface RulebookLevel extends WeaponLevel {
+  /** Books on the orbit, evenly round Hagy. */
+  readonly count: number
+  /** The orbit's radius round Hagy's centre, in metres. */
+  readonly radius: number
+  /** How long one use's books circle, in ms. */
+  readonly orbit: Ms
 }
 
 // ---------- Offers ----------

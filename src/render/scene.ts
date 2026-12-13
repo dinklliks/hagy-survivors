@@ -59,7 +59,9 @@
 // disc around Hagy with a rim of white puffs that turns slowly and swells for a moment on each tick
 // (still, and no swell, with reduced motion). The stopwatch is a thin ice-blue ring on the ground
 // round Hagy whose 12 tick marks light one by one toward the next freeze, flashing a frost disc on
-// each pulse; a shouter it froze stands tinted ice blue (sprites.ts's frost frame). Mom's slipper is an orange sole with a white strap,
+// each pulse; a shouter it froze stands tinted ice blue (sprites.ts's frost frame). The rulebook's
+// books circle Hagy at chest height over their shadows, small navy books whose loose page flaps,
+// each with a pale trail along the orbit ("ספר החוקים המלא": red books with a gold rim). Mom's slipper is an orange sole with a white strap,
 // at chest height over a shadow, spinning like the card (reduced motion: toe first, no spin).
 // The VAR beam is a violet line on the ground from Hagy, as wide as it hits, with a white-hot core,
 // a dark edge and a bright tip, over a see-through violet fan of the arc it has swept so far; it
@@ -148,6 +150,7 @@ import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
+import { bookAngle, bookOffsetX, bookOffsetY } from '../game/weapons/rulebook.ts'
 import { injuryRadius } from '../game/weapons/stopwatch.ts'
 import {
   bobbleLayout,
@@ -320,6 +323,25 @@ export function stopwatchTicks(cooldown: Ms, every: Ms, marks: number = STOPWATC
 export function stopwatchFlash(since: Ms, flash: Ms = STOPWATCH_FLASH): number {
   if (!(flash > 0) || !(since >= 0) || since >= flash) return 0
   return 1 - since / flash
+}
+
+/**
+ * How big a rulebook book is drawn, 0..1, `age` ms into an orbit of `life` ms: it pops in over the
+ * first `pop` ms and shrinks away over the last `pop` ms. 0 outside the orbit or with no time.
+ */
+export function bookScale(age: Ms, life: Ms, pop: Ms = BOOK_POP): number {
+  if (!(life > 0) || !(age >= 0) || age >= life) return 0
+  if (!(pop > 0)) return 1
+  return Math.min(1, age / pop, (life - age) / pop)
+}
+
+/**
+ * How far book `k`'s loose page is lifted, 0..1, at `clock` ms: each book flutters on its own beat
+ * (a full flap every `period` ms). Calm (reduced motion): half open, still.
+ */
+export function bookFlutter(clock: Ms, k: number, calm: boolean, period: Ms = BOOK_FLUTTER_PERIOD): number {
+  if (calm || !(period > 0)) return 0.5
+  return 0.5 + 0.5 * Math.sin(((clock / period + k * 0.37) % 1) * Math.PI * 2)
 }
 
 /**
@@ -749,6 +771,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawFlights(ctx, camera, run.projectiles)
       drawCards(ctx, camera, run, dpr, still)
       drawSlippers(ctx, camera, run, dpr, still)
+      drawRulebook(ctx, camera, run, dpr, still)
       drawRageGlow(ctx, camera, run, still)
       drawHagiRipple(ctx, camera, run, still)
       drawLetters(ctx, camera, run, dpr)
@@ -1458,6 +1481,114 @@ function drawSteam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm
   // The sauna's second rim, inside the first and turning the other way.
   if (sauna) steamPuffs(ctx, p.x, p.y, rim * 0.72, -turn, puff * 0.8, Math.round(SAUNA_PUFFS * 0.7))
   ctx.fill()
+  ctx.restore()
+}
+
+// ---------- The rulebook ----------
+
+/** ms a book takes to pop in (and to shrink away at the orbit's end), and one flap of its page. */
+const BOOK_POP: Ms = 160
+const BOOK_FLUTTER_PERIOD: Ms = 360
+/** A book's size as drawn, in metres (about 17 x 21 CSS px on a phone), and its height over the ground. */
+const BOOK_WIDTH = 0.52
+const BOOK_HEIGHT = 0.66
+const BOOK_LIFT = 0.7
+/** The referee's navy book with a gold band; "ספר החוקים המלא"'s is red, with a gold rim. */
+const BOOK_COVER = '#2f55d4'
+const FULL_BOOK_COVER = '#d42b3d'
+const BOOK_BAND = '#ffd23f'
+const BOOK_PAGE = '#f4f2ea'
+/** A pale rim outside the outline, so the navy reads on the dark asphalt; gold for the full rulebook. */
+const BOOK_RIM = 'rgba(244, 242, 234, 0.85)'
+const BOOK_GLOW = 'rgba(255, 210, 63, 0.95)'
+const BOOK_TRAIL = 'rgba(236, 242, 255, 0.3)'
+const FULL_BOOK_TRAIL = 'rgba(255, 170, 90, 0.4)'
+/** The trail behind each book along its orbit, in radians. */
+const BOOK_TRAIL_ARC = 0.55
+
+/**
+ * The rulebook's books while they circle Hagy: each over a small shadow on its ground point, at
+ * chest height, a closed book (cover with a pale rim, dark spine, gold band) with its loose top page flapping open
+ * and shut, behind it a pale trail along the orbit (calm: no trail, the page still and half open).
+ * Each pops in as the orbit starts and shrinks away as it ends. "ספר החוקים המלא"'s books are red
+ * with a gold rim, their trail warmer. Drawn over the crowd, with the cards and slippers.
+ */
+function drawRulebook(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number, calm: boolean): void {
+  const o = run.rulebook
+  if (!o.active || o.count < 1) return
+  const size = bookScale(o.age, o.life)
+  if (size <= 0) return
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const hx = ox + run.hagy.x * scale
+  const hy = oy + run.hagy.y * scale
+  const lift = BOOK_LIFT * scale
+  const w = BOOK_WIDTH * scale * size
+  const h = BOOK_HEIGHT * scale * size
+  const ink = Math.max(1.3, 0.045 * scale)
+  const full = o.evolved
+
+  ctx.save()
+  // Shadows and trails first, so no book sits under another's trail.
+  for (let k = 0; k < o.count; k++) {
+    const bx = run.hagy.x + bookOffsetX(o, k)
+    const by = run.hagy.y + bookOffsetY(o, k)
+    if (!cardInView(bx, by, view)) continue
+    ctx.fillStyle = CARD_SHADOW
+    ctx.beginPath()
+    ctx.ellipse(ox + bx * scale, oy + by * scale, 0.22 * scale * size, 0.08 * scale * size, 0, 0, Math.PI * 2)
+    ctx.fill()
+    if (calm) continue
+    const a = bookAngle(o, k)
+    ctx.strokeStyle = full ? FULL_BOOK_TRAIL : BOOK_TRAIL
+    ctx.lineWidth = Math.max(2, 0.2 * scale * size)
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.arc(hx, hy - lift, o.radius * scale, a - BOOK_TRAIL_ARC, a)
+    ctx.stroke()
+  }
+  ctx.lineJoin = 'round'
+  for (let k = 0; k < o.count; k++) {
+    const bx = run.hagy.x + bookOffsetX(o, k)
+    const by = run.hagy.y + bookOffsetY(o, k)
+    if (!cardInView(bx, by, view)) continue
+    // A slight lean along its way round (none when calm).
+    const tilt = calm ? 0 : 0.28 * Math.cos(bookAngle(o, k))
+    const c = Math.cos(tilt) * dpr
+    const sn = Math.sin(tilt) * dpr
+    ctx.setTransform(c, sn, -sn, c, (ox + bx * scale) * dpr, (oy + by * scale - lift) * dpr)
+    ctx.strokeStyle = full ? BOOK_GLOW : BOOK_RIM
+    ctx.lineWidth = ink * 3
+    ctx.strokeRect(-w / 2, -h / 2, w, h)
+    ctx.lineWidth = ink
+    ctx.strokeStyle = CARD_INK
+    ctx.fillStyle = full ? FULL_BOOK_COVER : BOOK_COVER
+    ctx.fillRect(-w / 2, -h / 2, w, h)
+    ctx.strokeRect(-w / 2, -h / 2, w, h)
+    // The spine on the left, the gold band across the cover.
+    ctx.beginPath()
+    ctx.moveTo(-w / 2 + w * 0.2, -h / 2)
+    ctx.lineTo(-w / 2 + w * 0.2, h / 2)
+    ctx.stroke()
+    ctx.fillStyle = BOOK_BAND
+    ctx.fillRect(-w / 2 + w * 0.32, -h / 2 + h * 0.26, w * 0.46, h * 0.18)
+    // The loose page: hinged at the spine's top, its free corner lifting up and out.
+    const lift01 = bookFlutter(run.rulebook.clock, k, calm)
+    const px = -w / 2 + w * 0.2
+    const py = -h / 2
+    const tipX = px + w * (0.75 - 0.35 * lift01)
+    const tipY = py - h * 0.55 * lift01
+    ctx.fillStyle = BOOK_PAGE
+    ctx.beginPath()
+    ctx.moveTo(px, py)
+    ctx.lineTo(tipX, tipY)
+    ctx.lineTo(px + w * 0.15, py + h * 0.5 * (1 - lift01))
+    ctx.closePath()
+    ctx.fill()
+    ctx.stroke()
+  }
   ctx.restore()
 }
 

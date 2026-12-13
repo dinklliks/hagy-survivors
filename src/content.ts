@@ -258,6 +258,7 @@ export const CONTENT: Content = {
       flag: { name: 'דגל נבדל', text: 'קו לבן שהקהל לא עובר' },
       penalty: { name: 'נקודת פנדל', text: 'מלכודת שנשארת מאחור' },
       stopwatch: { name: 'שעון עצר', text: 'מקפיא לרגע את כל מי שקרוב' },
+      rulebook: { name: 'ספר החוקים', text: 'ספרים שמסתובבים סביב חאגאי' },
     },
     passives: {
       pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
@@ -281,6 +282,7 @@ export const CONTENT: Content = {
       'offside-line': { name: 'קו נבדל', text: 'שני קווים ארוכים מצטלבים' },
       'penalty-kick': { name: 'פנדל!', text: 'מלכודות שמתפוצצות בטבעת' },
       'injury-time': { name: 'זמן פציעות', text: 'הקפאה רחבה וארוכה שגם כואבת' },
+      'full-rulebook': { name: 'ספר החוקים המלא', text: 'פי שניים ספרים במעגל רחב' },
     },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },

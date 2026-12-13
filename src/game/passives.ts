@@ -20,10 +20,11 @@
 //   offside flag's partner: "קו נבדל").
 // - "Amount": one more of every weapon's things: a card, a slipper, a VAR line, a whistle ring
 //   (a moment after the first), a steam tick per cooldown, a flag line, a penalty trap lying at
-//   once and a stopwatch pulse, the evolved forms included.
+//   once, a stopwatch pulse and a rulebook book, the evolved forms included (and the rulebook's
+//   partner: "ספר החוקים המלא").
 // - Duration: the weapons' own effects last longer (the sauna's slow, the flag's lines, the
-//   penalty traps and the stopwatch's freeze, for now) (and the stopwatch's partner: "זמן
-//   פציעות").
+//   penalty traps, the stopwatch's freeze and the rulebook's orbit) (and the stopwatch's partner:
+//   "זמן פציעות").
 //
 // Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
 
@@ -215,7 +216,7 @@ export function statsFor(run: {
   const durationScale = passiveValue(tuning.durationScale, passiveLevel(passives, 'duration'), 1)
   // Steam's "one more tick per cooldown": the same ticks, closer together.
   const tickScale = cs / (1 + extra)
-  const { card, whistle, steam, slipper, flag, penalty, stopwatch } = config.weapons
+  const { card, whistle, steam, slipper, flag, penalty, stopwatch, rulebook } = config.weapons
   const beam = config.weapons.var
   return {
     extraCards,
@@ -281,6 +282,11 @@ export function statsFor(run: {
         levels: stopwatch.levels.map((l) => ({ ...scaled(l, ds, cs), freeze: l.freeze * durationScale })),
         extraPulses: stopwatch.extraPulses + extra,
         injury: { ...stopwatch.injury, damage: stopwatch.injury.damage * ds },
+      },
+      rulebook: {
+        ...rulebook,
+        levels: rulebook.levels.map((l) => ({ ...scaled(l, ds, cs), count: l.count + extra, orbit: l.orbit * durationScale })),
+        full: { ...rulebook.full, damage: rulebook.full.damage * ds, count: rulebook.full.count + extra },
       },
     },
     xp: { ...config.xp, pickupRadius: config.xp.pickupRadius * pickupScale },

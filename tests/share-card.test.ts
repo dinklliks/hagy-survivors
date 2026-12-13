@@ -23,6 +23,7 @@ const WORDS: CardWords = {
     'offside-line': { name: 'נבדל' },
     'penalty-kick': { name: 'פנדל' },
     'injury-time': { name: 'זמן פציעות' },
+    'full-rulebook': { name: 'ספר החוקים המלא' },
   } satisfies Record<EvolvedWeaponId, { name: string }>,
 }
 

@@ -28,6 +28,9 @@ import {
   FLAG_TARGET_RANGE,
   FLAG_TICK,
   FLAG_TOUCH,
+  FULL_RULEBOOK_COUNT,
+  FULL_RULEBOOK_DAMAGE,
+  FULL_RULEBOOK_RADIUS_SCALE,
   INJURY_TIME_DAMAGE,
   INJURY_TIME_FREEZE_SCALE,
   INJURY_TIME_RADIUS_SCALE,
@@ -43,6 +46,11 @@ import {
   RED_CARD_BOUNCE_RANGE,
   RED_CARD_DAMAGE,
   RED_CARD_SPEED,
+  RULEBOOK_BOOK_RADIUS,
+  RULEBOOK_LEVELS,
+  RULEBOOK_REHIT,
+  RULEBOOK_SPIN,
+  RULEBOOK_TARGET_RANGE,
   SAUNA_COOLDOWN,
   SAUNA_DAMAGE,
   SAUNA_RADIUS_SCALE,
@@ -72,6 +80,7 @@ import type {
   Ms,
   PassiveId,
   PenaltyLevel,
+  RulebookLevel,
   SlipperLevel,
   SteamLevel,
   StopwatchLevel,
@@ -83,6 +92,7 @@ import type {
 import { throwCards, throwRedCards } from './weapons/card.ts'
 import { plantFlag, plantOffside } from './weapons/flag.ts'
 import { placeKick, placeSpot } from './weapons/penalty.ts'
+import { openFullRulebook, openRulebook } from './weapons/rulebook.ts'
 import { throwSlippers, throwStorm } from './weapons/slipper.ts'
 import { saunaTick, steamTick } from './weapons/steam.ts'
 import { injuryTime, stopClock } from './weapons/stopwatch.ts'
@@ -302,6 +312,31 @@ export interface StopwatchDef extends WeaponDef<StopwatchLevel> {
   readonly injury: InjuryTimeTuning
 }
 
+/**
+ * "ספר החוקים המלא", the rulebook's evolved form: `count` books (twice the top level's; `statsFor`
+ * adds the "amount" passive's) on an orbit `radiusScale` times the top level's, for the top level's
+ * orbit time and cooldown.
+ */
+export interface FullRulebookTuning {
+  readonly damage: number
+  readonly count: number
+  readonly radiusScale: number
+}
+
+/** The rulebook: books circling Hagy for a while each cooldown (weapons/rulebook.ts). */
+export interface RulebookDef extends WeaponDef<RulebookLevel> {
+  /** rad/s the books turn round him. */
+  readonly spin: number
+  /** A book's hit radius, in metres. */
+  readonly bookRadius: number
+  /** ms before the books can hit the same body again. */
+  readonly rehit: Ms
+  /** It starts an orbit only while a shouter is this close to Hagy, in metres. */
+  readonly targetRange: number
+  /** "ספר החוקים המלא", once evolved. */
+  readonly full: FullRulebookTuning
+}
+
 /** Every weapon by id. */
 export interface WeaponRegistry {
   readonly card: CardDef
@@ -312,6 +347,7 @@ export interface WeaponRegistry {
   readonly flag: FlagDef
   readonly penalty: PenaltyDef
   readonly stopwatch: StopwatchDef
+  readonly rulebook: RulebookDef
 }
 
 export const WEAPONS: WeaponRegistry = {
@@ -432,10 +468,25 @@ export const WEAPONS: WeaponRegistry = {
       freezeScale: INJURY_TIME_FREEZE_SCALE,
     },
   },
+  rulebook: {
+    id: 'rulebook',
+    levels: RULEBOOK_LEVELS,
+    partner: 'amount',
+    evolved: 'full-rulebook',
+    spin: RULEBOOK_SPIN,
+    bookRadius: RULEBOOK_BOOK_RADIUS,
+    rehit: RULEBOOK_REHIT,
+    targetRange: RULEBOOK_TARGET_RANGE,
+    full: {
+      damage: FULL_RULEBOOK_DAMAGE,
+      count: FULL_RULEBOOK_COUNT,
+      radiusScale: FULL_RULEBOOK_RADIUS_SCALE,
+    },
+  },
 }
 
 /** Every weapon id, in the registry's order (the level-up cards offer all of them). */
-export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty', 'stopwatch']
+export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty', 'stopwatch', 'rulebook']
 
 /**
  * The weapons a run can start with (the starting-weapon picker, the daily panel, the save's pick):
@@ -544,6 +595,12 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const level = levelOf(def, weapon.level)
       if (weapon.evolved) return injuryTime(run, def, level) ? level.cooldown : null
       return stopClock(run, def, level) ? level.cooldown : null
+    }
+    case 'rulebook': {
+      const def = run.stats.weapons.rulebook
+      const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return openFullRulebook(run, def, level) ? level.cooldown : null
+      return openRulebook(run, def, level) ? level.cooldown : null
     }
   }
 }
