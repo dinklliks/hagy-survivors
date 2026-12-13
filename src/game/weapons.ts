@@ -22,6 +22,15 @@ import {
   FINAL_WHISTLE_PUSH,
   FINAL_WHISTLE_RADIUS_SCALE,
   FINAL_WHISTLE_SPEED,
+  FLAG_AHEAD,
+  FLAG_BAND,
+  FLAG_LEVELS,
+  FLAG_TARGET_RANGE,
+  FLAG_TICK,
+  FLAG_TOUCH,
+  OFFSIDE_ANGLE,
+  OFFSIDE_DAMAGE,
+  OFFSIDE_LENGTH_SCALE,
   RED_CARD_BOUNCES,
   RED_CARD_BOUNCE_RANGE,
   RED_CARD_DAMAGE,
@@ -49,6 +58,7 @@ import {
 import type {
   CardLevel,
   EvolvedWeaponId,
+  FlagLevel,
   Ms,
   PassiveId,
   SlipperLevel,
@@ -59,6 +69,7 @@ import type {
   WhistleLevel,
 } from './types.ts'
 import { throwCards, throwRedCards } from './weapons/card.ts'
+import { plantFlag, plantOffside } from './weapons/flag.ts'
 import { throwSlippers, throwStorm } from './weapons/slipper.ts'
 import { saunaTick, steamTick } from './weapons/steam.ts'
 import { fireAllAngles, fireBeam } from './weapons/var.ts'
@@ -205,6 +216,36 @@ export interface VarDef extends WeaponDef<VarLevel> {
   readonly allAngles: AllAnglesTuning
 }
 
+/**
+ * "קו נבדל", the flag's evolved form: two lines crossing at the planted spot, `angle` apart, each the
+ * top level's length times `lengthScale` (its life and cooldown are the top level's).
+ */
+export interface OffsideTuning {
+  /** A touch tick's damage. */
+  readonly damage: number
+  readonly lengthScale: number
+  /** The angle between the two lines, in radians. */
+  readonly angle: number
+}
+
+/** The offside flag: a line planted across Hagy's facing that the crowd can't cross (weapons/flag.ts). */
+export interface FlagDef extends WeaponDef<FlagLevel> {
+  /** How far ahead of Hagy a line's middle is planted, in metres. */
+  readonly ahead: number
+  /** Half the line's thickness as a wall, in metres. */
+  readonly band: number
+  /** A body within this of the wall touches the line, in metres. */
+  readonly touch: number
+  /** ms between a line's touch ticks. */
+  readonly tick: Ms
+  /** It plants only while a shouter is this close to Hagy, in metres. */
+  readonly targetRange: number
+  /** Lines (spots) one plant makes, evenly round Hagy (1 here; `statsFor` adds the "amount" passive's). */
+  readonly lines: number
+  /** "קו נבדל", once evolved. */
+  readonly offside: OffsideTuning
+}
+
 /** Every weapon by id. */
 export interface WeaponRegistry {
   readonly card: CardDef
@@ -212,6 +253,7 @@ export interface WeaponRegistry {
   readonly steam: SteamDef
   readonly slipper: SlipperDef
   readonly var: VarDef
+  readonly flag: FlagDef
 }
 
 export const WEAPONS: WeaponRegistry = {
@@ -290,10 +332,33 @@ export const WEAPONS: WeaponRegistry = {
       sweep: ALL_ANGLES_SWEEP,
     },
   },
+  flag: {
+    id: 'flag',
+    levels: FLAG_LEVELS,
+    partner: 'armour',
+    evolved: 'offside-line',
+    ahead: FLAG_AHEAD,
+    band: FLAG_BAND,
+    touch: FLAG_TOUCH,
+    tick: FLAG_TICK,
+    targetRange: FLAG_TARGET_RANGE,
+    lines: 1,
+    offside: {
+      damage: OFFSIDE_DAMAGE,
+      lengthScale: OFFSIDE_LENGTH_SCALE,
+      angle: OFFSIDE_ANGLE,
+    },
+  },
 }
 
-/** Every weapon id, in the registry's order. */
-export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var']
+/** Every weapon id, in the registry's order (the level-up cards offer all of them). */
+export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag']
+
+/**
+ * The weapons a run can start with (the starting-weapon picker, the daily panel, the save's pick):
+ * the first five. The Phase 4 weapons are found in runs only, until Phase 8 opens them.
+ */
+export const START_WEAPON_IDS: readonly WeaponId[] = WEAPON_IDS.slice(0, 5)
 
 /** A weapon a run holds. */
 export interface OwnedWeapon {
@@ -378,6 +443,12 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const level = levelOf(def, weapon.level)
       if (weapon.evolved) return fireAllAngles(run, def) ? level.cooldown : null
       return fireBeam(run, def, level) ? level.cooldown : null
+    }
+    case 'flag': {
+      const def = run.stats.weapons.flag
+      const level = levelOf(def, weapon.level)
+      if (weapon.evolved) return plantOffside(run, def, level) ? level.cooldown : null
+      return plantFlag(run, def, level) ? level.cooldown : null
     }
   }
 }

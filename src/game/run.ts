@@ -93,6 +93,7 @@ import type {
   XpEvent,
 } from './types.ts'
 import { WEAPONS, giveWeapon, shownId, stepWeapons, type OwnedWeapon, type WeaponRegistry } from './weapons.ts'
+import { createFlagLines, stepFlagLines, type FlagLines } from './weapons/flag.ts'
 import { createVarBeam, stepBeam, type VarBeam } from './weapons/var.ts'
 import { createWhistleWaves, stepWaves, type WhistleWaves } from './weapons/whistle.ts'
 import {
@@ -229,6 +230,8 @@ export interface Run extends LevelProgress {
   readonly waves: WhistleWaves
   /** The VAR beam's sweep, while one is on. */
   readonly beam: VarBeam
+  /** The offside flag's standing lines (fixed-size pool, FLAG_LINE_POOL slots). */
+  readonly flags: FlagLines
   /** Shouters silenced so far. */
   kills: number
   /** Hits that cost Hagy health so far (`hurt` events). */
@@ -326,6 +329,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     projectiles: createProjectilePool(),
     waves: createWhistleWaves(),
     beam: createVarBeam(),
+    flags: createFlagLines(),
     kills: 0,
     hitsTaken: 0,
     evolutions: 0,
@@ -415,7 +419,7 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
       spawnCrowd(run.spawner, run.enemies, run.crowdRng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
     }
     // During the "חגי" calm the crowd stands still (bosses walk, slowed).
-    moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0)
+    moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0, run.flags)
     rebuildGrid(run.grid, run.enemies, hagy.x, hagy.y)
     hitCrowd(run, ms)
     // The final boss (The Choir) down: the run is won, right there (a touch this step can't take
@@ -459,9 +463,9 @@ export function held(run: Run): boolean {
 /**
  * The weapons' turn, after the crowd has moved and the grid matches it: hit flashes fade, ready
  * weapons are used (a steam tick hits at once), projectiles fly their sub-steps (slippers coming
- * back to Hagy where he stands now), whistle rings grow, the VAR beam turns. Then rage (rage.ts): the weapons' kills
- * fill the meter, a full one starts Hagy Mode and its clear, and in Hagy Mode whatever touches him
- * is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
+ * back to Hagy where he stands now), whistle rings grow, the VAR beam turns, the flag's lines
+ * count down and tick. Then rage (rage.ts): the weapons' kills fill the meter, a full one starts
+ * Hagy Mode and its clear, and in Hagy Mode whatever touches him is carded. Then the "חגי" pickups (pickups.ts): the weapons' kills (not Hagy Mode's) may drop a
  * bubble, the calm counts down, a bubble he touches starts it (bosses take their chunk) and, while
  * it's on, every token flies to him. Every kill goes through `damageEnemy` into `run.stepKills`;
  * when any fell, the total grows and one `kills` event is sent (after `rageStart` and `hagiStart`,
@@ -483,6 +487,7 @@ function hitCrowd(run: Run, ms: Ms): void {
   stepProjectiles(run.projectiles, run.enemies, run.grid, kinds, ms, kills, hits, run.hagy, run.objects, objectKinds)
   stepWaves(run.waves, run.enemies, run.grid, kinds, ms, kills, hits, run.objects, objectKinds)
   stepBeam(run, ms, kills, hits)
+  stepFlagLines(run.flags, run.enemies, run.grid, kinds, run.stats.weapons.flag, ms, kills, hits)
   rollHagiDrop(run.pickups, kills, run.config.pickups)
   stepRage(run, ms, kills)
   stepHagi(run, ms, kills)
@@ -676,6 +681,13 @@ export function runDigest(run: Run): string {
     let hit = 0
     for (let e = 0; e < bm.enemySlots; e++) hit += bm.hit[e]
     parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, bm.lines, hit)
+  }
+  const fl = run.flags
+  parts.push('|')
+  for (let k = 0; k < fl.capacity; k++) {
+    if (fl.alive[k] === 1) {
+      parts.push(k, fl.x[k], fl.y[k], fl.ux[k], fl.uy[k], fl.half[k], fl.band[k], fl.life[k], fl.tick[k], fl.damage[k], fl.crossed[k])
+    }
   }
   const t = run.tokens
   parts.push('|', run.level, run.xp, t.drops)

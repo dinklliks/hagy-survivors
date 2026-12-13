@@ -255,6 +255,7 @@ export const CONTENT: Content = {
       steam: { name: 'אדים', text: 'ענן עצבים שצורב את מי שקרוב' },
       slipper: { name: 'הכפכף של אמא', text: 'עף קדימה, חוזר, ומחטיף פעמיים' },
       var: { name: 'בדיקת VAR', text: 'קרן שסורקת פס דרך הקהל' },
+      flag: { name: 'דגל נבדל', text: 'קו לבן שהקהל לא עובר' },
     },
     passives: {
       pocket: { name: 'כיס גדול', text: 'עוד כרטיסים בכל זריקה' },
@@ -275,6 +276,7 @@ export const CONTENT: Content = {
       sauna: { name: 'סאונה', text: 'אדים לוהטים שמאטים את כולם' },
       'slipper-storm': { name: 'סופת כפכפים', text: 'כפכפים מסתחררים לכל הכיוונים' },
       'all-angles': { name: 'VAR מכל הזוויות', text: 'שתי קרניים סורקות מסביב' },
+      'offside-line': { name: 'קו נבדל', text: 'שני קווים ארוכים מצטלבים' },
     },
     fillers: {
       health: { name: 'כוס מים', text: 'מחזירה קצת בריאות' },

@@ -287,6 +287,27 @@ const ICONS: Record<CardIcon, string> = {
     <rect x="15.5" y="19.5" width="17" height="10" rx="1.5" fill="#b68cff" />
     <text x="24" y="27.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>
     ${spark(40, 38, 4.5)}`,
+  // The linesman's flag up (red and yellow squares) over a white chalk line.
+  flag: `
+    <path d="M3 40h42" stroke="rgb(0 0 0 / 0.35)" stroke-width="6" stroke-linecap="round" />
+    <path d="M3 40h42" stroke="#fff" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M13 44V5" stroke="${INK}" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M13 44V5" stroke="#c9ccd6" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M14 6h14v10H14zM28 16h14v10H28z" fill="#ff4b4b" />
+    <path d="M28 6h14v10H28zM14 16h14v10H14z" fill="#ffd23f" />
+    <path d="M14 6h28v20H14z" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />`,
+  // Two chalk lines crossing in a red glow, the flag up over them.
+  'offside-line': `
+    <g stroke-linecap="round">
+      <path d="M3 27l42 18M3 45l42-18" stroke="#ff4b4b" stroke-width="6.5" opacity="0.6" />
+      <path d="M3 27l42 18M3 45l42-18" stroke="#fff" stroke-width="3.2" />
+    </g>
+    <path d="M22 37V4" stroke="${INK}" stroke-width="3.6" stroke-linecap="round" />
+    <path d="M22 37V4" stroke="#c9ccd6" stroke-width="1.6" stroke-linecap="round" />
+    <path d="M23 5h11v8H23zM34 13h11v8H34z" fill="#ff4b4b" />
+    <path d="M34 5h11v8H34zM23 13h11v8H23z" fill="#ffd23f" />
+    <path d="M23 5h22v16H23z" fill="none" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round" />
+    ${spark(9, 11, 5)}`,
   pocket: `
     <g stroke="${INK}" stroke-width="2.2">
       <rect x="13" y="5" width="13" height="19" rx="2.5" fill="#ffd23f" transform="rotate(-14 19 14)" />

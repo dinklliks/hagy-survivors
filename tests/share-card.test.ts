@@ -20,6 +20,7 @@ const WORDS: CardWords = {
     sauna: { name: 'סאונה' },
     'slipper-storm': { name: 'סופה' },
     'all-angles': { name: 'זוויות' },
+    'offside-line': { name: 'נבדל' },
   } satisfies Record<EvolvedWeaponId, { name: string }>,
 }
 

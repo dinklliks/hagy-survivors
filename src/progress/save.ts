@@ -7,7 +7,7 @@
 // Only `survivors:` keys are ever read or written (the mute setting is audio.ts's own key).
 
 import type { Ms, WeaponId } from '../game/types.ts'
-import { WEAPON_IDS } from '../game/weapons.ts'
+import { START_WEAPON_IDS } from '../game/weapons.ts'
 import type { KeyValueStorage } from '../storage.ts'
 
 /** Every key this game keeps in storage starts with this. */
@@ -176,7 +176,7 @@ function isDayBefore(before: string, key: string): boolean {
 }
 
 function readWeapon(value: unknown): WeaponId {
-  return WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
+  return START_WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
 }
 
 /** The version a saved object claims; a missing or bad one reads as 1, the first ever written. */

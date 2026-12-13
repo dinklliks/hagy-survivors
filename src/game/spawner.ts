@@ -21,6 +21,7 @@ import {
 } from './tuning.ts'
 import type { EnemyKindTuning, Ms, Wave } from './types.ts'
 import type { WaveGrowth } from './waves.ts'
+import { holdAtLines, type FlagLines } from './weapons/flag.ts'
 
 /** The crowd's numbers, so places and later tasks can pass changed copies without touching `tuning.ts`. */
 export interface CrowdTuning {
@@ -151,6 +152,8 @@ const SPLIT_ANGLE = 2.399963229728653
  *    to his tower) walks there instead of at Hagy, stopping on it;
  * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly (a static
  *    thing or a marcher doesn't give: its neighbour takes the whole push, so a line stays in step);
+ *    then the offside flag's standing `lines` (weapons/flag.ts `holdAtLines`) put back every
+ *    shouter but a boss that overlaps one, on its own side, so none crosses;
  * 3. one left far behind is moved to the far side of the spawn rectangle (never a guard or a
  *    static thing); a marcher instead leaves the pool (no token, no kill) once it is outside the
  *    rectangle heading away from Hagy, or as far out as a straggler (outrun).
@@ -166,6 +169,7 @@ export function moveCrowd(
   dt: Ms,
   tuning: CrowdTuning = CROWD_TUNING,
   frozen: boolean = false,
+  lines: FlagLines | null = null,
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
@@ -271,6 +275,9 @@ export function moveCrowd(
       }
     }
   }
+
+  // The offside flag's lines hold whoever reached one (after the pushes, so no push carries one over).
+  if (lines !== null) holdAtLines(lines, pool, grid, kinds)
 
   // 3. Stragglers to the far side, keeping their place along that side.
   const halfW = tuning.spawnWidth / 2

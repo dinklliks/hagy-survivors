@@ -1,10 +1,10 @@
 // The starting-weapon picker: what Hagy holds when the next run starts. The places screen (the
 // step before every run) shows the weapon picked ("יוצאים עם: כרטיס צהוב") on a button that opens
-// this list. One row per weapon in the weapons' order: its drawing, name and line. An open one is
-// a button that picks it (the picked one has a gold rim and "נבחר"); a locked one is greyed, with
-// a lock, the achievement that opens it and what that takes ("לנצח בלי לחטוף אף מכה"), with how
-// far along a total is ("1240 / 3000"). Picking closes the list; "חזרה" or Esc goes back to the
-// places.
+// this list. One row per starting weapon (`START_WEAPON_IDS`) in order: its drawing, name and
+// line. An open one is a button that picks it (the picked one has a gold rim and "נבחר"); a locked
+// one is greyed, with a lock, the achievement that opens it and what that takes ("לנצח בלי לחטוף
+// אף מכה"), with how far along a total is ("1240 / 3000"). Picking closes the list; "חזרה" or Esc
+// goes back to the places.
 //
 // The layer covers the play column over the places screen (and under the rotate overlay) and
 // takes every tap. `startWeaponsView` and `needsLine` are pure for tests; `createStartWeapons`
@@ -14,7 +14,7 @@
 import { CONTENT, type AchievementText, type CardText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { WeaponId } from '../game/types.ts'
-import { WEAPON_IDS } from '../game/weapons.ts'
+import { START_WEAPON_IDS } from '../game/weapons.ts'
 import {
   ACHIEVEMENTS,
   achievementFor,
@@ -66,7 +66,7 @@ export function startWeaponsView(
   list: readonly Achievement[] = ACHIEVEMENTS,
 ): StartWeaponsView {
   const chosen = startWeaponFor(save, list)
-  const rows = WEAPON_IDS.map((id): StartWeaponRow => {
+  const rows = START_WEAPON_IDS.map((id): StartWeaponRow => {
     const open = startWeaponOpen(save, id, list)
     const achievement = open ? null : achievementFor(id, list)
     const progress = achievement === null ? null : totalProgress(achievement.rule, save.stats)
@@ -152,7 +152,7 @@ export function createStartWeapons(handlers: StartWeaponsHandlers, touch: () => 
   close.addEventListener('click', () => handlers.onClose())
   list.addEventListener('click', (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.sw-row')
-    const id = WEAPON_IDS.find((w) => w === button?.dataset.id)
+    const id = START_WEAPON_IDS.find((w) => w === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
     handlers.onPick(id)
   })

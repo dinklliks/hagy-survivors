@@ -15,10 +15,12 @@
 //   Only the tokens: food, magnets and chests never fly. Its id and its card's name keep it apart
 //   from the `magnet` drop.
 // - Luck: more critical hits, and a chest's size draw leans toward the bigger sizes (chest.ts).
-// - Armour: every hit on Hagy costs a little less (run.ts `hurtHagy`), never below 1.
+// - Armour: every hit on Hagy costs a little less (run.ts `hurtHagy`), never below 1 (and the
+//   offside flag's partner: "קו נבדל").
 // - "Amount": one more of every weapon's things: a card, a slipper, a VAR line, a whistle ring
-//   (a moment after the first) and a steam tick per cooldown, the evolved forms included.
-// - Duration: the weapons' own effects last longer (the sauna's slow, for now).
+//   (a moment after the first), a steam tick per cooldown and a flag line, the evolved forms
+//   included.
+// - Duration: the weapons' own effects last longer (the sauna's slow and the flag's lines, for now).
 //
 // Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
 
@@ -210,7 +212,7 @@ export function statsFor(run: {
   const durationScale = passiveValue(tuning.durationScale, passiveLevel(passives, 'duration'), 1)
   // Steam's "one more tick per cooldown": the same ticks, closer together.
   const tickScale = cs / (1 + extra)
-  const { card, whistle, steam, slipper } = config.weapons
+  const { card, whistle, steam, slipper, flag } = config.weapons
   const beam = config.weapons.var
   return {
     extraCards,
@@ -259,6 +261,12 @@ export function statsFor(run: {
         levels: beam.levels.map((l) => scaled(l, ds, cs)),
         lines: beam.lines + extra,
         allAngles: { ...beam.allAngles, damage: beam.allAngles.damage * ds, lines: beam.allAngles.lines + extra },
+      },
+      flag: {
+        ...flag,
+        levels: flag.levels.map((l) => ({ ...scaled(l, ds, cs), life: l.life * durationScale })),
+        lines: flag.lines + extra,
+        offside: { ...flag.offside, damage: flag.offside.damage * ds },
       },
     },
     xp: { ...config.xp, pickupRadius: config.xp.pickupRadius * pickupScale },

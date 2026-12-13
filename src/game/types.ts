@@ -507,7 +507,7 @@ export type ChestReward =
 // ---------- Weapons ----------
 
 /** The weapons a run can hold. */
-export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var'
+export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var' | 'flag'
 
 /**
  * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
@@ -533,9 +533,10 @@ export type PassiveId =
  * A weapon's evolved form: the red card (bounces between shouters), "שריקת סיום" (a wider ring
  * that pushes back), the sauna (steam's: a wider, hotter aura that slows whoever stands in it), the
  * slipper storm (a ring of big slippers whirling out all round Hagy and back) and "VAR מכל הזוויות"
- * (the VAR's: two longer beams sweeping the whole circle round him).
+ * (the VAR's: two longer beams sweeping the whole circle round him) and "קו נבדל" (the flag's: two
+ * longer lines crossing ahead of him).
  */
-export type EvolvedWeaponId = 'red-card' | 'final-whistle' | 'sauna' | 'slipper-storm' | 'all-angles'
+export type EvolvedWeaponId = 'red-card' | 'final-whistle' | 'sauna' | 'slipper-storm' | 'all-angles' | 'offside-line'
 
 /** What every weapon's level has: what one hit costs a shouter, and the time between uses. */
 export interface WeaponLevel {
@@ -592,6 +593,17 @@ export interface VarLevel extends WeaponLevel {
   readonly arc: number
   /** How long one sweep takes, in ms (well under `cooldown`). */
   readonly sweep: Ms
+}
+
+/**
+ * One level of the offside flag (the table is `FLAG_LEVELS` in tuning.ts): a line planted across
+ * Hagy's facing that the crowd can't cross, hurting whoever touches it on a tick (`damage` a tick).
+ */
+export interface FlagLevel extends WeaponLevel {
+  /** The line's length, in metres. */
+  readonly length: number
+  /** How long a line stays, in ms. */
+  readonly life: Ms
 }
 
 // ---------- Offers ----------

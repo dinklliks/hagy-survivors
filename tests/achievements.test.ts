@@ -3,7 +3,7 @@ import { CONTENT } from '../src/content.ts'
 import { RUN_CONFIG, createRun } from '../src/game/run.ts'
 import { ACHIEVEMENT_RUN_EVOLUTIONS, ACHIEVEMENT_TOTAL_BOSSES, ACHIEVEMENT_TOTAL_KILLS } from '../src/game/tuning.ts'
 import type { RunResult } from '../src/game/types.ts'
-import { WEAPON_IDS } from '../src/game/weapons.ts'
+import { START_WEAPON_IDS } from '../src/game/weapons.ts'
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_IDS,
@@ -59,7 +59,7 @@ function byId(id: Achievement['id']): Achievement {
 
 describe('the achievements', () => {
   it('open every weapon but the card, one each, with words for each', () => {
-    expect(ACHIEVEMENTS.map((a) => a.weapon).sort()).toEqual(WEAPON_IDS.filter((w) => w !== 'card').sort())
+    expect(ACHIEVEMENTS.map((a) => a.weapon).sort()).toEqual(START_WEAPON_IDS.filter((w) => w !== 'card').sort())
     expect(new Set(ACHIEVEMENT_IDS).size).toBe(ACHIEVEMENTS.length)
     expect(Object.keys(CONTENT.achievements).sort()).toEqual([...ACHIEVEMENT_IDS].sort())
     expect(achievementFor('card')).toBeNull()
@@ -224,7 +224,7 @@ describe('startWeaponsView', () => {
   it('a new save: the card open and picked, the rest locked with what opens each', () => {
     const view = startWeaponsView(emptySave())
     expect(view.chosen).toBe('card')
-    expect(view.rows.map((r) => r.id)).toEqual(WEAPON_IDS)
+    expect(view.rows.map((r) => r.id)).toEqual(START_WEAPON_IDS)
     const [card, ...locked] = view.rows
     expect(card).toMatchObject({ open: true, chosen: true, achievement: null, needs: null, progress: null })
     expect(card.name).toBe(CONTENT.cards.weapons.card.name)

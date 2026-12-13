@@ -7,6 +7,7 @@ import type {
   BossMoves,
   BossSpec,
   CardLevel,
+  FlagLevel,
   ConeMoveTuning,
   EnemyKindTuning,
   FanRingMoveTuning,
@@ -826,6 +827,41 @@ export const VAR_LEVELS: readonly VarLevel[] = [
 /** The beam's width as a hit, in metres (a shouter whose body touches the line's strip is hit). */
 export const VAR_BEAM_WIDTH = 0.5
 
+// ---------- The offside flag ----------
+
+/**
+ * The offside flag's 5 levels: every `cooldown` ms (while a shouter is within FLAG_TARGET_RANGE) it
+ * plants a line `length` metres long across Hagy's facing, FLAG_AHEAD metres in front of him, for
+ * `life` ms. No shouter but a boss can cross it, and every FLAG_TICK ms whoever touches it loses
+ * `damage`. Weak per tick, but a crowd pressed against the line takes it together.
+ */
+export const FLAG_LEVELS: readonly FlagLevel[] = [
+  { damage: 4, cooldown: 4000, length: 3.5, life: 2800 },
+  { damage: 5, cooldown: 3800, length: 4, life: 3100 },
+  { damage: 6, cooldown: 3600, length: 4.5, life: 3400 },
+  { damage: 8, cooldown: 3400, length: 5, life: 3700 },
+  { damage: 10, cooldown: 3000, length: 5.5, life: 4000 },
+]
+/** How far ahead of Hagy's centre a line's middle is planted, in metres. */
+export const FLAG_AHEAD = 2.5
+/**
+ * Half the line's thickness as a wall, in metres: a shouter's body is held this far off the line
+ * (its centre at its radius plus this). Nothing walks or is pushed further than a body's width in
+ * one sub-step, so no shouter can step over it.
+ */
+export const FLAG_BAND = 0.1
+/** A body this close to the wall (or closer) touches the line and is hurt on its tick, in metres. */
+export const FLAG_TOUCH = 0.15
+/** ms between two of a line's touch ticks (the first comes as it is planted). */
+export const FLAG_TICK: Ms = 400
+/** It plants only while some shouter is this close to Hagy, in metres (else it waits, ready). */
+export const FLAG_TARGET_RANGE = 8
+/**
+ * Lines standing at once at most; a plant with none free takes the place of the line closest to
+ * its end. Room for "קו נבדל"'s 2 lines from 1 + AMOUNT_EXTRA's top spots, several plants deep.
+ */
+export const FLAG_LINE_POOL = 32
+
 // ---------- Evolutions ----------
 // A weapon at its top level whose partner passive he holds is offered its evolved form (offers.ts).
 // The evolved form keeps the weapon's top level for what isn't listed here, read through
@@ -899,6 +935,16 @@ export const ALL_ANGLES_LENGTH = 8.5
 export const ALL_ANGLES_WIDTH = 0.8
 /** One sweep's time, in ms. */
 export const ALL_ANGLES_SWEEP: Ms = 700
+/**
+ * "קו נבדל" (offside flag + armour): two lines crossing at the spot ahead (each OFFSIDE_ANGLE / 2
+ * off the plain line, so they cross square), each the top flag level's length times
+ * OFFSIDE_LENGTH_SCALE, hurting OFFSIDE_DAMAGE a touch tick. Its life and cooldown are the top
+ * flag level's. A shouter walking at Hagy meets one of its arms and slides out along it.
+ */
+export const OFFSIDE_DAMAGE = 16
+export const OFFSIDE_LENGTH_SCALE = 1.4
+/** The angle between the two crossing lines, in radians. */
+export const OFFSIDE_ANGLE = Math.PI / 2
 
 // ---------- XP and levels ----------
 

@@ -14,7 +14,7 @@
 
 import { ACHIEVEMENT_RUN_EVOLUTIONS, ACHIEVEMENT_TOTAL_BOSSES, ACHIEVEMENT_TOTAL_KILLS } from '../game/tuning.ts'
 import type { RunResult, WeaponId } from '../game/types.ts'
-import { WEAPON_IDS } from '../game/weapons.ts'
+import { START_WEAPON_IDS } from '../game/weapons.ts'
 import type { RunConfig } from '../game/run.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { DEFAULT_START_WEAPON, loadSave, writeSave, type LifetimeStats, type Save } from './save.ts'
@@ -115,12 +115,12 @@ export function startWeaponOpen(
   return achievement !== null && hasAchievement(save, achievement)
 }
 
-/** The weapons a run can start with, in the weapons' order. */
+/** The weapons a run can start with, in the weapons' order (of `START_WEAPON_IDS`: never the flag yet). */
 export function openStartWeapons(
   save: Pick<Save, 'achievements' | 'stats'>,
   list: readonly Achievement[] = ACHIEVEMENTS,
 ): WeaponId[] {
-  return WEAPON_IDS.filter((id) => startWeaponOpen(save, id, list))
+  return START_WEAPON_IDS.filter((id) => startWeaponOpen(save, id, list))
 }
 
 /** The weapon the next run starts with: the one picked while it is open, else the card. */

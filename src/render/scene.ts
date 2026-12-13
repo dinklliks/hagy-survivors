@@ -255,6 +255,21 @@ export function beamAlpha(age: Ms, sweep: Ms, calm: boolean): number {
 }
 
 /**
+ * How much of an offside line is drawn, 0..1 of its length, `life` ms before its end of `full`: it
+ * draws itself out from its middle over `drawIn` ms. Calm (reduced motion): all of it at once.
+ */
+export function flagGrow(life: Ms, full: Ms, calm: boolean, drawIn: Ms = FLAG_DRAW_IN): number {
+  if (calm || !(drawIn > 0)) return 1
+  return Math.min(1, Math.max(0, (full - life) / drawIn))
+}
+
+/** How opaque an offside line is drawn, 0..1, `life` ms before it's gone: fading over its last `fade` ms. */
+export function flagAlpha(life: Ms, fade: Ms = FLAG_FADE): number {
+  if (!(life > 0)) return 0
+  return fade > 0 ? Math.min(1, life / fade) : 1
+}
+
+/**
  * How opaque a whistle ring is drawn, 0..1: strong as it leaves Hagy, fading as it nears its
  * stop. Calm (reduced motion): a gentler start, so the ring doesn't flash.
  */
@@ -687,8 +702,10 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawBubbleGlows(ctx, camera, run, still)
       drawLoot(ctx, camera, run, dpr, LOOT_SHADOW_FRAME, still)
       drawSteam(ctx, camera, run, still)
+      drawFlags(ctx, camera, run, still, false)
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
+      drawFlags(ctx, camera, run, still, true)
       drawShouts(ctx, camera, run)
       drawBeats(ctx, camera, run, still)
       drawStrikes(ctx, camera, run)
@@ -1155,6 +1172,111 @@ function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm:
     ctx.fill()
   }
   ctx.restore()
+}
+
+// ---------- The offside flag's lines ----------
+
+/** A chalk line: white on a dark edge, so it reads on every floor. "קו נבדל"'s glow red under it. */
+const FLAG_LINE = '#ffffff'
+const FLAG_LINE_EDGE = 'rgba(20, 20, 30, 0.45)'
+const OFFSIDE_GLOW = 'rgba(255, 75, 75, 0.5)'
+/** The linesman's flag: red and yellow squares on a grey pole, inked like the level-up card's. */
+const FLAG_INK = '#1d1d27'
+const FLAG_POLE = '#c9ccd6'
+const FLAG_RED = '#ff4b4b'
+const FLAG_YELLOW = '#ffd23f'
+/** The line's width as drawn, in metres (a bit wider than the wall, so it reads). */
+const FLAG_LINE_WIDTH = 0.16
+/** The pole's height and the flag's size as drawn, in metres. */
+const FLAG_POLE_HEIGHT = 1.3
+const FLAG_WIDTH = 0.62
+const FLAG_HEIGHT = 0.44
+/** ms a new line takes to draw itself out (reduced motion: at once), and fades over at its end. */
+const FLAG_DRAW_IN: Ms = 180
+const FLAG_FADE: Ms = 300
+
+/**
+ * The offside flag's standing lines: each a white chalk line on the ground ("קו נבדל"'s in a red
+ * glow), drawn under the shouters so it never hides one; or (`poles`) a pole with the linesman's
+ * flag standing at one end of each, drawn over the shouters (the crowd it holds stands behind it).
+ */
+function drawFlags(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean, poles: boolean): void {
+  const fl = run.flags
+  const scale = camera.scale
+  const view = viewRect(camera)
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const width = Math.max(2.5, FLAG_LINE_WIDTH * scale)
+  let saved = false
+  for (let k = 0; k < fl.capacity; k++) {
+    if (fl.alive[k] === 0) continue
+    const half = fl.half[k] * flagGrow(fl.life[k], fl.full[k], calm)
+    const ux = fl.ux[k]
+    const uy = fl.uy[k]
+    const ax = fl.x[k] - ux * half
+    const ay = fl.y[k] - uy * half
+    const bx = fl.x[k] + ux * half
+    const by = fl.y[k] + uy * half
+    const minX = Math.min(ax, bx)
+    const maxX = Math.max(ax, bx) + FLAG_WIDTH
+    const minY = Math.min(ay, by) - FLAG_POLE_HEIGHT
+    const maxY = Math.max(ay, by)
+    if (maxX < view.minX || minX > view.maxX || maxY < view.minY || minY > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      ctx.lineCap = 'round'
+      saved = true
+    }
+    ctx.globalAlpha = flagAlpha(fl.life[k])
+    if (poles) {
+      drawLinesmanFlag(ctx, ox + bx * scale, oy + by * scale, scale)
+      continue
+    }
+    ctx.beginPath()
+    ctx.moveTo(ox + ax * scale, oy + ay * scale)
+    ctx.lineTo(ox + bx * scale, oy + by * scale)
+    if (fl.crossed[k] === 1) {
+      ctx.strokeStyle = OFFSIDE_GLOW
+      ctx.lineWidth = width * 2.8
+      ctx.stroke()
+    }
+    ctx.strokeStyle = FLAG_LINE_EDGE
+    ctx.lineWidth = width + 3
+    ctx.stroke()
+    ctx.strokeStyle = FLAG_LINE
+    ctx.lineWidth = width
+    ctx.stroke()
+  }
+  if (saved) ctx.restore()
+}
+
+/**
+ * A pole standing at (`sx`, `sy`) CSS px with the linesman's flag at its top (2 x 2 squares, red and
+ * yellow), `scale` px a metre. Leaves the fill and stroke settings changed.
+ */
+function drawLinesmanFlag(ctx: CanvasRenderingContext2D, sx: number, sy: number, scale: number): void {
+  const top = sy - FLAG_POLE_HEIGHT * scale
+  const pole = Math.max(1.5, 0.06 * scale)
+  ctx.beginPath()
+  ctx.moveTo(sx, sy)
+  ctx.lineTo(sx, top)
+  ctx.strokeStyle = FLAG_INK
+  ctx.lineWidth = pole + 2
+  ctx.stroke()
+  ctx.strokeStyle = FLAG_POLE
+  ctx.lineWidth = pole
+  ctx.stroke()
+  const w = FLAG_WIDTH * scale
+  const h = FLAG_HEIGHT * scale
+  const fx = sx + pole / 2
+  ctx.fillStyle = FLAG_YELLOW
+  ctx.fillRect(fx, top, w, h)
+  ctx.fillStyle = FLAG_RED
+  ctx.fillRect(fx, top, w / 2, h / 2)
+  ctx.fillRect(fx + w / 2, top + h / 2, w / 2, h / 2)
+  ctx.strokeStyle = FLAG_INK
+  ctx.lineWidth = Math.max(1, 0.035 * scale)
+  ctx.strokeRect(fx, top, w, h)
 }
 
 // ---------- The steam aura ----------
