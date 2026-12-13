@@ -91,6 +91,19 @@ The twists (numbers in `src/game/tuning.ts`, `DAILY_*`; words in `src/content.ts
 | זאב בודד (`lone-wolf`) | Only the starting weapon: no other weapon is offered |
 | בוסים מוקדמים (`early-bosses`) | Every boss, the final one too, comes 30 s earlier |
 
+## Characters
+
+Hagy isn't the only referee. The places screen has a character pill beside the starting weapon's; it opens a list of the four, each with his face, his traits and his own weapon. An open one is picked with a tap; a locked one says what opens it. Winning a place (beating its final boss) opens its character for good, even if that rule changes later:
+
+| Character | Opens after | Traits | His weapon |
+|---|---|---|---|
+| חאגאי (`hagy`) | always open | the original | כרטיס צהוב |
+| הקוון (`linesman`) | a win in the wedding hall | 1.2× speed, 0.75× max health | משרוקית |
+| השופט הרביעי (`fourth`) | a win in the army base | "שקט" tokens picked up from 1.6× as far | כרטיס צהוב |
+| שופט ה-VAR (`var-ref`) | a win on the beach | the rage meter starts half full | בדיקת VAR |
+
+The traits work on top of the shop's upgrades. Picking a character also makes his weapon the starting weapon when that weapon is open (the weapon picker can still change it afterwards). The pick is saved and used for every run in the places, extra time too; the daily game is always played as Hagy. Each is drawn in his own kit (the linesman's flag, the fourth official's number board, the VAR referee's headset and tablet), and the result screen, the share line and the share card name and show the one played. The crowd still shouts "חאגאי!" whoever is played. The numbers are in `src/game/tuning.ts` (`LINESMAN_*`, `FOURTH_PICKUP`, `VAR_REF_START_RAGE`), the names in `src/content.ts` (`characters`).
+
 ## Develop
 
 Node 24 (the version the deploy uses).
@@ -138,7 +151,7 @@ Everything saved lives in `localStorage` under keys starting with `survivors:`, 
 
 `hagyPhoto` and each boss's `photo` in `src/content.ts` name a picture under `public/` (such as `img/hagy.jpg`). Without one, the game draws Hagy's face and a silhouette for each boss, and is complete that way. A photo of a real person is committed only once that person has agreed: everything in `public/` ships with the site, and stays in the public repo and its history even after it's deleted. The same goes for voice clips (see below).
 
-Hagy's face is his photo: Hagy agreed to it being in the repo and on the site. `public/img/hagy.jpg` is only his head, hair to chin (138 × 198 px, about 5 KB), cut from a larger photo that is kept outside this repo, in the planning folder (`plans/assets/hagy-source.webp`), and never committed here. The cut: turned 5° clockwise so the sunglasses sit level, the box x 527–665, y 199–421 of the turned photo, its height squeezed to 198 px (the face a little wider), and everything outside the oval painted dark. It is shown in its own oval (`PHOTO_OVAL` in `src/render/hagy-face.ts`, narrower than the drawn face's) with the angry brows, squint, red and steam drawn on top; if it won't load, the drawn face is shown. The bosses still have no photos.
+Hagy's face is his photo: Hagy agreed to it being in the repo and on the site. `public/img/hagy.jpg` is only his head, hair to chin (138 × 198 px, about 5 KB), cut from a larger photo that is kept outside this repo, in the planning folder (`plans/assets/hagy-source.webp`), and never committed here. The cut: turned 5° clockwise so the sunglasses sit level, the box x 527–665, y 199–421 of the turned photo, its height squeezed to 198 px (the face a little wider), and everything outside the oval painted dark. It is shown in its own oval (`PHOTO_OVAL` in `src/render/hagy-face.ts`, narrower than the drawn face's) with the angry brows, squint, red and steam drawn on top; if it won't load, the drawn face is shown. The bosses still have no photos. The three other referees (see Characters) have drawn faces only: each has `photo: null` and no voice clips in `characters` in `src/content.ts`, until the person they're based on agrees.
 
 ## Sounds
 

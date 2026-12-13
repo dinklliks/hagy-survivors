@@ -361,6 +361,7 @@ function endRun(result: RunResult): void {
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
   screens.setRecord(settled.record)
   screens.setStreak(result.daily === null ? 0 : dailyStreak(settled.save.daily, result.daily.day))
+  screens.setCharacter(run.config.character)
   screens.setEarned(settled.earned)
   screens.setBank(settled.save.coins)
   prepareShare(result, settled.record, run.config.character)
@@ -383,7 +384,7 @@ let sharing = false
  * the text line). Laptops only ever copy, so they draw no card.
  */
 function prepareShare(result: RunResult, record: ExtraRecord | null, character: CharacterId): void {
-  const content: ShareContent = { text: shareText(shareResultOf(result, record), siteAddress), file: null }
+  const content: ShareContent = { text: shareText(shareResultOf({ ...result, character }, record), siteAddress), file: null }
   shareContent = content
   if (!isTouchDevice()) return
   // A card finished after the next run's result only fills its own, stale, content.

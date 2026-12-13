@@ -5,8 +5,9 @@
 // are their own layers (ui/level-up.ts, ui/chest-reel.ts, under the HUD); here those screens show
 // nothing. The result has two forms:
 // a loss (a red card, the place's "הרחוב ניצח") and a win over the place's final boss (a golden card in a burst
-// of rays, confetti, "חאגאי ניצח!"), with the same time / level / silenced tiles and "עוד פעם"
-// (`resultView`, in the words of the place the run was in). Extra time always ends in a loss; its
+// of rays, confetti, "חאגאי ניצח!" or the played character's name), with the same time / level /
+// silenced tiles and "עוד פעם" (`resultView`, in the words of the place the run was in; the
+// character from `setCharacter`). Extra time always ends in a loss; its
 // time is its score: a new record for the place takes the golden form ("שיא חדש!"), otherwise the
 // line under the title gives the place's best (`setRecord`, from the settled run).
 // A daily run (game/daily.ts) swaps the tagline for its day and time: when the final boss fell on a
@@ -35,8 +36,9 @@
 // countdown takes none, so a thumb can land on the touch pad under it and be ready when the run
 // goes on.
 
-import { CONTENT, type PlaceText } from '../content.ts'
+import { CONTENT, type CharactersContent, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
+import type { CharacterId } from '../game/characters.ts'
 import { DAILY_FIRST_BONUS, RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, OpenChest, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
@@ -134,17 +136,20 @@ export function payView(pay: ResultPay): { readonly earned: string; readonly ban
  * `silenced` words: The Choir on the street, the bride's mother in the hall...), quiet at last in
  * the place.
  * Extra time: a new record (`record`, from the settled run) says so; otherwise the place got him
- * and the line gives its best time (none yet: just "extra time").
+ * and the line gives its best time (none yet: just "extra time"). The win's title and the loss's
+ * line name the character played (`character`, Hagy when left out).
  */
 export function resultView(
-  result: Pick<RunResult, 'won' | 'place' | 'extra'>,
+  result: Pick<RunResult, 'won' | 'place' | 'extra'> & { readonly character?: CharacterId },
   record: ExtraRecord | null = null,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
+  names: CharactersContent = CONTENT.characters,
 ): ResultView {
   const place = words[result.place] ?? words.street
+  const name = names[result.character ?? 'hagy']?.name ?? names.hagy.name
   if (result.won) {
     const silenced = place.silenced ?? words.street.silenced ?? 'המקהלה השתתקה.'
-    return { won: true, record: false, title: 'חאגאי ניצח!', tagline: `${silenced} סוף סוף שקט ${place.in}.` }
+    return { won: true, record: false, title: `${name} ניצח!`, tagline: `${silenced} סוף סוף שקט ${place.in}.` }
   }
   if (result.extra && record !== null && record.record) {
     return { won: false, record: true, title: 'שיא חדש!', tagline: `תוספת הזמן הכי ארוכה ${place.in}` }
@@ -153,7 +158,7 @@ export function resultView(
     const best = record !== null && record.best > 0 ? ` השיא ${place.in}: ${formatClock(record.best)}` : ''
     return { won: false, record: false, title: place.beats, tagline: `תוספת זמן.${best}` }
   }
-  return { won: false, record: false, title: place.beats, tagline: 'הפעם. חאגאי עוד יחזור.' }
+  return { won: false, record: false, title: place.beats, tagline: `הפעם. ${name} עוד יחזור.` }
 }
 
 /** A daily run's lines on the result screen: its day and time, and the bonus and streak or practice. */
@@ -217,6 +222,8 @@ export interface Screens {
   setRecord(record: ExtraRecord | null): void
   /** The daily streak after the run that just ended (shown only for a daily first try). */
   setStreak(streak: number): void
+  /** Who played the run that just ended: the result's title and line name him. */
+  setCharacter(character: CharacterId): void
   /** A note under the share button after a share ("הועתק"), `''` to hide it. Showing a result clears it. */
   setShareNote(note: string): void
   /** The achievements the run just earned (progress/economy.ts `Settled.earned`); none hides the lines. */
@@ -394,6 +401,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
   let streak = 0
+  let character: CharacterId = 'hagy'
   let updateReady = false
   let updating = false
   let installOffer: InstallOffer = null
@@ -449,7 +457,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       showUpdate()
       showInstall()
       if (screen.kind === 'result') {
-        const view = resultView(screen.result, record)
+        const view = resultView({ ...screen.result, character }, record)
         // The win form (and a new record's) swaps the red card for the golden one and lights the screen up (style.css).
         result.classList.toggle('won', view.won || view.record)
         resultTitle.textContent = view.title
@@ -497,6 +505,9 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     },
     setStreak(next) {
       streak = next
+    },
+    setCharacter(next) {
+      character = next
     },
     setShareNote,
     setEarned(earned) {

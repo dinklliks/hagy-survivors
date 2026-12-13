@@ -5,6 +5,7 @@
 // `isTouchDevice` lives in device.ts. `navigator` is injected so tests run in plain Node.
 
 import { CONTENT } from './content.ts'
+import type { CharacterId } from './game/characters.ts'
 import type { DailyRun, Ms, PlaceId, RunResult } from './game/types.ts'
 import type { ExtraRecord } from './progress/records.ts'
 import { formName, type CardWords, type FormId } from './render/share-card.ts'
@@ -12,12 +13,14 @@ import { formatClock } from './ui/hud.ts'
 
 /**
  * A finished run as the text line tells it: a win over the place's final boss, a loss, an
- * extra-time run, or the daily game (`day` its key, `practice` a later try that day).
+ * extra-time run, or the daily game (`day` its key, `practice` a later try that day). `character`
+ * is who was played (Hagy when left out).
  */
-export type ShareResult =
+export type ShareResult = (
   | { kind: 'win' | 'loss'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[] }
   | { kind: 'extra'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[]; record: boolean }
   | { kind: 'daily'; place: PlaceId; time: Ms; level: number; evolved: readonly FormId[]; day: string; won: boolean; practice: boolean }
+) & { character?: CharacterId }
 
 /** What the share button sends: the text line, and the card image once it has been drawn. */
 export interface ShareContent {
@@ -42,7 +45,10 @@ export function dayLabel(key: string): string {
  * run is told by its day and its time (the final boss's fall on a win).
  */
 export function shareResultOf(
-  result: Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'> & { readonly daily?: DailyRun | null },
+  result: Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'> & {
+    readonly daily?: DailyRun | null
+    readonly character?: CharacterId
+  },
   record: ExtraRecord | null = null,
   words: ShareWords = WORDS,
 ): ShareResult {
@@ -51,6 +57,7 @@ export function shareResultOf(
     time: result.elapsed,
     level: Math.max(1, Math.floor(result.level)),
     evolved: result.weapons.filter((id): id is FormId => formName(id, words) !== null),
+    ...(result.character === undefined ? {} : { character: result.character }),
   }
   if (result.daily) return { kind: 'daily', ...base, day: result.daily.day, won: result.won, practice: !result.daily.first }
   if (result.extra) return { kind: 'extra', ...base, record: record?.record === true }
@@ -73,15 +80,16 @@ export function shareText(result: ShareResult, url: string, words: ShareWords = 
   const time = formatClock(result.time)
   const names = nameList(result.evolved.map((id) => formName(id, words) ?? id))
   const evolved = names === '' ? '' : `, עם ${names}`
+  const who = (CONTENT.characters[result.character ?? 'hagy'] ?? CONTENT.characters.hagy).name
   let line: string
   if (result.kind === 'daily') {
     line = `המשחק של ${dayLabel(result.day)} · ${result.won ? `ניצחתי ב-${time}` : `החזקתי ${time}`}${result.practice ? ' (אימון)' : ''}`
   } else if (result.kind === 'win') {
-    line = `ניצחתי את כולם ${place.in} עם חאגאי: החזקתי ${time} והגעתי לרמה ${result.level}${evolved}. מי עוד מצליח?`
+    line = `ניצחתי את כולם ${place.in} עם ${who}: החזקתי ${time} והגעתי לרמה ${result.level}${evolved}. מי עוד מצליח?`
   } else if (result.kind === 'extra') {
-    line = `${result.record ? 'שיא חדש! ' : ''}החזקתי ${time} בתוספת הזמן ${place.in} עם חאגאי והגעתי לרמה ${result.level}${evolved}`
+    line = `${result.record ? 'שיא חדש! ' : ''}החזקתי ${time} בתוספת הזמן ${place.in} עם ${who} והגעתי לרמה ${result.level}${evolved}`
   } else {
-    line = `${place.beats} הפעם: החזקתי ${time} עם חאגאי והגעתי לרמה ${result.level}${evolved}. מי יחזיק יותר?`
+    line = `${place.beats} הפעם: החזקתי ${time} עם ${who} והגעתי לרמה ${result.level}${evolved}. מי יחזיק יותר?`
   }
   return `${line}\n${url}`
 }
