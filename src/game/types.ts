@@ -756,6 +756,8 @@ export interface RunResult {
   readonly weapons: readonly (WeaponId | EvolvedWeaponId | MergedWeaponId)[]
   /** A daily run's day and first try (`RunConfig.daily`); `null` for any other run. */
   readonly daily: DailyRun | null
+  /** The place's level it was played at (`RunConfig.placeLevel`): 0, the base, for extra time and the daily. */
+  readonly placeLevel: number
 }
 
 // ---------- Events ----------

@@ -189,7 +189,8 @@ export function placeConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
  * A run's config for `place`'s extra time on top of `base`: as `placeConfig`, with `extra` set,
  * no final boss (its bosses are the place's mini-bosses only, coming round again every
  * EXTRA_BOSS_REPEAT, each leaving its chest as usual) and the crowd's table rising past its last
- * row (`EXTRA_GROWTH`). Whether the place has extra time open is unlocks.ts `extraOpen`.
+ * row (`EXTRA_GROWTH`). Extra time is always played at the base level (`placeLevel` 0; `base`
+ * should be a config no level was folded into). Whether the place has extra time open is unlocks.ts `extraOpen`.
  */
 export function extraConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG): RunConfig {
   const config = placeConfig(place, base)
@@ -197,6 +198,7 @@ export function extraConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
   return {
     ...config,
     extra: true,
+    placeLevel: 0,
     crowd: { ...config.crowd, growth: EXTRA_GROWTH },
     bosses: { schedule: schedule.filter((b) => !isFinal(config.crowd.kinds, b.kind)), warning, repeat: EXTRA_BOSS_REPEAT, moves },
   }

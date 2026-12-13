@@ -16,6 +16,7 @@ const LOSS: RunResult = {
   coins: 0,
   chests: 0,
   daily: null,
+  placeLevel: 0,
   weapons: [],
 }
 const CHOICE: Choice = {
@@ -88,6 +89,7 @@ describe('resultView', () => {
     coins: 15,
     chests: 0,
     daily: null,
+    placeLevel: 0,
     weapons: ['red-card', 'final-whistle'],
   }
 

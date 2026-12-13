@@ -599,6 +599,27 @@ export const FOURTH_PICKUP = 1.6
 /** שופט ה-VAR: the rage meter starts at this (0..1). */
 export const VAR_REF_START_RAGE = 0.5
 
+// ---------- Place levels (levels.ts) ----------
+// After a place is won (level 0, the base), it can be played again at levels 1–5. Each level adds
+// its effect on top of the ones below it (level 3 has levels 1 and 2's too).
+
+/** The highest level a place has. */
+export const MAX_PLACE_LEVEL = 5
+/** Level 1: every row's crowd health times this. */
+export const LEVEL_CROWD_HEALTH = 1.3
+/** Level 2: the mini-bosses' health times this... */
+export const LEVEL_MINI_BOSS_HEALTH = 1.4
+/** ...and their speed times this. */
+export const LEVEL_MINI_BOSS_SPEED = 1.15
+/** Level 3: the objects' food weight (its share of a broken object's drop) times this. */
+export const LEVEL_FOOD = 0.5
+/** Level 4: the final boss's speed times this... */
+export const LEVEL_FINAL_SPEED = 1.3
+/** ...and its rings come this many times as often. */
+export const LEVEL_FINAL_RINGS = 1.2
+/** Level 5: every walking shouter's (not a boss's) speed times this. */
+export const LEVEL_CROWD_SPEED = 1.2
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.

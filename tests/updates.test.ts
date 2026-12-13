@@ -25,6 +25,7 @@ const RESULT: RunResult = {
   coins: 12,
   chests: 0,
   daily: null,
+  placeLevel: 0,
   weapons: [],
 }
 const CHOICE: Choice = {

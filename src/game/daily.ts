@@ -155,7 +155,7 @@ export function applyTwist(config: RunConfig, twist: DailyTwistId): RunConfig {
 /**
  * The daily run's config for the day `key`: the day's place on the base config (RUN_CONFIG: none of
  * the shop's upgrades, so base health, speed and XP, no revive and no reroll, and played as Hagy
- * whatever character is picked), Hagy starting with
+ * whatever character is picked, at the place's base level: `placeLevel` 0), Hagy starting with
  * `weapon`, the day's twist, and `daily` (the day, and whether this is its first try). Its seed is
  * `daySeed(key)`.
  */

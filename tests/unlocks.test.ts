@@ -32,6 +32,7 @@ const WIN: RunResult = {
   coins: 30,
   chests: 0,
   daily: null,
+  placeLevel: 0,
   weapons: ['red-card', 'final-whistle'],
 }
 const LOSS: RunResult = { ...WIN, won: false, elapsed: 200_000, bossesBeaten: 1 }

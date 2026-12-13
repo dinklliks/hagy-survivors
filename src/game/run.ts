@@ -167,6 +167,11 @@ export interface RunConfig {
    * default, and always for a daily run.
    */
   readonly character: CharacterId
+  /**
+   * The place's level (levels.ts `withLevel` folds its effects in and sets this): 0, the base, by
+   * default, and always for extra time and the daily game. The result carries it.
+   */
+  readonly placeLevel: number
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -192,6 +197,7 @@ export const RUN_CONFIG: RunConfig = {
   startRage: 0,
   daily: null,
   character: 'hagy',
+  placeLevel: 0,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -614,6 +620,7 @@ export function runResult(run: Run, won: boolean): RunResult {
     chests: run.chestsOpened,
     weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
     daily: run.config.daily,
+    placeLevel: run.config.placeLevel,
   }
 }
 

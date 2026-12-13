@@ -44,6 +44,7 @@ const LOSS: RunResult = {
   coins: 0,
   chests: 0,
   daily: null,
+  placeLevel: 0,
   weapons: ['card', 'whistle'],
 }
 
@@ -60,6 +61,7 @@ const WIN: RunResult = {
   coins: 30,
   chests: 0,
   daily: null,
+  placeLevel: 0,
   weapons: ['red-card', 'final-whistle', 'steam', 'slipper'],
 }
 
