@@ -102,6 +102,22 @@ export interface PlaceText {
   readonly silenced?: string
 }
 
+/**
+ * A won place's levels on the places screen (ui/places.ts): its marks (the best level won) and
+ * the picker of the levels open there. Short: the picker's row fits a 320 px phone. `{n}` is
+ * replaced by a number.
+ */
+export interface LevelWords {
+  /** Before the picker's numbers, such as "רמה". */
+  readonly label: string
+  /** A level's button, for screen readers, `{n}` the level: "רמה {n}". */
+  readonly level: string
+  /** The marks, for screen readers, `{n}` the best level won (1 and up): "ניצחתם ברמה {n}". */
+  readonly marks: string
+  /** Beside the picker for a level above 0, `{n}` its extra pay with its plus ("+60%"): "{n} מטבעות". */
+  readonly pay: string
+}
+
 /** One level-up card's words. Keep both short: they must fit a card on a 320 px phone. */
 export interface CardText {
   /** The card's title, a few words on one line. */
@@ -241,6 +257,8 @@ export interface Content {
   characters: CharactersContent
   /** The places, by id, in the order they open (game/places.ts). */
   places: Record<PlaceId, PlaceText>
+  /** A won place's level marks and picker on the places screen (`LevelWords`). */
+  levels: LevelWords
   /**
    * The crowd's kinds as shown in the game (the wave banner says "<name> בדרך!", the result
    * screen). Short: one line on a 320 px phone at the banner's size, about 16 letters at most.
@@ -292,6 +310,12 @@ export const CONTENT: Content = {
     hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!', silenced: 'אמא של הכלה השתתקה.' },
     base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח', heats: 'הבסיס מתחמם!', silenced: 'הרמטכ״ל השתתק.' },
     beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח', heats: 'החוף מתחמם!', silenced: 'מלך החוף השתתק.' },
+  },
+  levels: {
+    label: 'רמה',
+    level: 'רמה {n}',
+    marks: 'ניצחתם ברמה {n}',
+    pay: '{n} מטבעות',
   },
   crowdNames: {
     kid: 'ילדים',

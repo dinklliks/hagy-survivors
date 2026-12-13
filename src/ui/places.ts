@@ -8,20 +8,27 @@
 // (ui/characters.ts), and beside it a button shows the weapon the run starts with ("יוצאים עם:
 // כרטיס צהוב") and opens the starting-weapon picker (ui/start-weapon.ts). Once the street is won, a gold "המשחק של היום" button at the top opens the
 // daily game's panel (ui/daily.ts). "חזרה" or Esc goes back to the screen it came from.
+// A won place also shows its level marks (a star per level won above the base, out of
+// MAX_PLACE_LEVEL) beside its name, and under its row a small level picker: "רמה" and a button per
+// level open there (0, the base, up to one above the best won; progress/unlocks.ts `levelOpen`),
+// with the extra pay of the one picked ("+40% מטבעות"). A level button only picks (local to the
+// screen, starting from the level last played there); the place's own button starts the run at the
+// level picked. The extra-time button ignores it (extra time is always the base).
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
 // touches the DOM and is checked in the dev server. Buttons only call back; main.ts starts the run.
 
-import { CONTENT, type PlaceText } from '../content.ts'
+import { CONTENT, type LevelWords, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { CharacterId } from '../game/characters.ts'
 import { PLACE_IDS } from '../game/places.ts'
+import { LEVEL_PAY_PERCENT, MAX_PLACE_LEVEL } from '../game/tuning.ts'
 import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
 import { characterFor } from '../progress/characters.ts'
 import { bestExtra } from '../progress/records.ts'
 import { DEFAULT_CHARACTER, type Save } from '../progress/save.ts'
-import { dailyOpen, extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { dailyOpen, extraOpen, levelOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
 import { paintFace, type FacePhoto } from './characters.ts'
 import { formatClock } from './hud.ts'
 import { weaponIconHtml } from './start-weapon.ts'
@@ -41,6 +48,12 @@ export interface PlaceRow {
   readonly extra: boolean
   /** Its longest extra-time run so far, in ms; 0 for none. */
   readonly best: Ms
+  /** The best level won there, its marks: 1–MAX_PLACE_LEVEL, or 0 (not won, or won only at the base). */
+  readonly bestLevel: number
+  /** The highest level open there, the picker's top (0–MAX_PLACE_LEVEL); 0 when not won: no picker. */
+  readonly levels: number
+  /** The level the picker starts on: the one last played there while still open, else 0. */
+  readonly pick: number
 }
 
 export interface PlacesView {
@@ -58,6 +71,14 @@ export function lockLine(needs: PlaceId, words: Readonly<Record<PlaceId, PlaceTe
   return `נפתח אחרי ניצחון ${words[needs].in}`
 }
 
+/** `{n}` in a level line, isolated left to right so "+60%" keeps its plus in front in a Hebrew line. */
+const LTR = (text: string): string => `\u2066${text}\u2069`
+
+/** Beside the level picker: what a level pays over the base ("+60% מטבעות"); '' for the base. */
+export function levelPayLine(level: number, words: LevelWords = CONTENT.levels): string {
+  return level > 0 ? words.pay.replaceAll('{n}', LTR(`+${level * LEVEL_PAY_PERCENT}%`)) : ''
+}
+
 /** The extra-time button's words: "תוספת זמן", with the place's best once it has one. */
 export function extraLabel(best: Ms): string {
   return best > 0 ? `תוספת זמן · שיא ${formatClock(best)}` : 'תוספת זמן'
@@ -65,27 +86,38 @@ export function extraLabel(best: Ms): string {
 
 /**
  * The places screen for a save: a row per place in order, each won one with its extra time and
- * best (a save without `bestExtra` has none); `current` is the place last played; `character` the
- * one picked while open (a save without the pick: Hagy).
+ * best (a save without `bestExtra` has none) and its levels (the best won as marks, the picker up
+ * to the highest open; a save without `placeLevels` has won only the base); `current` is the place
+ * last played and `level` the level it was played at (the picker starts there while it is open);
+ * `character` the one picked while open (a save without the pick: Hagy).
  */
 export function placesView(
-  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character'>>,
+  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character' | 'placeLevels'>>,
   current: PlaceId | null = null,
   order: readonly PlaceId[] = PLACE_IDS,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
+  level = 0,
 ): PlacesView {
+  const levelSave = { placesWon: save.placesWon, placeLevels: save.placeLevels ?? {} }
   const rows = order.map((id): PlaceRow => {
     const open = placeOpen(save, id, order)
     const needs = placeNeeds(id, order)
+    const won = placeWon(save, id)
+    let levels = 0
+    while (levels < MAX_PLACE_LEVEL && levelOpen(levelSave, id, levels + 1)) levels++
+    const best = won ? Math.min(MAX_PLACE_LEVEL, Math.max(0, Math.floor(levelSave.placeLevels[id] ?? 0))) : 0
     return {
       id,
       name: words[id].name,
       text: words[id].text,
       open,
-      won: placeWon(save, id),
+      won,
       lock: open || needs === null ? null : lockLine(needs, words),
       extra: extraOpen(save, id, order),
       best: bestExtra({ bestExtra: save.bestExtra ?? {} }, id),
+      bestLevel: Number.isFinite(best) ? best : 0,
+      levels,
+      pick: id === current && levelOpen(levelSave, id, level) ? level : 0,
     }
   })
   const known = current !== null && rows.some((r) => r.id === current && r.open)
@@ -98,8 +130,8 @@ export function placesView(
 }
 
 export interface PlacesHandlers {
-  /** An open place was picked: start a run there. */
-  onPick(id: PlaceId): void
+  /** An open place was picked: start a run there at `level` (the one picked under its row; 0 for none). */
+  onPick(id: PlaceId, level: number): void
   /** A won place's "תוספת זמן": start its extra time. */
   onExtra(id: PlaceId): void
   /** The character's button: open his picker. */
@@ -130,6 +162,7 @@ const CLOCK_ICON = `<svg class="place-extra-icon" viewBox="0 0 24 24" aria-hidde
 const BUTTON_FACE = 34
 const SWAP_ICON = `<svg class="places-weapon-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l-7 6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const DAILY_ICON = `<svg class="places-daily-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M3.5 10h17M8 2.8v4.4M16 2.8v4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M12 12.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor" /></svg>`
+const STAR = `<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" />`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
 // A small picture of each place's floor: the street's road and kerbs, the hall's dance floor
 // between stone, the base's parade ground between whitewashed stones, the beach's sand and
@@ -153,13 +186,35 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c])
 }
 
-function rowHtml(row: PlaceRow, current: boolean): string {
-  const badge = row.won ? `<span class="place-won">ניצחתם</span>` : ''
+/** A won place's marks: a star per level, the ones won filled. */
+function marksHtml(row: PlaceRow): string {
+  let stars = ''
+  for (let n = 1; n <= MAX_PLACE_LEVEL; n++) {
+    stars += `<svg class="place-mark${n <= row.bestLevel ? ' on' : ''}" viewBox="0 0 24 24">${STAR}</svg>`
+  }
+  return `<span class="place-marks" aria-hidden="true">${stars}</span>`
+}
+
+/** A won place's level picker: "רמה", a button per open level (its `pick` pressed), and the pick's pay. */
+function levelsHtml(row: PlaceRow, words: LevelWords): string {
+  let buttons = ''
+  for (let n = 0; n <= row.levels; n++) {
+    const label = words.level.replaceAll('{n}', String(n))
+    buttons += `<button type="button" class="place-level" data-id="${row.id}" data-level="${n}" aria-pressed="${n === row.pick}" aria-label="${escapeHtml(`${label}, ${row.name}`)}">${n}</button>`
+  }
+  return `<span class="place-levels" role="group" aria-label="${escapeHtml(`${words.label}, ${row.name}`)}"><span class="place-levels-label">${escapeHtml(words.label)}</span>${buttons}<span class="place-levels-pay">${escapeHtml(levelPayLine(row.pick, words))}</span></span>`
+}
+
+function rowHtml(row: PlaceRow, current: boolean, words: LevelWords = CONTENT.levels): string {
+  const badge = row.won ? `<span class="place-won">ניצחתם</span>${marksHtml(row)}` : ''
   const lock = row.lock === null ? '' : `<span class="place-lock">${LOCK_ICON}<span>${escapeHtml(row.lock)}</span></span>`
-  const label = row.open ? `${row.name}. ${row.text}` : `${row.name}, נעול. ${row.lock ?? ''}`
+  const marks = row.bestLevel > 0 ? ` ${words.marks.replaceAll('{n}', String(row.bestLevel))}.` : ''
+  const label = row.open ? `${row.name}.${marks} ${row.text}` : `${row.name}, נעול. ${row.lock ?? ''}`
   const extra = row.extra
     ? `<button type="button" class="place-extra" data-id="${row.id}" aria-label="${escapeHtml(`${extraLabel(row.best)}, ${row.name}`)}">${CLOCK_ICON}<span>${escapeHtml(extraLabel(row.best))}</span></button>`
     : ''
+  const levels = row.won && row.levels > 0 ? levelsHtml(row, words) : ''
+  const under = levels === '' && extra === '' ? '' : `<div class="place-under">${levels}${extra}</div>`
   return `
     <li>
       <button type="button" class="place${row.open ? '' : ' locked'}${row.won ? ' won' : ''}${current ? ' current' : ''}" data-id="${row.id}"${row.open ? '' : ' disabled'} aria-label="${escapeHtml(label)}">
@@ -170,7 +225,7 @@ function rowHtml(row: PlaceRow, current: boolean): string {
           ${lock}
         </span>
       </button>
-      ${extra}
+      ${under}
     </li>`
 }
 
@@ -212,7 +267,20 @@ export function createPlaces(
     characterName.textContent = name
     paintFace(face, id, BUTTON_FACE, photo(id))
   }
+  /** The level picked under each won place's row, from `show` on (the place's button starts it). */
+  const picks = new Map<PlaceId, number>()
   list.addEventListener('click', (e) => {
+    const levelButton = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-level')
+    const levelId = PLACE_IDS.find((p) => p === levelButton?.dataset.id)
+    if (levelButton !== null && levelButton !== undefined && levelId !== undefined) {
+      const n = Number(levelButton.dataset.level)
+      picks.set(levelId, n)
+      const group = levelButton.closest('.place-levels')
+      group?.querySelectorAll('.place-level').forEach((b) => b.setAttribute('aria-pressed', String(b === levelButton)))
+      const pay = group?.querySelector('.place-levels-pay')
+      if (pay) pay.textContent = levelPayLine(n)
+      return
+    }
     const extra = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-extra')
     const extraId = PLACE_IDS.find((p) => p === extra?.dataset.id)
     if (extraId !== undefined) {
@@ -222,7 +290,7 @@ export function createPlaces(
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.place')
     const id = PLACE_IDS.find((p) => p === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
-    handlers.onPick(id)
+    handlers.onPick(id, picks.get(id) ?? 0)
   })
 
   /** Where focus was when the layer opened, to give it back on close. */
@@ -240,6 +308,8 @@ export function createPlaces(
       }
       if (el.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.current)).join('')
+      picks.clear()
+      for (const row of view.rows) if (row.won) picks.set(row.id, row.pick)
       daily.hidden = !view.daily
       setCharacter(view.character)
       el.hidden = false

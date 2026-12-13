@@ -24,7 +24,10 @@
 // picking an open place starts the run there (game/places.ts `placeConfig`: its crowd, bosses,
 // Choir, floor and objects), and a won place's "תוספת זמן" starts its extra time (`extraConfig`:
 // no Choir, the crowd rising, the mini-bosses coming again), whose time is settled as the place's
-// best when longer, the result screen marking a new record. The places screen also shows the weapon
+// best when longer, the result screen marking a new record. A won place's row also has a level
+// picker (levels 1–5 open one by one as each is won, progress/unlocks.ts `levelOpen`): the run
+// starts at the level picked (game/levels.ts `withLevel`: harder, and it pays more); extra time is
+// always the base. The places screen also shows the weapon
 // the run starts with and opens the starting-weapon picker (ui/start-weapon.ts): the card, or any
 // weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
 // is saved and every new run starts with it alone. Beside it, the character the run is played as
@@ -69,7 +72,8 @@ import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
-import { extraConfig, placeConfig } from './game/places.ts'
+import { PLACE_IDS, extraConfig, placeConfig } from './game/places.ts'
+import { withLevel } from './game/levels.ts'
 import { dailyConfig, dayKey, daySeed } from './game/daily.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHARACTER_IDS, withCharacter, type CharacterId } from './game/characters.ts'
@@ -110,6 +114,7 @@ import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { characterFor, pickCharacter } from './progress/characters.ts'
+import { levelOpen } from './progress/unlocks.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
@@ -166,16 +171,20 @@ let freezeLeft = 0
 let place: PlaceId = 'street'
 /** Whether that pick was the place's extra time. */
 let extra = false
+/** The level picked for the place (0, the base, before any pick); extra time ignores it. */
+let level = 0
 
 /**
- * The run's config for the place (or its extra time), with the upgrades bought in the shop, the
+ * The run's config for the place at the level picked while it is open (or its extra time, always
+ * the base), with the upgrades bought in the shop, the
  * starting weapon picked and the character picked (his scales on top of the upgraded numbers), read
  * from the save each time; until a chest has ever been opened, its first chest holds 3
  * (`chest.first`). The daily game never comes through here, so it is always played as Hagy.
  */
 function upgradedConfig(): RunConfig {
   const save = loadSave(defaultStorage())
-  const upgraded = applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(save))
+  const placed = extra ? extraConfig(place) : withLevel(placeConfig(place), levelOpen(save, place, level) ? level : 0)
+  const upgraded = applyUpgrades(placed, upgradeLevels(save))
   const base = { ...upgraded, chest: { ...upgraded.chest, first: !save.openedChest } }
   return withCharacter(withStartWeapon(base, startWeaponFor(save)), characterFor(save))
 }
@@ -563,7 +572,7 @@ function openPlaces(): void {
   screens.el.inert = true
   const save = loadSave(defaultStorage())
   places.setWeapon(startWeaponFor(save))
-  places.show(placesView(save, place))
+  places.show(placesView(save, place, PLACE_IDS, CONTENT.places, level))
 }
 
 function closePlaces(): void {
@@ -621,15 +630,19 @@ function pickCharacterFor(id: CharacterId): void {
   closeCharacters()
 }
 
-/** An open place was picked: the run starts there. */
-function pickPlace(id: PlaceId): void {
+/** An open place was picked: the run starts there, at the level picked under its row. */
+function pickPlace(id: PlaceId, picked: number): void {
   place = id
   extra = false
+  level = picked
   closePlaces()
   startRun()
 }
 
-/** A won place's extra time was picked: the run starts there, with no Choir and no end but his. */
+/**
+ * A won place's extra time was picked: the run starts there, with no Choir and no end but his (at
+ * the base: the level picked stays for the place's next run).
+ */
 function pickExtra(id: PlaceId): void {
   place = id
   extra = true
