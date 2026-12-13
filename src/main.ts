@@ -46,6 +46,8 @@
 // motion. When the run ends, its last bursts (The Choir going down) play out under the result.
 // While the player's switch is on (a device setting, like the mute), each step's weapon hits put up
 // damage numbers (render/damage-numbers.ts) over the particles, as many as the same level allows.
+// A big moment (a boss down, an evolution, Hagy Mode starting) freezes the run for a few dozen ms
+// (freeze.ts) while the particles, numbers and drawing go on; never under reduced motion.
 
 import './style.css'
 import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from './audio.ts'
@@ -58,6 +60,7 @@ import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
+import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
@@ -136,6 +139,11 @@ const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
 /** The damage numbers' pool (made once per page), and the player's switch for them. */
 const damageNumbers = createDamageNumbers()
 let numbersOn = loadNumbersOn(defaultStorage())
+/**
+ * What is left of the freeze after a big moment (freeze.ts), in ms: while it lasts the run steps 0 ms
+ * (input still applies, no run time passes) and the particles, numbers and drawing go on.
+ */
+let freezeLeft = 0
 
 /** The place picked last (the street before any pick): the next run goes there. */
 let place: PlaceId = 'street'
@@ -172,7 +180,8 @@ let reloadDue = false
 
 const loop = createLoop(
   (dt, input) => {
-    const events = step(run, dt, input, quality.limits)
+    const events = step(run, frozenStep(freezeLeft, dt), input, quality.limits)
+    freezeLeft = Math.max(thaw(freezeLeft, dt), freezeFor(events, reducedMotion.matches))
     observeFrame(quality, dt)
     stepParticles(particles, dt)
     emitEvents(particles, events, run, effects())
@@ -391,6 +400,7 @@ function sideways(): boolean {
 function startRun(): void {
   if (sideways()) return
   run = newRun()
+  freezeLeft = 0
   clearParticles(particles)
   draw()
   // The chant starts at this crowd's volume, not the last run's.

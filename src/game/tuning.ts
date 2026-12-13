@@ -1061,6 +1061,18 @@ export const DAMAGE_NUMBER_CRIT_SIZE = 1.6
 /** Whole numbers below this have their text made once and kept; bigger ones are made when they show. */
 export const DAMAGE_NUMBER_TEXT_CACHE = 1000
 
+// ---------- Freezes on big moments (freeze.ts) ----------
+
+/**
+ * How long the sim stands still after a big moment, in ms: a boss going down, an evolution, Hagy
+ * Mode starting, and the chest's jackpot (1.5). Overlapping freezes take the longest, never the sum.
+ * Only the run stops: particles, damage numbers and drawing go on. None under reduced motion.
+ */
+export const FREEZE_BOSS_DOWN: Ms = 100
+export const FREEZE_EVOLVE: Ms = 80
+export const FREEZE_RAGE: Ms = 70
+export const FREEZE_JACKPOT: Ms = 100
+
 // ---------- Debug (?debug, ?stress) ----------
 
 /** The `?debug` panel's frames-per-second reading is the average over this long. */
