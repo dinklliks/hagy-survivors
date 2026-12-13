@@ -2,7 +2,7 @@
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
    cards (ui/level-up.ts), the chest's reel (ui/chest-reel.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
    ui/install.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards and the chest's reel 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker 36, rotate 100 (over everything). */
+   Stacking: touch pad 10, level-up cards and the chest's reel 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker and daily panel 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -3299,6 +3299,273 @@ body {
   height: 16px;
   flex: none;
   opacity: 0.7;
+}
+
+/* The daily game's button (ui/daily.ts), under the title once the street is won: a full-width gold
+   pill with a calendar, so the day's game is the first thing on the places screen. */
+.places-daily {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 16px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(#ffe27a, var(--yellow) 55%);
+  box-shadow:
+    0 4px 0 var(--yellow-deep),
+    0 8px 18px rgb(0 0 0 / 0.4);
+  color: var(--ink);
+  font: inherit;
+  font-size: 19px;
+  font-weight: 900;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.places-daily[hidden] {
+  display: none;
+}
+
+.places-daily:active {
+  translate: 0 3px;
+  box-shadow:
+    0 1px 0 var(--yellow-deep),
+    0 3px 10px rgb(0 0 0 / 0.4);
+}
+
+.places-daily:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.places-daily-icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+
+/* ---------- The daily game (ui/daily.ts) ---------- */
+/* The panel's layer: over the places screen (36, never open with the weapon picker), the play
+   column only, every tap its own. Sized for a 320 × 568 phone: the title, the place, the twist,
+   the try and streak lines, the weapons' row and the two buttons fit; a shorter screen scrolls. */
+.daily {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 36;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 14px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 14px)
+    calc(var(--inset-left) + 14px);
+  background:
+    radial-gradient(90% 50% at 50% 30%, rgb(255 210 63 / 0.12), rgb(255 210 63 / 0) 70%),
+    rgb(21 21 28 / 0.96);
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: screen-in 180ms ease-out;
+}
+
+.daily[hidden] {
+  display: none;
+}
+
+.daily-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  gap: clamp(8px, 1.8cqh, 16px);
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.daily-title {
+  margin: 0;
+  font-size: 32px;
+  font-size: clamp(28px, min(9.5cqw, 6cqh), 46px);
+  font-weight: 900;
+  line-height: 1.05;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.daily-same {
+  margin: -4px 0 0;
+  font-size: 14px;
+  opacity: 0.75;
+}
+
+.daily-place {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.daily-place-art {
+  width: 64px;
+  height: 48px;
+  flex: none;
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.daily-place-name {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+/* The twist: a dark card with a gold rim, its name big and what it does under it. */
+.daily-twist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(255 210 63 / 0.55);
+}
+
+.daily-twist-label {
+  font-size: 12px;
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+.daily-twist-name {
+  color: var(--yellow);
+  font-size: 20px;
+  font-weight: 900;
+}
+
+.daily-twist-text {
+  font-size: 14px;
+  line-height: 1.3;
+  opacity: 0.88;
+}
+
+.daily-try {
+  margin: 0;
+  color: rgb(110 231 197);
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.daily-try.practice {
+  color: rgb(255 255 255 / 0.75);
+}
+
+.daily-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.daily-streak-icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  color: #ff8a3d;
+}
+
+.daily-weapons-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.daily-weapons-label {
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+.daily-weapon-name {
+  color: var(--yellow);
+}
+
+.daily-weapons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* One open starting weapon: its drawing in a round tile; the one picked has a gold rim. */
+.daily-weapon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.daily-weapon.chosen {
+  background: rgb(255 210 63 / 0.18);
+  box-shadow: inset 0 0 0 3px var(--yellow);
+}
+
+.daily-weapon:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.daily-weapon-art {
+  width: 40px;
+  height: 40px;
+}
+
+.daily-play {
+  margin-top: 4px;
+}
+
+/* "חזרה": a slim text button under the play button, so only one big yellow button shows. */
+.daily-close {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 4px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.2);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.daily-close:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
 
 /* ---------- Starting weapon (ui/start-weapon.ts) ---------- */

@@ -26,7 +26,11 @@
 // best when longer, the result screen marking a new record. The places screen also shows the weapon
 // the run starts with and opens the starting-weapon picker (ui/start-weapon.ts): the card, or any
 // weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
-// is saved and every new run starts with it alone. The start and result screens open the
+// is saved and every new run starts with it alone. Once the street is won, the places screen's
+// "המשחק של היום" opens the daily game's panel (ui/daily.ts): its play starts the day's run
+// (`startDaily`: the day's key taken right then, the try marked in the save, the day's seed and its
+// config from game/daily.ts, no upgrades, Hagy with the weapon picked there); the run keeps that key,
+// so a run across midnight counts for the day it started. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
 // created with the bought levels folded into its config (`applyUpgrades`). Their gear chip opens the
 // settings (ui/settings.ts): sound, the damage numbers, and the save code (progress/savecode.ts) to copy, or to paste
@@ -63,6 +67,7 @@ import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
+import { dailyConfig, dayKey, daySeed } from './game/daily.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
@@ -97,7 +102,7 @@ import { createScene } from './render/scene.ts'
 import { cardView, drawCardFile } from './render/share-card.ts'
 import { settleRun } from './progress/economy.ts'
 import type { ExtraRecord } from './progress/records.ts'
-import { loadSave } from './progress/save.ts'
+import { loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
@@ -121,6 +126,7 @@ import { createRotateOverlay } from './ui/rotate.ts'
 import { chestReelView, createChestReel, type ChestReelView } from './ui/chest-reel.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createPlaces, placesView } from './ui/places.ts'
+import { createDaily, dailyView } from './ui/daily.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
 import { copyNote, copyText, createSettings, restoreNote, settingsView } from './ui/settings.ts'
 import { createShop, shopView } from './ui/shop.ts'
@@ -167,9 +173,12 @@ function upgradedConfig(): RunConfig {
   return withStartWeapon(base, startWeaponFor(save))
 }
 
-/** A new run in the place picked, with the bought upgrades; under `?stress` its crowd starts at the cap. */
-function newRun(): Run {
-  const r = createRun(randomSeed(), upgradedConfig())
+/**
+ * A new run with `seed` and `config` (by default a random seed in the place picked, with the bought
+ * upgrades); under `?stress` its crowd starts at the cap.
+ */
+function newRun(seed: number = randomSeed(), config: RunConfig = upgradedConfig()): Run {
+  const r = createRun(seed, config)
   if (flags.stress) fillCrowd(r.enemies, quality.limits.enemyCap, r.hagy.x, r.hagy.y, r.seed, r.config.crowd)
   return r
 }
@@ -254,7 +263,8 @@ const settings = createSettings({
 })
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
-const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
+const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onDaily: openDaily, onClose: closePlaces })
+const daily = createDaily({ onPlay: startDaily, onClose: closeDaily })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
 const chestReel = createChestReel(
@@ -277,6 +287,7 @@ app.append(
   iosInstall.el,
   places.el,
   weapons.el,
+  daily.el,
   rotate.el,
 )
 
@@ -414,9 +425,10 @@ function sideways(): boolean {
   return rotate.update(window.innerWidth, window.innerHeight)
 }
 
-function startRun(): void {
+/** Starts `next` (by default a new run in the place picked). */
+function startRun(next: () => Run = () => newRun()): void {
   if (sideways()) return
-  run = newRun()
+  run = next()
   freezeLeft = 0
   clearParticles(particles)
   draw()
@@ -520,6 +532,7 @@ function openPlaces(): void {
 
 function closePlaces(): void {
   closeWeapons()
+  closeDaily()
   screens.el.inert = false
   places.show(null)
 }
@@ -561,6 +574,32 @@ function pickExtra(id: PlaceId): void {
   extra = true
   closePlaces()
   startRun()
+}
+
+// ---------- The daily game ----------
+
+/** Over the places screen, which stops taking taps and keys until it closes. */
+function openDaily(): void {
+  places.el.inert = true
+  daily.show(dailyView(loadSave(defaultStorage()), dayKey(new Date())))
+}
+
+function closeDaily(): void {
+  places.el.inert = false
+  daily.show(null)
+}
+
+/**
+ * The daily panel's play: the day's key taken now, the try marked in the save (the day's first, or
+ * practice), and the day's run with `weapon` (its seed and config from the key alone). Held
+ * sideways, nothing starts and no try is used.
+ */
+function startDaily(weapon: WeaponId): void {
+  if (sideways()) return
+  const key = dayKey(new Date())
+  const { first } = startDailyTry(defaultStorage(), key)
+  closePlaces()
+  startRun(() => newRun(daySeed(key), dailyConfig(key, weapon, first)))
 }
 
 // ---------- Shop ----------
@@ -651,12 +690,13 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop, the settings, the install steps, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the settings, the install steps, the weapon picker, the daily panel or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
   else if (settings.isOpen()) closeSettings()
   else if (iosInstall.isOpen()) closeIosInstall()
   else if (weapons.isOpen()) closeWeapons()
+  else if (daily.isOpen()) closeDaily()
   else if (places.isOpen()) closePlaces()
   else if (loop.status().kind === 'paused') resume()
   else loop.pause()

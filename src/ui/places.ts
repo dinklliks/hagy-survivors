@@ -5,7 +5,8 @@
 // ברחוב"). Under a place already won, a slim "תוספת זמן" button starts its extra time (no Choir,
 // played for time) and shows the place's best time there. Under the title, a button shows the
 // weapon the run starts with ("יוצאים עם: כרטיס צהוב") and opens the starting-weapon picker
-// (ui/start-weapon.ts). "חזרה" or Esc goes back to the screen it came from.
+// (ui/start-weapon.ts). Once the street is won, a gold "המשחק של היום" button at the top opens the
+// daily game's panel (ui/daily.ts). "חזרה" or Esc goes back to the screen it came from.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
@@ -17,7 +18,7 @@ import { PLACE_IDS } from '../game/places.ts'
 import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
 import { bestExtra } from '../progress/records.ts'
 import type { Save } from '../progress/save.ts'
-import { extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { dailyOpen, extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
 import { formatClock } from './hud.ts'
 import { weaponIconHtml } from './start-weapon.ts'
 
@@ -42,6 +43,8 @@ export interface PlacesView {
   readonly rows: readonly PlaceRow[]
   /** The place to put focus on (keys) and mark as the last one played, or `null`. */
   readonly current: PlaceId | null
+  /** Whether the daily game's button shows (the street won). */
+  readonly daily: boolean
 }
 
 /** What opens a place: winning the one before it, in that place's words. */
@@ -79,7 +82,7 @@ export function placesView(
     }
   })
   const known = current !== null && rows.some((r) => r.id === current && r.open)
-  return { rows, current: known ? current : null }
+  return { rows, current: known ? current : null, daily: dailyOpen(save) }
 }
 
 export interface PlacesHandlers {
@@ -89,6 +92,8 @@ export interface PlacesHandlers {
   onExtra(id: PlaceId): void
   /** The starting weapon's button: open the picker. */
   onWeapon(): void
+  /** "המשחק של היום": open the daily game's panel. */
+  onDaily(): void
   /** "חזרה": back to the screen it came from. */
   onClose(): void
 }
@@ -106,6 +111,7 @@ export interface PlacesScreen {
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const CLOCK_ICON = `<svg class="place-extra-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="2.6" /><path d="M12 9.5v4.4l2.8 1.8M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>`
 const SWAP_ICON = `<svg class="places-weapon-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l-7 6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`
+const DAILY_ICON = `<svg class="places-daily-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M3.5 10h17M8 2.8v4.4M16 2.8v4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M12 12.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor" /></svg>`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
 // A small picture of each place's floor: the street's road and kerbs, the hall's dance floor
 // between stone, the base's parade ground between whitewashed stones, the beach's sand and
@@ -115,6 +121,11 @@ const ART: Record<PlaceId, string> = {
   hall: `<rect width="64" height="48" fill="#6b6670" /><rect x="12" width="40" height="48" fill="#7d5e43" /><path d="M18 0v48M24 0v48M30 0v48M36 0v48M42 0v48M48 0v48" stroke="#5c4431" stroke-width="0.8" /><rect x="11" width="1.6" height="48" fill="#a2864c" /><rect x="51.4" width="1.6" height="48" fill="#a2864c" /><ellipse cx="32" cy="27" rx="11" ry="4" fill="#f3efe6" stroke="#1d1d27" stroke-width="1.5" /><path d="M21 27v8h22v-8" fill="#f3efe6" stroke="#1d1d27" stroke-width="1.5" /><circle cx="29" cy="20" r="2.6" fill="#ff7aa8" /><circle cx="34" cy="19" r="2.6" fill="#ff7aa8" /><circle cx="6" cy="12" r="4" fill="#f2c14e" stroke="#1d1d27" stroke-width="1.2" /><circle cx="58" cy="14" r="4" fill="#8fd3ff" stroke="#1d1d27" stroke-width="1.2" />`,
   base: `<rect width="64" height="48" fill="#857556" /><rect x="14" width="36" height="48" fill="#7f8078" /><path d="M23 0v48M32 0v48M41 0v48M14 16h36M14 32h36" stroke="#66675f" stroke-width="0.8" /><g fill="#d9d5c9"><circle cx="12" cy="4" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="12" cy="20" r="1.6" /><circle cx="12" cy="28" r="1.6" /><circle cx="12" cy="36" r="1.6" /><circle cx="12" cy="44" r="1.6" /><circle cx="52" cy="4" r="1.6" /><circle cx="52" cy="12" r="1.6" /><circle cx="52" cy="20" r="1.6" /><circle cx="52" cy="28" r="1.6" /><circle cx="52" cy="36" r="1.6" /><circle cx="52" cy="44" r="1.6" /></g><g fill="#a8946a" stroke="#1d1d27" stroke-width="1.2"><rect x="20" y="31" width="8" height="5" rx="2.2" /><rect x="28" y="31" width="8" height="5" rx="2.2" /><rect x="36" y="31" width="8" height="5" rx="2.2" /><rect x="24" y="26" width="8" height="5" rx="2.2" /><rect x="32" y="26" width="8" height="5" rx="2.2" /><rect x="28" y="21" width="8" height="5" rx="2.2" /></g>`,
   beach: `<rect width="64" height="48" fill="#b39d70" /><rect x="24" width="16" height="48" fill="#7a5a3c" /><path d="M24 6h16M24 12h16M24 18h16M24 24h16M24 30h16M24 36h16M24 42h16" stroke="#4f3a26" stroke-width="0.8" /><path d="M4 40q4 -2 8 0M48 8q4 -2 8 0" stroke="rgba(0,0,0,0.12)" stroke-width="1" fill="none" /><path d="M12 38l2 -24" stroke="#1d1d27" stroke-width="1.6" /><path d="M1 18q13 -14 26 0z" fill="#f7f3ea" stroke="#1d1d27" stroke-width="1.4" /><path d="M14 11.6L5 17.2h5zM14 11.6l4 5.6h5z" fill="#e0453a" /><rect x="45" y="28" width="12" height="9" rx="1.5" fill="#2f8fd8" stroke="#1d1d27" stroke-width="1.4" /><rect x="44" y="26" width="14" height="3" rx="1" fill="#f4f4f0" stroke="#1d1d27" stroke-width="1.2" />`,
+}
+
+/** A place's small picture, as the inside of a 64 × 48 `<svg>` (the daily panel shows it too). */
+export function placeArtHtml(id: PlaceId): string {
+  return ART[id]
 }
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }
@@ -152,6 +163,7 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
   el.innerHTML = `
     <section class="places-panel" role="dialog" aria-modal="true" aria-labelledby="places-title">
       <h2 id="places-title" class="places-title">לאן הולכים?</h2>
+      <button type="button" class="places-daily" hidden>${DAILY_ICON}<span>${escapeHtml(CONTENT.daily.title)}</span></button>
       <button type="button" class="places-weapon"></button>
       <ul class="places-rows"></ul>
       <button type="button" class="screen-button places-close">${BACK_ICON}<span>חזרה</span></button>
@@ -159,7 +171,9 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
   const list = el.querySelector<HTMLUListElement>('.places-rows')!
   const close = el.querySelector<HTMLButtonElement>('.places-close')!
   const weapon = el.querySelector<HTMLButtonElement>('.places-weapon')!
+  const daily = el.querySelector<HTMLButtonElement>('.places-daily')!
   el.addEventListener('contextmenu', (e) => e.preventDefault())
+  daily.addEventListener('click', () => handlers.onDaily())
   close.addEventListener('click', () => handlers.onClose())
   weapon.addEventListener('click', () => handlers.onWeapon())
   list.addEventListener('click', (e) => {
@@ -190,6 +204,7 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
       }
       if (el.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.current)).join('')
+      daily.hidden = !view.daily
       el.hidden = false
       // Keys only: a focus ring on a phone looks like a bug. Enter plays the last place again.
       if (touch()) return

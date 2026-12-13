@@ -9,7 +9,7 @@
 // game plays a generic sound (or nothing) instead.
 
 import type { VoicePack } from './audio.ts'
-import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, PlaceId, ShouterKindId, WeaponId } from './game/types.ts'
+import type { DailyTwistId, EvolvedWeaponId, FillerId, FoodLook, PassiveId, PlaceId, ShouterKindId, WeaponId } from './game/types.ts'
 import type { AchievementId } from './progress/achievements.ts'
 import type { UpgradeId } from './progress/upgrades.ts'
 
@@ -135,6 +135,38 @@ export interface CardContent {
   readonly fillers: Record<FillerId, CardText>
 }
 
+/**
+ * The daily game's panel (ui/daily.ts), opened from the places screen. Short: each line fits one
+ * line on a 320 px phone (about 30 characters), `{n}` replaced by a number.
+ */
+export interface DailyWords {
+  /** The panel's title and the places screen's button, such as "המשחק של היום". */
+  readonly title: string
+  /** Under the title: the same game for everyone today. */
+  readonly same: string
+  /** Over the twist's name, such as "הטוויסט של היום". */
+  readonly twist: string
+  /** The day's first try, `{n}` the bonus it pays with its plus ("+50"): "ניסיון ראשון: {n} מטבעות". */
+  readonly first: string
+  /** A later try the same day: practice, no bonus and the streak unmoved. */
+  readonly practice: string
+  /** The streak, `{n}` days in a row (2 and up): "רצף: {n} ימים". */
+  readonly streak: string
+  /** A streak of one day. */
+  readonly streakOne: string
+  /** No streak (never played, or broken). */
+  readonly streakNone: string
+  /** Over the starting weapons' row, such as "יוצאים עם". */
+  readonly weapon: string
+  /** The play button. */
+  readonly play: string
+  /**
+   * Each twist's name (a few words) and what it does (at most about 34 characters), by id
+   * (game/daily.ts `applyTwist`; the numbers are in tuning.ts `DAILY_*`).
+   */
+  readonly twists: Record<DailyTwistId, CardText>
+}
+
 export interface Content {
   /**
    * Hagy's face photo, a path under `public/` such as `'img/hagy.jpg'`, or `null` for the drawn
@@ -182,6 +214,8 @@ export interface Content {
   upgrades: Record<UpgradeId, UpgradeText>
   /** The achievements, by id (progress/achievements.ts); each opens a starting weapon. */
   achievements: Record<AchievementId, AchievementText>
+  /** The daily game's panel and its twists (`DailyWords`). */
+  daily: DailyWords
 }
 
 export const CONTENT: Content = {
@@ -281,5 +315,28 @@ export const CONTENT: Content = {
     'boss-hunter': { name: 'צייד בוסים', needs: 'לנצח {n} בוסים בסך הכל' },
     'triple-evolution': { name: 'אבולוציה משולשת', needs: '{n} אבולוציות בריצה אחת' },
     untouched: { name: 'בלי שריטה', needs: 'לנצח בלי לחטוף אף מכה' },
+  },  daily: {
+    title: 'המשחק של היום',
+    same: 'אותו משחק לכולם, רק היום',
+    twist: 'הטוויסט של היום',
+    first: 'ניסיון ראשון: {n} מטבעות',
+    practice: 'כבר שיחקתם היום: זה אימון',
+    streak: 'רצף: {n} ימים',
+    streakOne: 'רצף: יום אחד',
+    streakNone: 'עוד אין רצף',
+    weapon: 'יוצאים עם',
+    play: 'משחקים',
+    twists: {
+      'fast-crowd': { name: 'קהל בטורבו', text: 'הקהל רץ מהר, והרמות באות מהר' },
+      'no-food': { name: 'בלי אוכל', text: 'שום דבר שנשבר לא משאיר אוכל' },
+      'rage-full': { name: 'עצבים מההתחלה', text: 'מד העצבים מתחיל מלא' },
+      glass: { name: 'חאגאי מזכוכית', text: 'חצי חיים, אבל רמות מהר יותר' },
+      swarm: { name: 'נחיל', text: 'הרבה יותר צועקים, וחלשים יותר' },
+      magnet: { name: 'מגנט', text: 'השקט נאסף מרחוק' },
+      heavy: { name: 'כבד', text: 'חאגאי איטי, אבל מחטיף חזק' },
+      feast: { name: 'סעודה', text: 'האוכל מרפא כפול וחוזר מהר' },
+      'lone-wolf': { name: 'זאב בודד', text: 'רק נשק הפתיחה, בלי נשקים נוספים' },
+      'early-bosses': { name: 'בוסים מוקדמים', text: 'כל הבוסים מגיעים חצי דקה קודם' },
+    },
   },
 }

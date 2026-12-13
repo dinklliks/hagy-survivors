@@ -268,3 +268,11 @@ export function startDailyTry(storage: KeyValueStorage | undefined, key: string)
   const save: Save = { ...before, daily: { tried: key, streak, last: key } }
   return { first: true, save, saved: writeSave(storage, save) }
 }
+
+/**
+ * The streak still alive on day `key`: the saved one when its last day is `key` or the day before
+ * (today's first try would carry it on), otherwise 0 (it was broken, or never started).
+ */
+export function dailyStreak(daily: DailySave, key: string): number {
+  return daily.last === key || isDayBefore(daily.last, key) ? daily.streak : 0
+}
