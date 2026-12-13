@@ -41,10 +41,11 @@ export type BossKindId =
   | 'beach-king'
 
 /**
- * The static things a boss brings along (`EnemyKindTuning.fixed`): the DJ's `speaker-stack`s.
- * Neither shouters nor bosses: they stand where they were put, worth no XP and no kill.
+ * The static things a boss brings along (`EnemyKindTuning.fixed`): the DJ's `speaker-stack`s and
+ * the lifeguard's `lifeguard-tower`. Neither shouters nor bosses: they stand where they were put,
+ * worth no XP and no kill.
  */
-export type FixedKindId = 'speaker-stack'
+export type FixedKindId = 'speaker-stack' | 'lifeguard-tower'
 
 /** Every kind the enemy pool holds. */
 export type EnemyKindId = ShouterKindId | BossKindId | FixedKindId
@@ -74,7 +75,7 @@ export interface EnemyKindTuning {
    */
   readonly final?: true
   /**
-   * A static thing a boss's twist puts down (the DJ's speakers, boss-moves.ts): it never walks, the
+   * A static thing a boss's twist puts down (the DJ's speakers, the lifeguard's tower; boss-moves.ts): it never walks, the
    * crowd and the whistle don't push it and it is never moved as a straggler; any weapon hurts it,
    * but its fall drops no XP and counts as no kill (not in the kills, the rage or the "חגי" roll).
    * It goes when its boss does. Its `speed`, `damage` and `xp` are 0.
@@ -302,9 +303,73 @@ export interface StrikeMoveTuning extends BossMoveBase {
   readonly range: number
 }
 
-/** A move whose twist hasn't come yet (task 2.9): only its timing. */
+/**
+ * The lifeguard's rescue ring (`rescue`) and his tower (its `climb`s are only announced). Once it
+ * is due and Hagy is within `range` m, he throws his ring at Hagy at `speed` m/s, out to `range`
+ * and back to him. If it catches Hagy (any part of him within `size` m of it) it pulls him `pull`
+ * m toward the lifeguard over `hold` ms (never closer than touching him), and walking against it
+ * cancels at most HAGY_PULL_HOLD of it. `every` counts from the throw. The first time Hagy comes
+ * within `setup` m he puts his tower (`tower`, a static kind) down behind him; then every
+ * `climbEvery` ms, if it still stands, he walks back to it (giving up after `climbFor` ms) and,
+ * reaching it, climbs it and heals `heal` of his full health.
+ */
+export interface RescueMoveTuning extends BossMoveBase {
+  readonly move: 'rescue'
+  /** How far the ring flies, and how near Hagy must be for a throw, in metres from his centre. */
+  readonly range: number
+  /** The ring's speed, out and back, in m/s. */
+  readonly speed: number
+  /** The ring's catch radius, in metres. */
+  readonly size: number
+  /** How far a catch pulls Hagy toward him, in metres. */
+  readonly pull: number
+  /** ms the pull takes. */
+  readonly hold: Ms
+  /** The static kind he puts down as his tower. */
+  readonly tower: FixedKindId
+  /** How near Hagy must come before the tower goes down, in metres from his centre. */
+  readonly setup: number
+  /** ms from the tower going down (and from each climb) to his next walk back to it. */
+  readonly climbEvery: Ms
+  /** ms he walks back to it at most before giving up. */
+  readonly climbFor: Ms
+  /** The share of his full health a climb heals. */
+  readonly heal: number
+}
+
+/**
+ * The matkot champion's ball (`ball`): once it is due and Hagy is within `range` m, he hits a
+ * ball at Hagy at `speed` m/s. It bounces off the edges of a `width` x `height` m box centred on
+ * where he hit it, costing Hagy `damage` once per pass (each leg between bounces) if it touches
+ * him (any part of him within `size` m of it); after `bounces` bounces it comes back to him. When
+ * it reaches him he is stunned and exposed for `stun` ms (his weak moment). `every` counts from
+ * its return.
+ */
+export interface BallMoveTuning extends BossMoveBase {
+  readonly move: 'ball'
+  /** How near Hagy must be for a hit, in metres from his centre. */
+  readonly range: number
+  /** The ball's speed, in m/s. */
+  readonly speed: number
+  /** The box's width (across the street) and height (along it), in metres. */
+  readonly width: number
+  readonly height: number
+  /** Bounces before it comes back. */
+  readonly bounces: number
+  /** The ball's touch radius, in metres. */
+  readonly size: number
+  /** Health Hagy loses to it, once per pass. */
+  readonly damage: number
+  /** ms he stands stunned once it is back, taking double damage. */
+  readonly stun: Ms
+}
+
+/**
+ * A move with no step of its own: only its timing. `climb` is the lifeguard's tower climb, part of
+ * his `rescue` twist (only its `bossMove` event carries the id).
+ */
 export interface PlainMoveTuning extends BossMoveBase {
-  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat' | 'march' | 'strike'>
+  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat' | 'march' | 'strike' | 'rescue' | 'ball'>
 }
 
 /**
@@ -318,6 +383,8 @@ export type BossMoveTuning =
   | BeatMoveTuning
   | MarchMoveTuning
   | StrikeMoveTuning
+  | RescueMoveTuning
+  | BallMoveTuning
   | PlainMoveTuning
 
 /** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */

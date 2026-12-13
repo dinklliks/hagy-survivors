@@ -581,18 +581,21 @@ export function runDigest(run: Run): string {
   const h = run.hagy
   const parts: (number | string)[] = [
     run.seed, run.elapsed, run.move.x, run.move.y, h.x, h.y, h.vx, h.vy, h.faceX, h.faceY, h.health,
-    h.protection, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
+    h.protection, h.pullX, h.pullY, h.pullLeft, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
     run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, run.boss.tracked, '|',
   ]
   const tracked = run.boss.arrival
   const bs = run.boss
   for (let i = 0; i < tracked.length; i++) {
-    if (tracked[i] > 0) parts.push(i, tracked[i], bs.move[i], bs.phase[i], bs.timer[i], bs.tx[i], bs.ty[i])
+    if (tracked[i] > 0) parts.push(i, tracked[i], bs.move[i], bs.phase[i], bs.timer[i], bs.tx[i], bs.ty[i], bs.clock[i])
   }
   parts.push(bs.hurt, '|')
   const bw = bs.waves
   for (let w = 0; w < bw.capacity; w++) {
-    if (bw.alive[w] === 1) parts.push(w, bw.type[w], bw.x[w], bw.y[w], bw.radius[w], bw.reach[w], bw.hit[w], bw.fuse[w])
+    if (bw.alive[w] === 1) {
+      parts.push(w, bw.type[w], bw.x[w], bw.y[w], bw.radius[w], bw.reach[w], bw.hit[w], bw.fuse[w])
+      parts.push(bw.vx[w], bw.vy[w], bw.owner[w], bw.travel[w], bw.count[w])
+    }
   }
   parts.push('|')
   const e = run.enemies
@@ -600,7 +603,7 @@ export function runDigest(run: Run): string {
     if (e.alive[i] === 1) {
       parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i], e.stun[i], e.vulnerable[i])
       parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i])
-      parts.push(e.guard[i], e.guardAngle[i], e.guardRadius[i], e.guardedBy[i], e.marchX[i], e.marchY[i])
+      parts.push(e.guard[i], e.guardAngle[i], e.guardRadius[i], e.guardedBy[i], e.marchX[i], e.marchY[i], e.goX[i], e.goY[i])
     }
   }
   parts.push(e.fallCount)

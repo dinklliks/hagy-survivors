@@ -36,7 +36,10 @@
 // like the cones). הרס״ר's marching recruits all step together (one walk frame for the whole
 // line) and face the way they march. המג״ד's strike circles are red rings on the ground with a
 // red disc filling in from the middle as the blast comes (full as it goes off) and a cross at the
-// centre, then a white-hot flash fading out (drawn over the crowd, like the cones).
+// centre, then a white-hot flash fading out (drawn over the crowd, like the cones). המציל's tower
+// is stamped with the crowd (sprites.ts); his thrown ring flies over the ground on its rope from
+// his hand (his hand is empty meanwhile), its shadow under it; the matkot ball flies with its
+// shadow under it and a short trail behind it (calm: shorter). Both are drawn over the bosses.
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -136,7 +139,7 @@ import {
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
 import type { BossKindId, EnemyKindTuning, FixedKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
-import { spinTurn, WAVE_MARK } from '../game/boss-moves.ts'
+import { RESCUE_HOLD, WAVE_BALL, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
@@ -152,7 +155,7 @@ import {
   type DrawHead,
   type HeadPath,
 } from './bobblehead.ts'
-import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer } from './boss-props.ts'
+import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer, type BossLook } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
 import { createFloor } from './floor.ts'
@@ -692,6 +695,8 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawGathering(ctx, camera, run, dpr, still)
       drawSpinTrails(ctx, camera, run, still)
       drawBosses(ctx, camera, run, dpr, still)
+      drawRescueRings(ctx, camera, run, still)
+      drawBalls(ctx, camera, run, still)
       drawChoir(ctx, camera, run, still)
       drawLoot(ctx, camera, run, dpr, LOOT_BODY_FRAME, still)
       drawBubbles(ctx, camera, run, dpr, still)
@@ -1468,7 +1473,7 @@ function drawBeats(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm
     }
   }
   for (let w = 0; w < waves.capacity; w++) {
-    if (waves.alive[w] === 0 || waves.type[w] === WAVE_MARK) continue
+    if (waves.alive[w] === 0 || waves.type[w] !== WAVE_RING) continue
     const wx = waves.x[w]
     const wy = waves.y[w]
     const r = waves.radius[w]
@@ -1688,12 +1693,190 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
       edge.haloColour = hit ? BOSS_HIT_HALO : weak ? BOSS_WEAK_HALO : BOSS_HALO
       feet.x = sx
       feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
-      const look = BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
+      // The lifeguard's hand is empty while his ring is out (drawRescueRings draws it on its rope).
+      const look =
+        stats.id === 'lifeguard' && ringOut(run, i)
+          ? LIFEGUARD_THROWING
+          : BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
       const figure = scale * bossFigureScale(stats)
       looks.draw(ctx, feet, figure, dpr, look, head, edge)
       if (stun[i] > 0) drawStunStars(ctx, bobbleLayout(feet, figure), run.elapsed, i, calm)
     }
   }
+}
+
+/** The lifeguard with his ring thrown: his look with an empty hand. */
+const LIFEGUARD_THROWING: BossLook = { ...BOSS_LOOKS.lifeguard, hand: null }
+
+/** Whether the boss in pool slot `i` has a rescue ring out (boss-moves.ts `rescue`). */
+function ringOut(run: Run, i: number): boolean {
+  const waves = run.boss.waves
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 1 && waves.type[w] === WAVE_RESCUE && waves.owner[w] === i) return true
+  }
+  return false
+}
+
+// ---------- The beach's twists ----------
+
+/** The rescue ring as thrown: red with white bands (boss-props.ts's ring), a dark rim. */
+const RESCUE_RING = '#e63946'
+const RESCUE_RING_BAND = '#f1faee'
+const RESCUE_INK = 'rgba(29, 29, 39, 0.9)'
+/** Its rope: pale hemp over a dark edge, so it reads on sand. */
+const RESCUE_ROPE = '#efe2bd'
+const RESCUE_ROPE_EDGE = 'rgba(40, 28, 12, 0.6)'
+/** How high the ring flies (and hangs round Hagy) above its ground point, in metres. */
+const RESCUE_LIFT = 0.55
+/** The ring's outer radius as drawn, in metres (a little smaller than in his hand, boss-props.ts, at his size). */
+const RESCUE_DRAW_RADIUS = 0.5
+/** The rope's sag at its middle, in metres. */
+const RESCUE_SAG = 0.35
+const THROWN_SHADOW = 'rgba(0, 0, 0, 0.3)'
+
+/**
+ * Every rescue ring out (boss-moves.ts `rescue`, the `WAVE_RESCUE`s in `run.boss.waves`): its
+ * shadow on the ground, the rope sagging from the lifeguard's right hand to it, and the ring itself
+ * RESCUE_LIFT above its ground point (round Hagy while it holds him). His hand is found as the boss
+ * layer finds it (his stomp included), so the rope stays on it.
+ */
+function drawRescueRings(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const waves = run.boss.waves
+  const pool = run.enemies
+  const kinds = run.config.crowd.kinds
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  let saved = false
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 0 || waves.type[w] !== WAVE_RESCUE) continue
+    const owner = waves.owner[w]
+    if (owner < 0 || pool.alive[owner] === 0) continue
+    const wx = waves.x[w]
+    const wy = waves.y[w]
+    const bx = pool.x[owner]
+    const by = pool.y[owner]
+    // Both ends off the view (a rope never crosses it then: the ring flies 8 m at most).
+    if (!shouterVisible(wx, wy, view, BOSS_REACH) && !shouterVisible(bx, by, view, BOSS_REACH)) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const stats = kinds[pool.kind[owner]]
+    const r = stats.radius * scale
+    const feetX = ox + bx * scale
+    const feetY = oy + by * scale + BOSS_FEET_DROP * r - BOSS_STOMP_LIFT * bossStomp(run.elapsed, owner, calm) * scale
+    const hand = bobbleLayout({ x: feetX, y: feetY }, scale * bossFigureScale(stats)).hands[1]
+    const gx = ox + wx * scale
+    const gy = oy + wy * scale
+    const rx = RESCUE_DRAW_RADIUS * scale
+    const ry = rx * 0.6
+    const lift = (waves.count[w] === RESCUE_HOLD ? 0.45 : RESCUE_LIFT) * scale
+    // Its shadow on the ground.
+    ctx.beginPath()
+    ctx.ellipse(gx, gy, rx, ry * 0.7, 0, 0, Math.PI * 2)
+    ctx.fillStyle = THROWN_SHADOW
+    ctx.fill()
+    // The rope, from his hand to the ring's near rim, sagging toward the ground.
+    const ex = gx
+    const ey = gy - lift
+    const cx = (hand.x + ex) / 2
+    const cy = (hand.y + ey) / 2 + RESCUE_SAG * scale
+    ctx.lineCap = 'round'
+    ctx.beginPath()
+    ctx.moveTo(hand.x, hand.y)
+    ctx.quadraticCurveTo(cx, cy, ex, ey)
+    ctx.lineWidth = Math.max(3, 0.08 * scale)
+    ctx.strokeStyle = RESCUE_ROPE_EDGE
+    ctx.stroke()
+    ctx.lineWidth = Math.max(1.5, 0.045 * scale)
+    ctx.strokeStyle = RESCUE_ROPE
+    ctx.stroke()
+    // The ring: a thick red ellipse with four white bands and a dark rim.
+    const thick = 0.17 * scale
+    ctx.beginPath()
+    ctx.ellipse(ex, ey, rx - thick / 2, ry - thick / 2, 0, 0, Math.PI * 2)
+    ctx.lineWidth = thick + Math.max(2, 0.04 * scale)
+    ctx.strokeStyle = RESCUE_INK
+    ctx.stroke()
+    ctx.lineWidth = thick
+    ctx.strokeStyle = RESCUE_RING
+    ctx.stroke()
+    ctx.strokeStyle = RESCUE_RING_BAND
+    for (let k = 0; k < 4; k++) {
+      const a = Math.PI / 4 + (k * Math.PI) / 2
+      ctx.beginPath()
+      ctx.ellipse(ex, ey, rx - thick / 2, ry - thick / 2, 0, a - 0.25, a + 0.25)
+      ctx.stroke()
+    }
+  }
+  if (saved) ctx.restore()
+}
+
+/** The matkot ball: a hot orange rubber ball with a dark rim and a white glint; its trail paler. */
+const BALL_FILL = '#ff6a1a'
+const BALL_INK = '#1d1d27'
+const BALL_GLINT = 'rgba(255, 255, 255, 0.85)'
+const BALL_TRAIL = '255, 160, 90'
+/** How high the ball flies above its ground point, and its radius as drawn, in metres. */
+const BALL_LIFT = 0.6
+const BALL_DRAW_RADIUS = 0.25
+/** The trail behind it: this many fading puffs, each this many seconds of its flight back (calm: half as many). */
+const BALL_TRAIL_PUFFS = 5
+const BALL_TRAIL_STEP = 0.035
+
+/**
+ * Every matkot ball in flight (boss-moves.ts `ball`, the `WAVE_BALL`s in `run.boss.waves`): its
+ * shadow on its ground point (where it touches), a trail of fading puffs back along its flight
+ * (from its velocity: nothing kept between frames; calm: shorter), and the ball BALL_LIFT above.
+ */
+function drawBalls(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const waves = run.boss.waves
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  let saved = false
+  const puffs = calm ? Math.ceil(BALL_TRAIL_PUFFS / 2) : BALL_TRAIL_PUFFS
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 0 || waves.type[w] !== WAVE_BALL) continue
+    const wx = waves.x[w]
+    const wy = waves.y[w]
+    if (wx + 2 < view.minX || wx - 2 > view.maxX || wy + 2 < view.minY || wy - 2 > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const gx = ox + wx * scale
+    const gy = oy + wy * scale
+    const r = BALL_DRAW_RADIUS * scale
+    const lift = BALL_LIFT * scale
+    ctx.beginPath()
+    ctx.ellipse(gx, gy, r * 1.1, r * 0.45, 0, 0, Math.PI * 2)
+    ctx.fillStyle = THROWN_SHADOW
+    ctx.fill()
+    for (let k = puffs; k >= 1; k--) {
+      const back = k * BALL_TRAIL_STEP
+      const near = 1 - k / (BALL_TRAIL_PUFFS + 1)
+      ctx.beginPath()
+      ctx.arc(gx - waves.vx[w] * back * scale, gy - lift - waves.vy[w] * back * scale, r * (0.45 + 0.5 * near), 0, Math.PI * 2)
+      ctx.fillStyle = `rgba(${BALL_TRAIL}, ${0.55 * near})`
+      ctx.fill()
+    }
+    ctx.beginPath()
+    ctx.arc(gx, gy - lift, r, 0, Math.PI * 2)
+    ctx.fillStyle = BALL_FILL
+    ctx.fill()
+    ctx.lineWidth = Math.max(1.5, 0.04 * scale)
+    ctx.strokeStyle = BALL_INK
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(gx - r * 0.35, gy - lift - r * 0.35, r * 0.25, 0, Math.PI * 2)
+    ctx.fillStyle = BALL_GLINT
+    ctx.fill()
+  }
+  if (saved) ctx.restore()
 }
 
 /**

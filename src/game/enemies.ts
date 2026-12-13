@@ -4,8 +4,8 @@
 // Every weapon hurts a shouter through `damageEnemy`, the one path for damage and kills; a
 // shouter that goes down there drops its XP as a "שקט" token into the pool's `drops` (the run's),
 // and one of a kind that splits (the fans' bus) is queued for the run to bring out its group (bus.ts).
-// A static thing a boss put down (a `fixed` kind: the DJ's speakers) goes down there too, but drops
-// nothing and counts as no kill.
+// A static thing a boss put down (a `fixed` kind: the DJ's speakers, the lifeguard's tower) goes
+// down there too, but drops nothing and counts as no kill.
 
 import { ENEMY_HIT_FLASH, ENEMY_KINDS, ENEMY_POOL_SIZE, KILL_PLACES_MAX, SPLIT_QUEUE_SIZE } from './tuning.ts'
 import type { EnemyKindId, EnemyKindTuning, KillsEvent, Ms } from './types.ts'
@@ -64,6 +64,13 @@ export interface EnemyPool {
   readonly marchX: Float64Array
   readonly marchY: Float64Array
   /**
+   * Where it walks instead of at Hagy (a boss's twist: the lifeguard going back to his tower,
+   * boss-moves.ts), in metres; `goX` NaN (as spawned) for Hagy. `moveCrowd` walks it there at its
+   * own pace and it stops on the spot.
+   */
+  readonly goX: Float64Array
+  readonly goY: Float64Array
+  /**
    * A boss's: how many of its guards stood at the last count (boss-moves.ts). While above 0 the
    * weapons' hits do GUARDED_SCALE of their damage (hits.ts `weaponHit`).
    */
@@ -114,6 +121,8 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     fixed: new Uint8Array(capacity),
     marchX: new Float64Array(capacity),
     marchY: new Float64Array(capacity),
+    goX: new Float64Array(capacity),
+    goY: new Float64Array(capacity),
     guardedBy: new Uint8Array(capacity),
     shoutIn: new Float64Array(capacity),
     shoutLeft: new Float64Array(capacity),
@@ -171,6 +180,8 @@ export function spawnEnemy(
   pool.fixed[i] = stats.fixed === true ? 1 : 0
   pool.marchX[i] = 0
   pool.marchY[i] = 0
+  pool.goX[i] = NaN
+  pool.goY[i] = NaN
   pool.guardedBy[i] = 0
   pool.shoutIn[i] = stats.shout?.every ?? 0
   pool.shoutLeft[i] = 0

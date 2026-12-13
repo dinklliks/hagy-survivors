@@ -23,6 +23,9 @@ describe('createHagy', () => {
       faceY: -1,
       health: HAGY_MAX_HEALTH,
       protection: 0,
+      pullX: 0,
+      pullY: 0,
+      pullLeft: 0,
     })
   })
 

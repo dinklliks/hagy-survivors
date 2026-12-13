@@ -43,12 +43,25 @@
 //   stunned and exposed.
 // - המג״ד's `strike`: he stands still calling in red circles on the ground near Hagy (marks in the
 //   `BossWaves` pool, `WAVE_MARK`), each blowing up after its fuse: Hagy inside one then is hurt.
+//
+// The beach's two twists:
+// - המציל's `rescue`: he throws his rescue ring at Hagy (a `WAVE_RESCUE` in the `BossWaves` pool,
+//   flying out and back on its rope); a catch pulls Hagy toward him (hagy.ts `pullHagy`). Once Hagy
+//   comes near he puts his tower down behind him (a static kind, like the DJ's speakers, so it goes
+//   when he does); while it stands he walks back to it now and then (the pool's `goX`, `goY`) and
+//   climbs it to heal. Breaking it is the way to stop the heals.
+// - אלוף המטקות's `ball`: he hits a ball (a `WAVE_BALL`) that bounces round a box where he hit it,
+//   hurting Hagy once per pass, and comes back to him after a few bounces: then he stands stunned
+//   and exposed.
+// The ring and the ball are stepped by their boss's move (it holds their numbers) and go with him.
 
 import { spawnEnemy } from './enemies.ts'
+import { pullHagy } from './hagy.ts'
 import type { Run } from './run.ts'
 import { inCone } from './shouts.ts'
-import { BOSS_MARK_BLAST, BOSS_WAVE_POOL } from './tuning.ts'
+import { BOSS_CLIMB_REACH, BOSS_MARK_BLAST, BOSS_WAVE_POOL } from './tuning.ts'
 import type {
+  BallMoveTuning,
   BeatMoveTuning,
   BossKindId,
   BossMoveId,
@@ -59,6 +72,7 @@ import type {
   GameEvent,
   MarchMoveTuning,
   Ms,
+  RescueMoveTuning,
   SpinMoveTuning,
   StrikeMoveTuning,
 } from './types.ts'
@@ -77,6 +91,8 @@ const MOVE_STEPS: { readonly [K in BossMoveId]?: MoveStep<Extract<BossMoveTuning
   beat: stepBeat,
   march: stepMarch,
   strike: stepStrike,
+  rescue: stepRescue,
+  ball: stepBall,
 }
 
 /**
@@ -248,6 +264,15 @@ function stepFanRing(run: Run, i: number, tuning: FanRingMoveTuning, ms: Ms): vo
 export const WAVE_RING = 0
 /** A `BossWaves` slot's `type`: a marked circle that blows up (the commander's strike). */
 export const WAVE_MARK = 1
+/** A `BossWaves` slot's `type`: a thrown rescue ring on its rope (the lifeguard's). */
+export const WAVE_RESCUE = 2
+/** A `BossWaves` slot's `type`: a bouncing ball (the matkot champion's). */
+export const WAVE_BALL = 3
+
+/** A rescue ring's `count`: flying out, holding Hagy (pulling him), coming back. */
+export const RESCUE_OUT = 0
+export const RESCUE_HOLD = 1
+export const RESCUE_BACK = 2
 
 /**
  * The bosses' waves and marks in flight, by slot, by `type`:
@@ -255,7 +280,15 @@ export const WAVE_MARK = 1
  *   `reach` m, its front `band` m thick, costing Hagy `damage` once (`hit`) as it passes him;
  * - a mark (`WAVE_MARK`, the commander's strikes): a circle of `radius` m at (`x`, `y`) that blows
  *   up when its `fuse` runs out (of `warning` ms in all), costing Hagy `damage` if any part of him
- *   is inside it then; it stays BOSS_MARK_BLAST ms more (its fuse below 0) for the scene's blast.
+ *   is inside it then; it stays BOSS_MARK_BLAST ms more (its fuse below 0) for the scene's blast;
+ * - a rescue ring (`WAVE_RESCUE`, the lifeguard's): at (`x`, `y`), thrown by the boss in pool slot
+ *   `owner`, flying at (`vx`, `vy`) m/s; `count` is where it is (`RESCUE_OUT`, `RESCUE_HOLD`,
+ *   `RESCUE_BACK`), `travel` how far it has flown out (to `reach`), `radius` its catch radius,
+ *   `hit` 1 once it caught Hagy and `fuse` the ms it still holds him;
+ * - a ball (`WAVE_BALL`, the matkot champion's): at (`x`, `y`), hit by `owner`, flying at (`vx`,
+ *   `vy`) m/s; `count` its bounces so far, `radius` its touch radius, `damage` what a touch costs
+ *   Hagy and `hit` 1 once it touched him this pass.
+ * The ring and the ball are stepped by their boss's move, not by `stepBossWaves`, and go with him.
  * Slot `w` is in flight while `alive[w]` is 1; a free slot's entries are stale. A fixed pool on
  * `run.boss` (BOSS_WAVE_POOL slots), so nothing is made per wave.
  */
@@ -277,6 +310,15 @@ export interface BossWaves {
   readonly fuse: Float64Array
   /** A mark's whole fuse, in ms (for the scene's warning). */
   readonly warning: Float64Array
+  /** A thrown thing's velocity, in m/s. */
+  readonly vx: Float64Array
+  readonly vy: Float64Array
+  /** A thrown thing's boss: its pool slot (-1 for a ring or a mark). */
+  readonly owner: Int16Array
+  /** A rescue ring's distance flown out, in metres. */
+  readonly travel: Float64Array
+  /** A rescue ring's stage, or a ball's bounces so far. */
+  readonly count: Uint8Array
   readonly alive: Uint8Array
 }
 
@@ -295,8 +337,47 @@ export function createBossWaves(capacity: number = BOSS_WAVE_POOL): BossWaves {
     hit: new Uint8Array(capacity),
     fuse: new Float64Array(capacity),
     warning: new Float64Array(capacity),
+    vx: new Float64Array(capacity),
+    vy: new Float64Array(capacity),
+    owner: new Int16Array(capacity),
+    travel: new Float64Array(capacity),
+    count: new Uint8Array(capacity),
     alive: new Uint8Array(capacity),
   }
+}
+
+/** Takes the lowest free slot of `waves` as a `type` at (`x`, `y`), every other entry cleared; -1 when all are in flight. */
+function takeWave(waves: BossWaves, type: number, x: number, y: number): number {
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 1) continue
+    waves.alive[w] = 1
+    waves.type[w] = type
+    waves.x[w] = x
+    waves.y[w] = y
+    waves.radius[w] = 0
+    waves.reach[w] = 0
+    waves.speed[w] = 0
+    waves.band[w] = 0
+    waves.damage[w] = 0
+    waves.hit[w] = 0
+    waves.fuse[w] = 0
+    waves.warning[w] = 0
+    waves.vx[w] = 0
+    waves.vy[w] = 0
+    waves.owner[w] = -1
+    waves.travel[w] = 0
+    waves.count[w] = 0
+    return w
+  }
+  return -1
+}
+
+/** The slot of the `type` in flight that the boss in pool slot `boss` threw, or -1. */
+function ownWave(waves: BossWaves, type: number, boss: number): number {
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 1 && waves.type[w] === type && waves.owner[w] === boss) return w
+  }
+  return -1
 }
 
 /**
@@ -312,23 +393,13 @@ export function startBossWave(
   band: number,
   damage: number,
 ): number {
-  for (let w = 0; w < waves.capacity; w++) {
-    if (waves.alive[w] === 1) continue
-    waves.alive[w] = 1
-    waves.type[w] = WAVE_RING
-    waves.x[w] = x
-    waves.y[w] = y
-    waves.radius[w] = 0
-    waves.reach[w] = reach
-    waves.speed[w] = speed
-    waves.band[w] = band
-    waves.damage[w] = damage
-    waves.hit[w] = 0
-    waves.fuse[w] = 0
-    waves.warning[w] = 0
-    return w
-  }
-  return -1
+  const w = takeWave(waves, WAVE_RING, x, y)
+  if (w < 0) return -1
+  waves.reach[w] = reach
+  waves.speed[w] = speed
+  waves.band[w] = band
+  waves.damage[w] = damage
+  return w
 }
 
 /**
@@ -336,23 +407,14 @@ export function startBossWave(
  * `BossWaves`). Returns its slot (the lowest free), or -1 when every slot is in flight (dropped).
  */
 export function startBossMark(waves: BossWaves, x: number, y: number, radius: number, fuse: Ms, damage: number): number {
-  for (let w = 0; w < waves.capacity; w++) {
-    if (waves.alive[w] === 1) continue
-    waves.alive[w] = 1
-    waves.type[w] = WAVE_MARK
-    waves.x[w] = x
-    waves.y[w] = y
-    waves.radius[w] = radius
-    waves.reach[w] = radius
-    waves.speed[w] = 0
-    waves.band[w] = 0
-    waves.damage[w] = damage
-    waves.hit[w] = 0
-    waves.fuse[w] = fuse
-    waves.warning[w] = fuse
-    return w
-  }
-  return -1
+  const w = takeWave(waves, WAVE_MARK, x, y)
+  if (w < 0) return -1
+  waves.radius[w] = radius
+  waves.reach[w] = radius
+  waves.damage[w] = damage
+  waves.fuse[w] = fuse
+  waves.warning[w] = fuse
+  return w
 }
 
 /**
@@ -360,7 +422,8 @@ export function startBossMark(waves: BossWaves, x: number, y: number, radius: nu
  * where its front was, less the band, to where it is now, never past its reach) catches him: its
  * damage counts toward his hurt (`hitHagyBy`), once per wave. One that reached its reach is gone.
  * Every mark's fuse burns for `ms`; the step it runs out, Hagy with any part inside it is caught
- * the same way. A mark is gone BOSS_MARK_BLAST ms after that.
+ * the same way. A mark is gone BOSS_MARK_BLAST ms after that. A rescue ring or a ball is left to
+ * its boss's move, and is gone once its boss is no longer tracked (fallen).
  */
 export function stepBossWaves(run: Run, ms: Ms): void {
   const waves = run.boss.waves
@@ -370,6 +433,11 @@ export function stepBossWaves(run: Run, ms: Ms): void {
   const hr = run.stats.hagy.radius
   for (let w = 0; w < waves.capacity; w++) {
     if (alive[w] === 0) continue
+    if (waves.type[w] === WAVE_RESCUE || waves.type[w] === WAVE_BALL) {
+      const owner = waves.owner[w]
+      if (owner < 0 || owner >= run.boss.arrival.length || run.boss.arrival[owner] === 0) alive[w] = 0
+      continue
+    }
     if (waves.type[w] === WAVE_MARK) {
       const was = fuse[w]
       fuse[w] -= ms
@@ -576,4 +644,311 @@ function stepStrike(run: Run, i: number, tuning: StrikeMoveTuning, ms: Ms): void
   }
   stunBoss(run, i, tuning.stand)
   announceMove(run, i, 'strike', hx, hy)
+}
+
+// ---------- The beach's twists ----------
+
+/** Whether anything within `r` m of (`px`, `py`) lies on the segment from (`ax`, `ay`) to (`bx`, `by`). */
+function sweptNear(ax: number, ay: number, bx: number, by: number, px: number, py: number, r: number): boolean {
+  const ex = bx - ax
+  const ey = by - ay
+  const len2 = ex * ex + ey * ey
+  let t = len2 > 0 ? ((px - ax) * ex + (py - ay) * ey) / len2 : 0
+  t = t < 0 ? 0 : t > 1 ? 1 : t
+  const dx = ax + ex * t - px
+  const dy = ay + ey * t - py
+  return dx * dx + dy * dy < r * r
+}
+
+/** The standing static thing the boss in pool slot `i` put down (his tower), or -1. */
+function standingFixedOf(run: Run, i: number): number {
+  const { alive, guard, fixed } = run.enemies
+  const mark = i + 1
+  for (let j = 0; j < run.enemies.capacity; j++) {
+    if (alive[j] === 1 && fixed[j] === 1 && guard[j] === mark) return j
+  }
+  return -1
+}
+
+/** The boss in pool slot `i` stops walking to a spot of his own and comes at Hagy again. */
+function stopGoing(run: Run, i: number): void {
+  run.enemies.goX[i] = NaN
+  run.enemies.goY[i] = NaN
+}
+
+/**
+ * המציל's rescue ring and tower. His tower (`phase` 0 until it is down): the first step Hagy (any
+ * part of him) is within `setup` m, he puts `tower` down right behind him (away from Hagy), marked
+ * as his (`guard`) and static (`phase` 1; with no room in the pool, he tries again next step).
+ * Every `climbEvery` ms after (his `clock`), between throws, if it still stands he walks back to it
+ * (`move` 2, the pool's `goX`, `goY`); reaching it (within BOSS_CLIMB_REACH of touching it) he
+ * climbs it, heals `heal` of his full health (never past it) with a `bossMove` `climb` event at
+ * the tower, and comes at Hagy again; after `climbFor` ms without reaching it he gives up. With
+ * the tower broken (`phase` 2) there are no more climbs.
+ *
+ * His throws: his timer counts down from `first`; once it is out, he isn't walking to the tower or
+ * waiting for a ring, and Hagy is within `range`, he throws (`move` 1, a `bossMove` event at Hagy,
+ * the next `every` away): the ring flies at where Hagy is at `speed`, out to `range`. If it catches
+ * him on its way out (swept, so a long step can't skip him), it holds him for `hold` ms, pulling
+ * him `pull` m toward the lifeguard (never closer than touching him; `pullHagy`); then (or at its
+ * range) it comes back to the lifeguard and is gone.
+ */
+function stepRescue(run: Run, i: number, tuning: RescueMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  const waves = state.waves
+  const hagy = run.hagy
+  const hr = run.stats.hagy.radius
+  const kinds = run.config.crowd.kinds
+  const radius = kinds[pool.kind[i]].radius
+  const bx = pool.x[i]
+  const by = pool.y[i]
+  const dx = hagy.x - bx
+  const dy = hagy.y - by
+  const d2 = dx * dx + dy * dy
+  state.timer[i] = Math.max(0, state.timer[i] - ms)
+
+  if (state.phase[i] === 0) {
+    const near = tuning.setup + hr
+    if (d2 <= near * near) {
+      const kind = kinds.findIndex((k) => k.id === tuning.tower)
+      if (kind < 0) {
+        state.phase[i] = 2
+      } else {
+        const d = Math.sqrt(d2)
+        const out = radius + kinds[kind].radius
+        const ux = d > 1e-9 ? -dx / d : 0
+        const uy = d > 1e-9 ? -dy / d : -1
+        const j = spawnEnemy(pool, kind, bx + ux * out, by + uy * out, kinds)
+        if (j >= 0) {
+          pool.guard[j] = i + 1
+          state.phase[i] = 1
+          state.clock[i] = tuning.climbEvery
+        }
+      }
+    }
+  }
+
+  if (state.move[i] === 1) {
+    const w = ownWave(waves, WAVE_RESCUE, i)
+    if (w < 0) state.move[i] = 0
+    else stepRing(run, i, w, tuning, ms, radius)
+  }
+
+  if (state.phase[i] === 1) {
+    const tower = standingFixedOf(run, i)
+    if (tower < 0) {
+      state.phase[i] = 2
+      if (state.move[i] === 2) {
+        state.move[i] = 0
+        stopGoing(run, i)
+      }
+    } else if (state.move[i] === 2) {
+      state.clock[i] -= ms
+      const tx = pool.x[tower] - bx
+      const ty = pool.y[tower] - by
+      const reach = radius + kinds[pool.kind[tower]].radius + BOSS_CLIMB_REACH
+      if (tx * tx + ty * ty <= reach * reach) {
+        const full = kinds[pool.kind[i]].health
+        pool.health[i] = Math.min(full, pool.health[i] + full * tuning.heal)
+        announceMove(run, i, 'climb', pool.x[tower], pool.y[tower])
+        state.move[i] = 0
+        state.clock[i] = tuning.climbEvery
+        stopGoing(run, i)
+      } else if (state.clock[i] <= 0) {
+        state.move[i] = 0
+        state.clock[i] = tuning.climbEvery
+        stopGoing(run, i)
+      }
+      return
+    } else {
+      state.clock[i] = Math.max(0, state.clock[i] - ms)
+      if (state.clock[i] === 0 && state.move[i] === 0) {
+        state.move[i] = 2
+        state.clock[i] = tuning.climbFor
+        pool.goX[i] = pool.x[tower]
+        pool.goY[i] = pool.y[tower]
+        return
+      }
+    }
+  }
+
+  if (state.move[i] !== 0 || state.timer[i] > 0) return
+  const reach = tuning.range + hr
+  if (d2 > reach * reach) return
+  const w = takeWave(waves, WAVE_RESCUE, bx, by)
+  state.timer[i] = tuning.every
+  if (w < 0) return
+  const d = Math.sqrt(d2)
+  const ux = d > 1e-9 ? dx / d : 0
+  const uy = d > 1e-9 ? dy / d : 1
+  waves.vx[w] = ux * tuning.speed
+  waves.vy[w] = uy * tuning.speed
+  waves.speed[w] = tuning.speed
+  waves.radius[w] = tuning.size
+  waves.reach[w] = tuning.range
+  waves.owner[w] = i
+  state.move[i] = 1
+  announceMove(run, i, 'rescue', hagy.x, hagy.y)
+}
+
+/**
+ * The lifeguard's ring in slot `w` of the boss waves, thrown by the boss in pool slot `i` (body
+ * radius `radius`), for `ms` (see `stepRescue`).
+ */
+function stepRing(run: Run, i: number, w: number, tuning: RescueMoveTuning, ms: Ms, radius: number): void {
+  const waves = run.boss.waves
+  const hagy = run.hagy
+  const hr = run.stats.hagy.radius
+  const seconds = ms / 1000
+  const bx = run.enemies.x[i]
+  const by = run.enemies.y[i]
+  const stage = waves.count[w]
+  if (stage === RESCUE_OUT) {
+    const ax = waves.x[w]
+    const ay = waves.y[w]
+    const go = Math.min(tuning.speed * seconds, Math.max(0, waves.reach[w] - waves.travel[w]))
+    waves.x[w] += (waves.vx[w] / tuning.speed) * go
+    waves.y[w] += (waves.vy[w] / tuning.speed) * go
+    waves.travel[w] += go
+    if (sweptNear(ax, ay, waves.x[w], waves.y[w], hagy.x, hagy.y, waves.radius[w] + hr)) {
+      waves.count[w] = RESCUE_HOLD
+      waves.hit[w] = 1
+      waves.fuse[w] = tuning.hold
+      waves.x[w] = hagy.x
+      waves.y[w] = hagy.y
+      // Toward the lifeguard, never closer than touching him.
+      const px = bx - hagy.x
+      const py = by - hagy.y
+      const d = Math.sqrt(px * px + py * py)
+      const length = Math.min(tuning.pull, Math.max(0, d - hr - radius))
+      if (d > 1e-9 && length > 0) pullHagy(hagy, (px / d) * length, (py / d) * length, tuning.hold)
+      return
+    }
+    if (waves.travel[w] >= waves.reach[w]) waves.count[w] = RESCUE_BACK
+    return
+  }
+  if (stage === RESCUE_HOLD) {
+    waves.x[w] = hagy.x
+    waves.y[w] = hagy.y
+    waves.fuse[w] -= ms
+    if (waves.fuse[w] <= 0) waves.count[w] = RESCUE_BACK
+    return
+  }
+  // Back along its rope to his hand.
+  const px = bx - waves.x[w]
+  const py = by - waves.y[w]
+  const d = Math.sqrt(px * px + py * py)
+  const go = tuning.speed * seconds
+  if (d <= go) {
+    waves.alive[w] = 0
+    run.boss.move[i] = 0
+    return
+  }
+  waves.vx[w] = (px / d) * tuning.speed
+  waves.vy[w] = (py / d) * tuning.speed
+  waves.x[w] += (px / d) * go
+  waves.y[w] += (py / d) * go
+}
+
+/**
+ * אלוף המטקות's ball. Between hits (`move` 0) his timer counts down; once it is out and Hagy (any
+ * part of him) is within `range`, he hits it (`move` 1, a `bossMove` event where he stands; with
+ * no free wave slot he tries again next step): from him at Hagy at `speed`, inside a `width` x
+ * `height` box centred where he stands (`tx`, `ty`). It bounces off the box's edges (mirrored back
+ * in), each bounce a new pass; after `bounces` bounces it flies straight back at him, and once it
+ * reaches him (within his radius and its own) it is gone and he is stunned and exposed for `stun`
+ * ms, the next hit `every` away. Hagy (any part of him) touched by it along its step loses `damage`,
+ * once per pass.
+ */
+function stepBall(run: Run, i: number, tuning: BallMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  const waves = state.waves
+  const hagy = run.hagy
+  const hr = run.stats.hagy.radius
+  const bx = pool.x[i]
+  const by = pool.y[i]
+  if (state.move[i] === 0) {
+    state.timer[i] = Math.max(0, state.timer[i] - ms)
+    if (state.timer[i] > 0) return
+    const dx = hagy.x - bx
+    const dy = hagy.y - by
+    const d2 = dx * dx + dy * dy
+    const reach = tuning.range + hr
+    if (d2 > reach * reach) return
+    const w = takeWave(waves, WAVE_BALL, bx, by)
+    if (w < 0) return
+    const d = Math.sqrt(d2)
+    waves.vx[w] = d > 1e-9 ? (dx / d) * tuning.speed : 0
+    waves.vy[w] = d > 1e-9 ? (dy / d) * tuning.speed : tuning.speed
+    waves.speed[w] = tuning.speed
+    waves.radius[w] = tuning.size
+    waves.damage[w] = tuning.damage
+    waves.owner[w] = i
+    state.tx[i] = bx
+    state.ty[i] = by
+    state.move[i] = 1
+    announceMove(run, i, 'ball', bx, by)
+    return
+  }
+  const w = ownWave(waves, WAVE_BALL, i)
+  if (w < 0) {
+    state.move[i] = 0
+    state.timer[i] = tuning.every
+    return
+  }
+  const seconds = ms / 1000
+  const ax = waves.x[w]
+  const ay = waves.y[w]
+  if (waves.count[w] < tuning.bounces) {
+    waves.x[w] += waves.vx[w] * seconds
+    waves.y[w] += waves.vy[w] * seconds
+    const hw = tuning.width / 2
+    const hh = tuning.height / 2
+    const minX = state.tx[i] - hw
+    const maxX = state.tx[i] + hw
+    const minY = state.ty[i] - hh
+    const maxY = state.ty[i] + hh
+    if (waves.x[w] < minX || waves.x[w] > maxX) {
+      const edge = waves.x[w] < minX ? minX : maxX
+      waves.x[w] = Math.min(maxX, Math.max(minX, 2 * edge - waves.x[w]))
+      waves.vx[w] = -waves.vx[w]
+      bounceBall(waves, w)
+    }
+    if (waves.y[w] < minY || waves.y[w] > maxY) {
+      const edge = waves.y[w] < minY ? minY : maxY
+      waves.y[w] = Math.min(maxY, Math.max(minY, 2 * edge - waves.y[w]))
+      waves.vy[w] = -waves.vy[w]
+      bounceBall(waves, w)
+    }
+  } else {
+    const px = bx - ax
+    const py = by - ay
+    const d = Math.sqrt(px * px + py * py)
+    const go = tuning.speed * seconds
+    const radius = run.config.crowd.kinds[pool.kind[i]].radius
+    if (d <= go + radius + tuning.size) {
+      waves.alive[w] = 0
+      state.move[i] = 0
+      state.timer[i] = tuning.every
+      stunBoss(run, i, tuning.stun)
+      exposeBoss(run, i, tuning.stun)
+      return
+    }
+    waves.vx[w] = (px / d) * tuning.speed
+    waves.vy[w] = (py / d) * tuning.speed
+    waves.x[w] += (px / d) * go
+    waves.y[w] += (py / d) * go
+  }
+  if (waves.hit[w] === 0 && sweptNear(ax, ay, waves.x[w], waves.y[w], hagy.x, hagy.y, waves.radius[w] + hr)) {
+    waves.hit[w] = 1
+    hitHagyBy(run, waves.damage[w])
+  }
+}
+
+/** The ball in slot `w` bounced: one more, and a new pass (it may touch Hagy again). */
+function bounceBall(waves: BossWaves, w: number): void {
+  if (waves.count[w] < 255) waves.count[w]++
+  waves.hit[w] = 0
 }

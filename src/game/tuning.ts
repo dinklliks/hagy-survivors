@@ -2,6 +2,7 @@
 // All times are in ms, all distances in metres. Later tasks add their numbers to this file.
 
 import type {
+  BallMoveTuning,
   BeatMoveTuning,
   BossMoves,
   BossSpec,
@@ -13,6 +14,7 @@ import type {
   MarchMoveTuning,
   Ms,
   ObjectKindTuning,
+  RescueMoveTuning,
   ShoutTuning,
   ShouterKindId,
   SlipperLevel,
@@ -69,6 +71,11 @@ export const HAGY_ACCEL = 40
 export const HAGY_DECEL = 60
 /** His body's radius on the ground, in metres. */
 export const HAGY_RADIUS = 0.45
+/**
+ * A pull on Hagy (the lifeguard's rescue ring, hagy.ts `pullHagy`): walking against it cancels at
+ * most this share of it (his own speed against the pull counts only up to this share of the pull's).
+ */
+export const HAGY_PULL_HOLD = 0.5
 /** Health at the start of a run. */
 export const HAGY_MAX_HEALTH = 100
 /** After a shouter's touch hurts him, ms in which no touch hurts again (he blinks meanwhile). */
@@ -198,6 +205,12 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * does; a few seconds of a 5:00 Hagy's weapons break one.
    */
   { id: 'speaker-stack', radius: 0.55, speed: 0, health: 350, damage: 0, xp: 0, boss: false, fixed: true },
+  /**
+   * The lifeguard's tower (LIFEGUARD_RESCUE, boss-moves.ts): static like the speakers, put down
+   * behind him; while it stands he walks back to it every 20 s to heal. Tougher than a speaker:
+   * a 2:30 Hagy's weapons break it in several seconds.
+   */
+  { id: 'lifeguard-tower', radius: 0.8, speed: 0, health: 600, damage: 0, xp: 0, boss: false, fixed: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -433,9 +446,50 @@ export const COMMANDER_STRIKE: StrikeMoveTuning = {
   range: 9,
 }
 /**
- * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's, the
- * hall's and the base's so far (task 2.9 adds the beach's).
+ * המציל's twist: every 7 s, with Hagy within 8 m, he throws his rescue ring at him (9 m/s, out to
+ * 8 m and back); a catch pulls Hagy 3 m toward him over 0.6 s (walking away saves at most half).
+ * The first time Hagy comes within 8 m he puts his tower (600 health) down behind him; every 20 s
+ * after, if it still stands, he walks back to it (for up to 8 s) and climbs it to heal 15%.
  */
+export const LIFEGUARD_RESCUE: RescueMoveTuning = {
+  move: 'rescue',
+  first: 3000,
+  every: 7000,
+  range: 8,
+  speed: 9,
+  size: 0.45,
+  pull: 3,
+  hold: 600,
+  tower: 'lifeguard-tower',
+  setup: 8,
+  climbEvery: 20000,
+  climbFor: 8000,
+  heal: 0.15,
+}
+/**
+ * אלוף המטקות's twist: with Hagy within 9 m, he hits a ball at him (6 m/s) that bounces inside a
+ * 12 x 20 m box around where he hit it, 20 damage on a touch (once per pass), and after 3 bounces
+ * comes back to him; it stuns and exposes him for 2.5 s. The next comes 5 s after it is back.
+ */
+export const MATKOT_BALL: BallMoveTuning = {
+  move: 'ball',
+  first: 3000,
+  every: 5000,
+  range: 9,
+  speed: 6,
+  width: 12,
+  height: 20,
+  bounces: 3,
+  size: 0.3,
+  damage: 20,
+  stun: 2500,
+}
+/**
+ * The lifeguard reaches his tower (LIFEGUARD_RESCUE's climb) once his body is within this many
+ * metres of touching it (the crowd's pushes keep the two just apart).
+ */
+export const BOSS_CLIMB_REACH = 0.3
+/** The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). */
 export const BOSS_MOVES: BossMoves = {
   'mini-boss': HEAD_SHOUTER_CONE,
   'mini-boss-2': CHAIRMAN_RING,
@@ -443,11 +497,14 @@ export const BOSS_MOVES: BossMoves = {
   dj: DJ_SPEAKERS,
   sergeant: SERGEANT_MARCH,
   commander: COMMANDER_STRIKE,
+  lifeguard: LIFEGUARD_RESCUE,
+  matkot: MATKOT_BALL,
 }
 /**
  * The bosses' waves, marks and thrown things in flight at once (boss-moves.ts `BossWaves`): the
- * DJ's beat waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once) or
- * the commander's strike circles (3 at a time, each about 1.8 s long, every 8 s), with room to spare.
+ * DJ's beat waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once),
+ * the commander's strike circles (3 at a time, each about 1.8 s long, every 8 s), the lifeguard's
+ * ring or the matkot champion's ball (one each), with room to spare.
  */
 export const BOSS_WAVE_POOL = 8
 /**

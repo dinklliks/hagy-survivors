@@ -147,7 +147,8 @@ const SPLIT_ANGLE = 2.399963229728653
  *    during the calm, so the ring keeps its shape), or walks as usual once its boss is gone; a
  *    static thing (`fixed`: the DJ's speakers) never moves at all; a marcher (`marchX`, `marchY`:
  *    a boss's marching line) walks straight along its march instead, through Hagy (slowed, stunned
- *    and frozen like anyone);
+ *    and frozen like anyone); one with a spot of its own (`goX`, `goY`: the lifeguard going back
+ *    to his tower) walks there instead of at Hagy, stopping on it;
  * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly (a static
  *    thing or a marcher doesn't give: its neighbour takes the whole push, so a line stays in step);
  * 3. one left far behind is moved to the far side of the spawn rectangle (never a guard or a
@@ -168,7 +169,7 @@ export function moveCrowd(
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
-  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard, fixed, marchX, marchY } = pool
+  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard, fixed, marchX, marchY, goX, goY } = pool
   const kinds = tuning.kinds
 
   // 1. Walk at Hagy (a twist's weak moment and stun count down whatever else holds it).
@@ -202,10 +203,12 @@ export function moveCrowd(
       continue
     }
     const speed = stats.speed * pace
-    const dx = hx - x[i]
-    const dy = hy - y[i]
+    // Walking to a spot of its own (a boss's twist), or at Hagy until it touches him.
+    const going = goX[i] === goX[i]
+    const dx = (going ? goX[i] : hx) - x[i]
+    const dy = (going ? goY[i] : hy) - y[i]
     const d = Math.sqrt(dx * dx + dy * dy)
-    const gap = d - (hagyRadius + stats.radius - tuning.touchOverlap)
+    const gap = going ? d : d - (hagyRadius + stats.radius - tuning.touchOverlap)
     if (gap <= 0) continue
     const s = Math.min(speed * seconds, gap) / d
     x[i] += dx * s

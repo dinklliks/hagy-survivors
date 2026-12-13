@@ -16,7 +16,10 @@
 // - the DJ's speaker stack (a static thing he puts down, no shouter): a wide black bass cabinet
 //   under a smaller one, grey cones, magenta lights in the beat waves' colour (`SPEAKER_STACK_GLOW`);
 //   wider and lower than the hall's breakable speaker on its tripod, and both frames the same (it
-//   doesn't walk).
+//   doesn't walk);
+// - the lifeguard's tower (a static thing he puts down): a white hut under a red roof on four
+//   wooden stilts with a ladder, a red flag on top; taller than anyone in the crowd, so it reads as
+//   his place to go back to, and still like the speakers.
 // Every shape has a dark outline, so they stand off the grey street. Nobody is yellow: that's
 // Hagy's colour.
 // Bosses have no sheet: they are big bobbleheads with a face (render/scene.ts).
@@ -526,6 +529,59 @@ function paintSpeakerStack(ctx: Ctx): void {
   disc(ctx, 0.33, -1.38, 0.035, `rgb(${SPEAKER_STACK_GLOW})`, false)
 }
 
+// The lifeguard's tower: wooden stilts and a ladder, a white hut with a red band, a red roof and flag.
+const TOWER_WOOD = '#b98a52'
+const TOWER_WOOD_DARK = '#7d5a32'
+const TOWER_HUT = '#f2f0e6'
+const TOWER_RED = '#d6362b'
+const TOWER_WINDOW = '#2b3a4a'
+
+function paintLifeguardTower(ctx: Ctx): void {
+  // The back stilts, then the front ones and their cross brace.
+  capsule(ctx, -0.42, -0.05, -0.34, -1.7, 0.1, TOWER_WOOD_DARK)
+  capsule(ctx, 0.42, -0.05, 0.34, -1.7, 0.1, TOWER_WOOD_DARK)
+  capsule(ctx, -0.7, 0.05, -0.56, -1.7, 0.12, TOWER_WOOD)
+  capsule(ctx, 0.7, 0.05, 0.56, -1.7, 0.12, TOWER_WOOD)
+  stroke(ctx, 0.06, TOWER_WOOD, () => {
+    ctx.moveTo(-0.64, -0.3)
+    ctx.lineTo(0.6, -1.35)
+    ctx.moveTo(0.64, -0.3)
+    ctx.lineTo(-0.6, -1.35)
+  })
+  // The ladder up the front.
+  stroke(ctx, 0.05, TOWER_WOOD_DARK, () => {
+    ctx.moveTo(-0.16, 0.02)
+    ctx.lineTo(-0.12, -1.7)
+    ctx.moveTo(0.16, 0.02)
+    ctx.lineTo(0.12, -1.7)
+  })
+  for (let r = 0; r < 5; r++) {
+    const y = -0.2 - r * 0.32
+    stroke(ctx, 0.04, TOWER_WOOD, () => {
+      ctx.moveTo(-0.15, y)
+      ctx.lineTo(0.15, y)
+    })
+  }
+  // The platform, the hut with its band and window, the roof and the flag.
+  box(ctx, -0.82, -1.86, 1.64, 0.16, 0.03, TOWER_WOOD)
+  box(ctx, -0.62, -2.62, 1.24, 0.78, 0.05, TOWER_HUT)
+  box(ctx, -0.62, -2.04, 1.24, 0.14, 0.02, TOWER_RED)
+  box(ctx, -0.36, -2.5, 0.72, 0.34, 0.04, TOWER_WINDOW)
+  ctx.beginPath()
+  ctx.moveTo(-0.86, -2.56)
+  ctx.lineTo(0, -2.86)
+  ctx.lineTo(0.86, -2.56)
+  ctx.closePath()
+  finish(ctx, TOWER_RED)
+  capsule(ctx, 0.5, -2.62, 0.5, -3.12, 0.04, TOWER_WOOD_DARK)
+  ctx.beginPath()
+  ctx.moveTo(0.52, -3.12)
+  ctx.lineTo(0.9, -3.02)
+  ctx.lineTo(0.52, -2.92)
+  ctx.closePath()
+  finish(ctx, TOWER_RED)
+}
+
 const ART: Readonly<Record<ShouterKindId | FixedKindId, KindArt>> = {
   kid: { box: { halfWidth: 0.44, top: 1.26, bottom: 0.14 }, shadowX: 0.34, shadowY: 0.12, body: paintKid },
   scooter: { box: { halfWidth: 0.62, top: 1.34, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.12, body: paintScooter },
@@ -538,6 +594,12 @@ const ART: Readonly<Record<ShouterKindId | FixedKindId, KindArt>> = {
     shadowY: 0.16,
     body: paintSpeakerStack,
   },
+  'lifeguard-tower': {
+    box: { halfWidth: 0.96, top: 3.2, bottom: 0.2 },
+    shadowX: 0.95,
+    shadowY: 0.22,
+    body: paintLifeguardTower,
+  },
 }
 
 /** Each kind's extent around its ground point, in metres (for culling); a boss has none. */
@@ -548,6 +610,7 @@ export const SPRITE_BOXES: Readonly<Record<ShouterKindId | FixedKindId, SpriteBo
   fan: ART.fan.box,
   bus: ART.bus.box,
   'speaker-stack': ART['speaker-stack'].box,
+  'lifeguard-tower': ART['lifeguard-tower'].box,
 }
 
 // ---------- The sheets ----------
@@ -589,6 +652,7 @@ export function createSprites(): Sprites {
           fan: paintSheet(ART.fan, ppm),
           bus: paintSheet(ART.bus, ppm),
           'speaker-stack': paintSheet(ART['speaker-stack'], ppm),
+          'lifeguard-tower': paintSheet(ART['lifeguard-tower'], ppm),
           guardFan: paintSheet(GUARD_FAN_ART, ppm),
         }
         painted = ppm

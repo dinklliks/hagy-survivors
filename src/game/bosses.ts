@@ -67,12 +67,17 @@ export interface BossState {
   /** The move's aim on the ground, in metres (where its warning shows). */
   readonly tx: Float64Array
   readonly ty: Float64Array
+  /** A second countdown, in ms, for a twist with two (the lifeguard's next climb, besides his throws). */
+  readonly clock: Float64Array
   /**
    * The most damage a boss's move dealt Hagy since his hurt last looked (run.ts `hurtHagy` takes it
    * into its hardest-hit choice and sets it back to 0).
    */
   hurt: number
-  /** The bosses' waves in flight (boss-moves.ts: the DJ's beat waves); they outlive a fallen boss. */
+  /**
+   * The bosses' waves in flight (boss-moves.ts: the DJ's beat waves, the commander's circles, the
+   * lifeguard's ring, the matkot ball); the waves and circles outlive a fallen boss.
+   */
   readonly waves: BossWaves
 }
 
@@ -89,6 +94,7 @@ export function createBossState(capacity: number = ENEMY_POOL_SIZE): BossState {
     timer: new Float64Array(capacity),
     tx: new Float64Array(capacity),
     ty: new Float64Array(capacity),
+    clock: new Float64Array(capacity),
     hurt: 0,
     waves: createBossWaves(),
   }
@@ -101,6 +107,7 @@ function resetMove(state: BossState, i: number, timer: Ms): void {
   state.timer[i] = timer
   state.tx[i] = 0
   state.ty[i] = 0
+  state.clock[i] = 0
 }
 
 /**

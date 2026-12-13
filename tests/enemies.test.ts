@@ -48,8 +48,9 @@ describe('the kinds table', () => {
       'chief',
       'beach-king',
       'speaker-stack',
+      'lifeguard-tower',
     ])
-    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, false])
+    expect(ENEMY_KINDS.map((k) => k.boss)).toEqual([false, false, false, false, false, true, true, true, true, true, true, true, true, true, true, true, true, false, false])
     for (const k of ENEMY_KINDS) {
       expect(k.radius).toBeGreaterThan(0)
       // A static thing a boss puts down (the DJ's speakers) doesn't walk, touch or drop.
