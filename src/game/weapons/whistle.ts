@@ -16,6 +16,11 @@
 // (its kind's `boss` flag) is hit but never pushed: a big shouter shoved about would look wrong,
 // and the boss fight stays a fight; nor is a static thing a boss put down (`fixed`, the DJ's speakers).
 //
+// With the "amount" passive a blow starts more rings (`def.echoes`), each `def.echoGap` ms after the
+// one before, from the same spot: an echo waits with its front behind the start (a negative
+// radius), hitting and drawing nothing until it passes 0. Each ring hits a shouter once, so every
+// echo is one more hit.
+//
 // A ring's band marks every street object it overlaps, by the same rule (objects.ts `markInBand`);
 // they break later in the step.
 
@@ -38,7 +43,7 @@ export interface WhistleWaves {
   /** Where it was blown, in metres. */
   readonly x: Float64Array
   readonly y: Float64Array
-  /** The front's radius now, and where it stops, in metres. */
+  /** The front's radius now (below 0 while an echo waits to start), and where it stops, in metres. */
   readonly radius: Float64Array
   readonly maxRadius: Float64Array
   /** m/s. */
@@ -88,8 +93,9 @@ export function liveWaves(waves: WhistleWaves): number {
 
 /**
  * Starts a ring at (`x`, `y`) with radius 0, hitting through a band `band` metres thick and pushing
- * each shouter it hits up to `push` metres (0: no push). Returns its slot (the lowest free), or -1
- * when every ring is in use.
+ * each shouter it hits up to `push` metres (0: no push). With `delay` ms, its front starts that far
+ * behind 0 (it grows out of it after `delay`). Returns its slot (the lowest free), or -1 when every
+ * ring is in use.
  */
 export function startWave(
   waves: WhistleWaves,
@@ -100,13 +106,14 @@ export function startWave(
   damage: number,
   band: number = WHISTLE_BAND,
   push: number = 0,
+  delay: Ms = 0,
 ): number {
   for (let w = 0; w < waves.capacity; w++) {
     if (waves.alive[w] === 1) continue
     waves.alive[w] = 1
     waves.x[w] = x
     waves.y[w] = y
-    waves.radius[w] = 0
+    waves.radius[w] = delay > 0 ? -(speed * delay) / 1000 : 0
     waves.maxRadius[w] = maxRadius
     waves.speed[w] = speed
     waves.damage[w] = damage
@@ -131,13 +138,24 @@ function somethingInReach(run: Run, radius: number): boolean {
 
 /**
  * Blows the whistle from where Hagy stands, if a shouter's centre is within the level's radius of
- * him (or, with none, a street object's body reaches inside it) and a ring is free. Returns
- * whether it blew (else it waits, ready).
+ * him (or, with none, a street object's body reaches inside it) and a ring is free. With `echoes`
+ * (the "amount" passive), that many more rings follow from the same spot, `gap` ms apart (one
+ * with no ring free is dropped). Returns whether it blew (else it waits, ready).
  */
-export function blowWhistle(run: Run, level: WhistleLevel, band: number = run.stats.weapons.whistle.band): boolean {
+export function blowWhistle(
+  run: Run,
+  level: WhistleLevel,
+  band: number = run.stats.weapons.whistle.band,
+  echoes: number = run.stats.weapons.whistle.echoes,
+  gap: Ms = run.stats.weapons.whistle.echoGap,
+): boolean {
   const { hagy } = run
   if (!somethingInReach(run, level.radius)) return false
-  return startWave(run.waves, hagy.x, hagy.y, level.radius, level.speed, level.damage, band) >= 0
+  if (startWave(run.waves, hagy.x, hagy.y, level.radius, level.speed, level.damage, band) < 0) return false
+  for (let k = 1; k <= echoes; k++) {
+    startWave(run.waves, hagy.x, hagy.y, level.radius, level.speed, level.damage, band, 0, k * gap)
+  }
+  return true
 }
 
 /** "שריקת סיום"'s reach: the whistle level's radius (lungs included) times its scale, in metres. */
@@ -147,14 +165,19 @@ export function finalWhistleRadius(def: WhistleDef, level: WhistleLevel): number
 
 /**
  * Blows "שריקת סיום" from where Hagy stands: like `blowWhistle`, with the wider radius
- * (`finalWhistleRadius`), its speed, damage, band and push. Returns whether it blew.
+ * (`finalWhistleRadius`), its speed, damage, band and push, and `def.echoes` more rings
+ * `def.echoGap` apart. Returns whether it blew.
  */
 export function blowFinalWhistle(run: Run, def: WhistleDef, level: WhistleLevel): boolean {
   const { hagy } = run
   const final = def.final
   const radius = finalWhistleRadius(def, level)
   if (!somethingInReach(run, radius)) return false
-  return startWave(run.waves, hagy.x, hagy.y, radius, final.speed, final.damage, final.band, final.push) >= 0
+  if (startWave(run.waves, hagy.x, hagy.y, radius, final.speed, final.damage, final.band, final.push) < 0) return false
+  for (let k = 1; k <= def.echoes; k++) {
+    startWave(run.waves, hagy.x, hagy.y, radius, final.speed, final.damage, final.band, final.push, k * def.echoGap)
+  }
+  return true
 }
 
 // The hit test's state, set before each `forEachNear`, so the callback is made once and a frame
@@ -229,6 +252,7 @@ export function stepWaves(
   for (let w = 0; w < waves.capacity; w++) {
     if (waves.alive[w] === 0) continue
     waves.radius[w] = Math.min(waves.maxRadius[w], waves.radius[w] + (waves.speed[w] * dt) / 1000)
+    if (waves.radius[w] <= 0) continue
     hitRing = w
     forEachNear(grid, enemies, waves.x[w], waves.y[w], waves.radius[w] + widest, hitOne)
     if (objects !== null) markInBand(objects, objectKinds, waves.x[w], waves.y[w], waves.radius[w], waves.band[w])

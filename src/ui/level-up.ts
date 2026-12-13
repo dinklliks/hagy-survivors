@@ -336,6 +336,38 @@ const ICONS: Record<CardIcon, string> = {
       <circle cx="5" cy="34" r="2.2" />
       <circle cx="9" cy="23" r="1.8" />
     </g>`,
+  // A four-leaf clover with a gold spark: luck.
+  luck: `
+    <path d="M24 30c2 6 3 10 1 15" fill="none" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" />
+    <g fill="#5fd36a" stroke="${INK}" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M24 24c-3-6-12-9-14-3s6 8 14 3z" />
+      <path d="M24 24c6-3 9-12 3-14s-8 6-3 14z" />
+      <path d="M24 24c3 6 12 9 14 3s-6-8-14-3z" />
+      <path d="M24 24c-6 3-9 12-3 14s8-6 3-14z" />
+    </g>
+    <circle cx="24" cy="24" r="2.4" fill="#3aa848" />
+    ${spark(40, 8, 5)}`,
+  // A white shin guard with a blue band, a dent of a hit bouncing off it.
+  armour: `
+    <path d="M15 6h18c2 0 3 1 3 3v19c0 9-5 15-12 15S12 37 12 28V9c0-2 1-3 3-3z" fill="#f4f2ea" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M12.5 17h23v7h-23z" fill="#4d7cff" stroke="${INK}" stroke-width="2" stroke-linejoin="round" />
+    <path d="M19 30v6" stroke="rgb(0 0 0 / 0.18)" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M4 34l5-2M3 26l6 1M40 34l5-2" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity="0.8" />`,
+  // Two yellow cards behind a gold "+1" badge: one more of everything.
+  amount: `
+    <g stroke="${INK}" stroke-width="2.2">
+      <rect x="6" y="8" width="14" height="20" rx="2.5" fill="#ffd23f" transform="rotate(-12 13 18)" />
+      <rect x="15" y="6" width="14" height="20" rx="2.5" fill="#ffd23f" transform="rotate(8 22 16)" />
+    </g>
+    <circle cx="32" cy="32" r="12" fill="#ff7a3d" stroke="${INK}" stroke-width="2.4" />
+    <path d="M24.5 32h7M28 28.5v7" stroke="#fff" stroke-width="2.8" stroke-linecap="round" />
+    <path d="M35 27.5l2.5-1.5v12" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />`,
+  // An hourglass, sand running down: the effects last longer.
+  duration: `
+    <path d="M11 5h26M11 43h26" stroke="${INK}" stroke-width="3" stroke-linecap="round" />
+    <path d="M14 6h20c0 9-6 13-8 18 2 5 8 9 8 18H14c0-9 6-13 8-18-2-5-8-9-8-18z" fill="#d9f2ff" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M17 11h14c-1 4-5 7-7 9-2-2-6-5-7-9zM16.5 40c1-5 5-8 7.5-9.5 2.5 1.5 6.5 4.5 7.5 9.5z" fill="#ffc94a" />
+    <path d="M24 20v11" stroke="#ffc94a" stroke-width="1.8" stroke-dasharray="1.6 2" />`,
   health: `
     <path d="M24 41s-15-9.2-18.6-18.8C2.8 15.2 7.2 8 14.4 8c4 0 7.2 2.2 9.6 5.6C26.4 10.2 29.6 8 33.6 8c7.2 0 11.6 7.2 9 14.2C39 31.8 24 41 24 41z" fill="#ff5a5f" stroke="${INK}" stroke-width="2.4" />
     <path d="M12 16c1-3 3-4 5-4" stroke="rgb(255 255 255 / 0.7)" stroke-width="2.6" stroke-linecap="round" fill="none" />

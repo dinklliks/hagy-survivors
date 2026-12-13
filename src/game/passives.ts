@@ -14,14 +14,24 @@
 // - The quiet magnet (`quiet-reach`): resting "שקט" tokens start flying to Hagy from further away.
 //   Only the tokens: food, magnets and chests never fly. Its id and its card's name keep it apart
 //   from the `magnet` drop.
+// - Luck: more critical hits, and a chest's size draw leans toward the bigger sizes (chest.ts).
+// - Armour: every hit on Hagy costs a little less (run.ts `hurtHagy`), never below 1.
+// - "Amount": one more of every weapon's things: a card, a slipper, a VAR line, a whistle ring
+//   (a moment after the first) and a steam tick per cooldown, the evolved forms included.
+// - Duration: the weapons' own effects last longer (the sauna's slow, for now).
 //
 // Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
 
 import type { HagyTuning } from './hagy.ts'
 import type { RunConfig } from './run.ts'
 import {
+  AMOUNT_EXTRA,
+  ARMOUR_BLOCK,
+  DURATION_SCALE,
   HOT_BLOOD_COOLDOWN,
   LEGS_SPEED,
+  LUCK_CHEST,
+  LUCK_CRIT,
   LUNGS_RADIUS,
   POCKET_CARDS,
   QUIET_REACH_PICKUP,
@@ -41,6 +51,10 @@ export const PASSIVE_IDS: readonly PassiveId[] = [
   'sharp-eye',
   'hot-blood',
   'quiet-reach',
+  'luck',
+  'armour',
+  'amount',
+  'duration',
 ]
 
 /** A passive a run holds. */
@@ -86,6 +100,16 @@ export interface PassiveTuning {
   readonly hotBloodCooldown: readonly number[]
   /** The quiet magnet: the "שקט" tokens' pickup radius times this. */
   readonly quietReachPickup: readonly number[]
+  /** Luck: added to the chance a weapon hit is critical. */
+  readonly luckCrit: readonly number[]
+  /** Luck: steps the chest's size weights move (`ChestTuning.luckShift` each). */
+  readonly luckChest: readonly number[]
+  /** Armour: taken off every hit on Hagy, never below 1. */
+  readonly armour: readonly number[]
+  /** "Amount": more of every weapon's things (cards, slippers, lines, rings, ticks). */
+  readonly amountExtra: readonly number[]
+  /** Duration: the weapons' own effects last this many times longer. */
+  readonly durationScale: readonly number[]
 }
 
 export const PASSIVE_TUNING: PassiveTuning = {
@@ -96,6 +120,11 @@ export const PASSIVE_TUNING: PassiveTuning = {
   sharpEyeDamage: SHARP_EYE_DAMAGE,
   hotBloodCooldown: HOT_BLOOD_COOLDOWN,
   quietReachPickup: QUIET_REACH_PICKUP,
+  luckCrit: LUCK_CRIT,
+  luckChest: LUCK_CHEST,
+  armour: ARMOUR_BLOCK,
+  amountExtra: AMOUNT_EXTRA,
+  durationScale: DURATION_SCALE,
 }
 
 /**
@@ -127,8 +156,19 @@ export interface RunStats {
   readonly cooldownScale: number
   /** The "שקט" tokens' pickup-radius scale (the quiet magnet), 1 without it. */
   readonly pickupScale: number
-  /** The chance a weapon hit is critical (hits.ts): the config's, for now. */
+  /** The chance a weapon hit is critical (hits.ts): the config's plus luck's. */
   readonly critChance: number
+  /** Steps the chest's size weights move toward the bigger sizes (luck), 0 without it (chest.ts). */
+  readonly chestLuck: number
+  /** Taken off every hit on Hagy (armour), 0 without it; a hit never goes below 1 (run.ts `hurtHagy`). */
+  readonly armour: number
+  /**
+   * More of every weapon's things ("amount"), 0 without it. Already folded into `weapons` (counts,
+   * lines, whistle rings, steam's cooldown); kept here for what reads it directly.
+   */
+  readonly extraAmount: number
+  /** The weapons' own effects' length scale (duration), 1 without it; folded into `weapons` too. */
+  readonly durationScale: number
   /** Hagy's numbers, top speed included. */
   readonly hagy: HagyTuning
   /**
@@ -162,6 +202,14 @@ export function statsFor(run: {
   const ds = config.damageScale * passiveValue(tuning.sharpEyeDamage, passiveLevel(passives, 'sharp-eye'), 1)
   const cs = passiveValue(tuning.hotBloodCooldown, passiveLevel(passives, 'hot-blood'), 1)
   const pickupScale = passiveValue(tuning.quietReachPickup, passiveLevel(passives, 'quiet-reach'), 1)
+  const luck = passiveLevel(passives, 'luck')
+  const critChance = config.critChance + passiveValue(tuning.luckCrit, luck, 0)
+  const chestLuck = passiveValue(tuning.luckChest, luck, 0)
+  const armour = passiveValue(tuning.armour, passiveLevel(passives, 'armour'), 0)
+  const extra = passiveValue(tuning.amountExtra, passiveLevel(passives, 'amount'), 0)
+  const durationScale = passiveValue(tuning.durationScale, passiveLevel(passives, 'duration'), 1)
+  // Steam's "one more tick per cooldown": the same ticks, closer together.
+  const tickScale = cs / (1 + extra)
   const { card, whistle, steam, slipper } = config.weapons
   const beam = config.weapons.var
   return {
@@ -172,34 +220,45 @@ export function statsFor(run: {
     damageScale: ds,
     cooldownScale: cs,
     pickupScale,
-    critChance: config.critChance,
+    critChance,
+    chestLuck,
+    armour,
+    extraAmount: extra,
+    durationScale,
     hagy: { ...config.hagy, maxSpeed: config.hagy.maxSpeed * speedScale },
     weapons: {
       ...config.weapons,
       card: {
         ...card,
-        levels: card.levels.map((l) => ({ ...scaled(l, ds, cs), count: l.count + extraCards })),
+        levels: card.levels.map((l) => ({ ...scaled(l, ds, cs), count: l.count + extraCards + extra })),
         red: { ...card.red, damage: card.red.damage * ds },
       },
       whistle: {
         ...whistle,
         levels: whistle.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })),
         final: { ...whistle.final, damage: whistle.final.damage * ds, cooldown: whistle.final.cooldown * cs },
+        echoes: whistle.echoes + extra,
       },
       steam: {
         ...steam,
-        levels: steam.levels.map((l) => ({ ...scaled(l, ds, cs), radius: l.radius * areaScale })),
-        sauna: { ...steam.sauna, damage: steam.sauna.damage * ds, cooldown: steam.sauna.cooldown * cs },
+        levels: steam.levels.map((l) => ({ ...scaled(l, ds, tickScale), radius: l.radius * areaScale })),
+        sauna: {
+          ...steam.sauna,
+          damage: steam.sauna.damage * ds,
+          cooldown: steam.sauna.cooldown * tickScale,
+          slow: steam.sauna.slow * durationScale,
+        },
       },
       slipper: {
         ...slipper,
-        levels: slipper.levels.map((l) => scaled(l, ds, cs)),
-        storm: { ...slipper.storm, damage: slipper.storm.damage * ds },
+        levels: slipper.levels.map((l) => ({ ...scaled(l, ds, cs), count: l.count + extra })),
+        storm: { ...slipper.storm, damage: slipper.storm.damage * ds, count: slipper.storm.count + extra },
       },
       var: {
         ...beam,
         levels: beam.levels.map((l) => scaled(l, ds, cs)),
-        allAngles: { ...beam.allAngles, damage: beam.allAngles.damage * ds },
+        lines: beam.lines + extra,
+        allAngles: { ...beam.allAngles, damage: beam.allAngles.damage * ds, lines: beam.allAngles.lines + extra },
       },
     },
     xp: { ...config.xp, pickupRadius: config.xp.pickupRadius * pickupScale },

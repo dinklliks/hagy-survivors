@@ -757,8 +757,13 @@ export const WHISTLE_LEVELS: readonly WhistleLevel[] = [
  * shouter walking in (0.17 m) can jump over it.
  */
 export const WHISTLE_BAND = 0.6
-/** Rings growing at once at most (a blow with none free waits for one). */
-export const WHISTLE_WAVE_POOL = 4
+/**
+ * Rings growing at once at most (a blow with none free waits for one; an extra ring from the
+ * "amount" passive with none free is dropped). Room for two blows of 1 + AMOUNT_EXTRA's top.
+ */
+export const WHISTLE_WAVE_POOL = 8
+/** With the "amount" passive, each extra ring starts this long after the one before it, from the same spot. */
+export const WHISTLE_ECHO_GAP: Ms = 250
 
 // ---------- Steam ----------
 
@@ -1201,6 +1206,11 @@ export const CHEST_SIZES: readonly number[] = [1, 3, 5]
 export const CHEST_WEIGHTS: readonly number[] = [0.75, 0.2, 0.05]
 /** The biggest size (the jackpot) also adds this many coins to the run's coins. */
 export const CHEST_JACKPOT_COINS = 50
+/**
+ * How far one step of luck (LUCK_CHEST) moves each of CHEST_WEIGHTS: 5 points off the 1, 4 onto
+ * the 3 and 1 onto the 5 (a weight never goes below 0).
+ */
+export const CHEST_LUCK_SHIFT: readonly number[] = [-0.05, 0.04, 0.01]
 /** The size the first chest ever gets, with no draw (`ChestTuning.first`, set from the save in 1.6). */
 export const CHEST_FIRST_SIZE = 3
 /**
@@ -1249,6 +1259,31 @@ export const HOT_BLOOD_COOLDOWN: readonly number[] = [0.94, 0.88, 0.82, 0.76, 0.
  * chests keep their own reach: they never fly.
  */
 export const QUIET_REACH_PICKUP: readonly number[] = [1.25, 1.5, 1.75, 2, 2.4]
+/**
+ * Luck: added to the chance a weapon hit is critical (CRIT_CHANCE 0.05 becomes 0.10 at the top)...
+ */
+export const LUCK_CRIT: readonly number[] = [0.01, 0.02, 0.03, 0.04, 0.05]
+/**
+ * ...and how many steps the chest's size weights move (CHEST_LUCK_SHIFT each step): at the top a
+ * chest is a 1 half the time, a 3 four times in ten and a 5 one time in ten.
+ */
+export const LUCK_CHEST: readonly number[] = [1, 2, 3, 4, 5]
+/** Armour: taken off every hit on Hagy (a shouter's touch, a shout, a letter, a boss's attack), never below 1. */
+export const ARMOUR_BLOCK: readonly number[] = [1, 2, 3, 4, 5]
+/**
+ * "Amount": one more of every weapon's things per point. The card and the slipper throw that many
+ * more (their evolved forms too), the VAR sweeps that many more lines (evenly round Hagy), the
+ * whistle blows that many more rings, WHISTLE_ECHO_GAP after each other, and steam ticks that many
+ * more times a cooldown (its cooldown is divided by 1 + the points). The top gives 3, not 5: each
+ * point is a whole extra card, slipper, line, ring or tick for every weapon at once.
+ */
+export const AMOUNT_EXTRA: readonly number[] = [1, 1, 2, 2, 3]
+/**
+ * Duration: the weapons' own effects last this many times longer (today the sauna's slow; the
+ * later weapons' lines, traps, freezes and orbits too). Never Hagy Mode, the "חגי" calm or his
+ * protection.
+ */
+export const DURATION_SCALE: readonly number[] = [1.1, 1.2, 1.3, 1.4, 1.5]
 
 // ---------- Sprites ----------
 

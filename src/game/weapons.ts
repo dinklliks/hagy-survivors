@@ -43,6 +43,7 @@ import {
   VAR_LEVELS,
   WEAPON_LEVELS,
   WHISTLE_BAND,
+  WHISTLE_ECHO_GAP,
   WHISTLE_LEVELS,
 } from './tuning.ts'
 import type {
@@ -126,6 +127,10 @@ export interface WhistleDef extends WeaponDef<WhistleLevel> {
   readonly band: number
   /** "שריקת סיום", once evolved. */
   readonly final: FinalWhistleTuning
+  /** Extra rings each blow starts ("amount"; 0 here, `statsFor` adds the passive's), `echoGap` apart. */
+  readonly echoes: number
+  /** ms between one ring of a blow and the next. */
+  readonly echoGap: Ms
 }
 
 /**
@@ -194,6 +199,8 @@ export interface AllAnglesTuning {
 export interface VarDef extends WeaponDef<VarLevel> {
   /** The line's width as a hit, in metres. */
   readonly width: number
+  /** Lines one sweep turns, evenly round Hagy (1 here; `statsFor` adds the "amount" passive's). */
+  readonly lines: number
   /** "VAR מכל הזוויות", once evolved. */
   readonly allAngles: AllAnglesTuning
 }
@@ -237,6 +244,8 @@ export const WEAPONS: WeaponRegistry = {
       band: FINAL_WHISTLE_BAND,
       push: FINAL_WHISTLE_PUSH,
     },
+    echoes: 0,
+    echoGap: WHISTLE_ECHO_GAP,
   },
   steam: {
     id: 'steam',
@@ -271,6 +280,7 @@ export const WEAPONS: WeaponRegistry = {
     partner: 'sharp-eye',
     evolved: 'all-angles',
     width: VAR_BEAM_WIDTH,
+    lines: 1,
     allAngles: {
       damage: ALL_ANGLES_DAMAGE,
       lines: ALL_ANGLES_LINES,
@@ -349,7 +359,7 @@ function useWeapon(run: Run, weapon: OwnedWeapon): Ms | null {
       const def = run.stats.weapons.whistle
       const level = levelOf(def, weapon.level)
       if (weapon.evolved) return blowFinalWhistle(run, def, level) ? def.final.cooldown : null
-      return blowWhistle(run, level, def.band) ? level.cooldown : null
+      return blowWhistle(run, level, def.band, def.echoes, def.echoGap) ? level.cooldown : null
     }
     case 'steam': {
       const def = run.stats.weapons.steam

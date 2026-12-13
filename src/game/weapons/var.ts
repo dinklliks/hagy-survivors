@@ -49,7 +49,7 @@ export interface VarBeam {
   /** Half the line's width as a hit, in metres. */
   half: number
   damage: number
-  /** How many lines sweep, evenly round Hagy: 1, or "VAR מכל הזוויות"'s. */
+  /** How many lines sweep, evenly round Hagy: 1, or "VAR מכל הזוויות"'s (more with the "amount" passive). */
   lines: number
   /** +1 or -1: the way the next sweep turns. */
   dir: number
@@ -107,11 +107,12 @@ export function sweepTouches(
 
 /**
  * Starts a sweep centred on angle `aim`: `level.arc` radians, the way `beam.dir` says (the next one
- * turns the other way), over `level.sweep` ms, `width` wide, hitting for `level.damage`. A sweep
- * still on is replaced; the new one forgets whom the old one hit.
+ * turns the other way), over `level.sweep` ms, `width` wide, hitting for `level.damage`, from
+ * `lines` lines evenly round Hagy (more than 1 with the "amount" passive). A sweep still on is
+ * replaced; the new one forgets whom the old one hit.
  */
-export function startBeam(beam: VarBeam, aim: number, level: VarLevel, width: number): void {
-  startSweep(beam, aim, level.arc, level.sweep, level.length, width, level.damage, 1)
+export function startBeam(beam: VarBeam, aim: number, level: VarLevel, width: number, lines: number = 1): void {
+  startSweep(beam, aim, level.arc, level.sweep, level.length, width, level.damage, lines)
 }
 
 /**
@@ -156,7 +157,7 @@ function startSweep(
 export function fireBeam(run: Run, def: VarDef, level: VarLevel): boolean {
   const aim = beamAim(run, level.length)
   if (aim === null) return false
-  startBeam(run.beam, aim, level, def.width)
+  startBeam(run.beam, aim, level, def.width, def.lines)
   return true
 }
 

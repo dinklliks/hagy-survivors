@@ -264,6 +264,10 @@ export const CONTENT: Content = {
       'sharp-eye': { name: 'עין חדה', text: 'כל הנשקים פוגעים חזק יותר' },
       'hot-blood': { name: 'דם חם', text: 'כל הנשקים חוזרים מהר יותר' },
       'quiet-reach': { name: 'אוזן קשבת', text: 'אוסף שקט ממרחק גדול יותר' },
+      luck: { name: 'תלתן', text: 'יותר פגיעות קשות ותיבות גדולות' },
+      armour: { name: 'מגני שוקיים', text: 'כל מכה על חאגאי כואבת פחות' },
+      amount: { name: 'עוד אחד', text: 'כל נשק פוגע עוד פעם' },
+      duration: { name: 'שעון חול', text: 'השפעות הנשקים נמשכות יותר' },
     },
     evolved: {
       'red-card': { name: 'כרטיס אדום', text: 'קופץ מצועק לצועק' },

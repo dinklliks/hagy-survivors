@@ -512,9 +512,22 @@ export type WeaponId = 'card' | 'whistle' | 'steam' | 'slipper' | 'var'
 /**
  * The passives (passives.ts folds their numbers into `run.stats`); a weapon's partner is one of them.
  * `quiet-reach` is the "quiet magnet" (a wider "שקט" pickup), named so it never reads like the
- * `magnet` drop.
+ * `magnet` drop. `luck` (more critical hits, bigger chests), `armour` (less from each hit), `amount`
+ * (one more of every weapon's things) and `duration` (the weapons' effects last longer) are the
+ * partners of the weapons Phase 4 adds.
  */
-export type PassiveId = 'pocket' | 'lungs' | 'legs' | 'second-wind' | 'sharp-eye' | 'hot-blood' | 'quiet-reach'
+export type PassiveId =
+  | 'pocket'
+  | 'lungs'
+  | 'legs'
+  | 'second-wind'
+  | 'sharp-eye'
+  | 'hot-blood'
+  | 'quiet-reach'
+  | 'luck'
+  | 'armour'
+  | 'amount'
+  | 'duration'
 
 /**
  * A weapon's evolved form: the red card (bounces between shouters), "שריקת סיום" (a wider ring

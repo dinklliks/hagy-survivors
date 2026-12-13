@@ -72,7 +72,19 @@ function pick(run: Run, ...offers: Offer[]): void {
 
 describe('the passive tables', () => {
   it('every passive has a value for each of its 5 levels, rising', () => {
-    expect(PASSIVE_IDS).toEqual(['pocket', 'lungs', 'legs', 'second-wind', 'sharp-eye', 'hot-blood', 'quiet-reach'])
+    expect(PASSIVE_IDS).toEqual([
+      'pocket',
+      'lungs',
+      'legs',
+      'second-wind',
+      'sharp-eye',
+      'hot-blood',
+      'quiet-reach',
+      'luck',
+      'armour',
+      'amount',
+      'duration',
+    ])
     expect(RUN_CONFIG.passives).toBe(PASSIVE_TUNING)
     for (const table of [POCKET_CARDS, LUNGS_RADIUS, LEGS_SPEED, SECOND_WIND_REGEN, SHARP_EYE_DAMAGE, QUIET_REACH_PICKUP]) {
       expect(table.length).toBe(PASSIVE_LEVELS)

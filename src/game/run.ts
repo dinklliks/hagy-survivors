@@ -515,8 +515,9 @@ function pickUpXp(run: Run, ms: Ms): void {
  * letters touching him burst and the bosses' attacks since the last look are taken
  * (boss-moves.ts), whatever happens. In Hagy Mode nothing hurts him. Otherwise, once the
  * protection is gone, the hardest hit on him (a shouter's touch, a shout that caught him this
- * step, a letter's or a boss's attack) costs its damage (one hit per protection window, however many
- * press on him), starts the protection again and sends `hurt`. At health 0 a revive left brings
+ * step, a letter's or a boss's attack) costs its damage less the armour passive's (`run.stats.armour`,
+ * never below 1; one hit per protection window, however many press on him), starts the protection
+ * again and sends `hurt`. At health 0 a revive left brings
  * him back (revive.ts, `revive` sent); without one the run is over: `run.result` is set and
  * `runOver` sent.
  */
@@ -527,8 +528,9 @@ function hurtHagy(run: Run, ms: Ms): void {
   const letters = burstLetters(run)
   const attack = takeBossHurt(run)
   if (hagy.protection > 0 || run.rageLeft > 0) return
-  const damage = Math.max(touchDamage(run, config.crowd.kinds), shout, letters, attack)
-  if (damage <= 0) return
+  const hardest = Math.max(touchDamage(run, config.crowd.kinds), shout, letters, attack)
+  if (hardest <= 0) return
+  const damage = armoured(hardest, run.stats.armour)
   hagy.health = Math.max(0, hagy.health - damage)
   hagy.protection = run.stats.hagy.protection
   run.hitsTaken++
@@ -537,6 +539,11 @@ function hurtHagy(run: Run, ms: Ms): void {
     run.result = runResult(run, false)
     run.events.push({ type: 'runOver', result: run.result })
   }
+}
+
+/** A hit of `damage` on Hagy with `armour` taken off: never below 1 (nor above the hit itself). */
+export function armoured(damage: number, armour: number): number {
+  return Math.max(Math.min(1, damage), damage - armour)
 }
 
 /**

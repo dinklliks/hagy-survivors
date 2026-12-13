@@ -86,6 +86,10 @@ describe('realOffers', () => {
       'passive:sharp-eye:1',
       'passive:hot-blood:1',
       'passive:quiet-reach:1',
+      'passive:luck:1',
+      'passive:armour:1',
+      'passive:amount:1',
+      'passive:duration:1',
     ])
   })
 
@@ -157,10 +161,10 @@ describe('second wind (נשימה שנייה)', () => {
   })
 })
 
-describe('5 weapons and 7 passives for 4 slots each', () => {
+describe('5 weapons and 11 passives for 4 slots each', () => {
   it('there are more of each than the caps hold', () => {
     expect(WEAPON_IDS.length).toBe(5)
-    expect(PASSIVE_IDS.length).toBe(7)
+    expect(PASSIVE_IDS.length).toBe(11)
     expect(WEAPON_IDS.length).toBeGreaterThan(MAX_WEAPONS)
     expect(PASSIVE_IDS.length).toBeGreaterThan(MAX_PASSIVES)
   })

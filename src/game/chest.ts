@@ -1,6 +1,7 @@
 // What an opened chest gives. Every mini-boss leaves one where it fell (bosses.ts); Hagy opens it
 // by walking over it (loot.ts `stepLoot`). First its size: how many rewards it holds, one draw
-// from the objects' stream over `ChestTuning.sizes` by their `weights` (no draw, CHEST_FIRST_SIZE,
+// from the objects' stream over `ChestTuning.sizes` by their `weights`, moved toward the bigger
+// sizes by the luck passive (`run.stats.chestLuck` steps of `luckShift`) (no draw, CHEST_FIRST_SIZE,
 // for the first chest of a run with `first`, which the save sets until a chest has ever been
 // opened). Then that many rewards, each picked after the one before was given (so what is left to
 // level is checked each time), in this order:
@@ -25,7 +26,7 @@
 import { applyOffer, openChoice, readyEvolutions } from './offers.ts'
 import { statsFor } from './passives.ts'
 import type { Run } from './run.ts'
-import { CHEST_FIRST_SIZE, CHEST_JACKPOT_COINS, CHEST_SIZES, CHEST_WEIGHTS } from './tuning.ts'
+import { CHEST_FIRST_SIZE, CHEST_JACKPOT_COINS, CHEST_LUCK_SHIFT, CHEST_SIZES, CHEST_WEIGHTS } from './tuning.ts'
 import type { ChestReward } from './types.ts'
 import { topLevel } from './weapons.ts'
 
@@ -35,6 +36,11 @@ export interface ChestTuning {
   readonly sizes: readonly number[]
   /** Each size's share of the draw, in `sizes`' order. */
   readonly weights: readonly number[]
+  /**
+   * How far one step of luck (`RunStats.chestLuck`) moves each weight, in `sizes`' order (a weight
+   * never goes below 0; a missing entry doesn't move).
+   */
+  readonly luckShift: readonly number[]
   /** Coins the jackpot adds to the run's coins, on top of its rewards. */
   readonly jackpotCoins: number
   /** The run's first chest holds CHEST_FIRST_SIZE, with no draw (the first chest ever, from the save). */
@@ -44,6 +50,7 @@ export interface ChestTuning {
 export const CHEST_TUNING: ChestTuning = {
   sizes: CHEST_SIZES,
   weights: CHEST_WEIGHTS,
+  luckShift: CHEST_LUCK_SHIFT,
   jackpotCoins: CHEST_JACKPOT_COINS,
   first: false,
 }
@@ -90,18 +97,25 @@ export function chestReward(run: Run): ChestReward {
   return { kind: 'health', amount }
 }
 
+/** Size `k`'s weight with `luck` steps of luck: its weight plus `luck` of its shift, never below 0. */
+export function chestWeight(tuning: ChestTuning, k: number, luck: number): number {
+  return Math.max(0, (tuning.weights[k] ?? 0) + luck * (tuning.luckShift[k] ?? 0))
+}
+
 /**
  * The size of the chest opened now: CHEST_FIRST_SIZE with no draw for the run's first chest with
- * `first`, otherwise one draw from the objects' stream over `sizes` by `weights`.
+ * `first`, otherwise one draw from the objects' stream over `sizes` by `weights`, with luck's
+ * steps (`run.stats.chestLuck`) moved in (`chestWeight`).
  */
 export function chestSize(run: Run): number {
   const tuning = run.config.chest
   if (tuning.first && run.chestsOpened === 0) return CHEST_FIRST_SIZE
+  const luck = run.stats.chestLuck
   let total = 0
-  for (const w of tuning.weights) total += w
+  for (let k = 0; k < tuning.sizes.length; k++) total += chestWeight(tuning, k, luck)
   let roll = run.objects.rng.next() * total
   for (let k = 0; k < tuning.sizes.length; k++) {
-    roll -= tuning.weights[k] ?? 0
+    roll -= chestWeight(tuning, k, luck)
     if (roll < 0) return tuning.sizes[k]
   }
   return tuning.sizes[tuning.sizes.length - 1]
