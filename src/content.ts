@@ -10,6 +10,7 @@
 
 import type { VoicePack } from './audio.ts'
 import type { EvolvedWeaponId, FillerId, FoodLook, PassiveId, PlaceId, ShouterKindId, WeaponId } from './game/types.ts'
+import type { AchievementId } from './progress/achievements.ts'
 import type { UpgradeId } from './progress/upgrades.ts'
 
 /** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
@@ -89,6 +90,20 @@ export interface UpgradeText {
   readonly unit: string
 }
 
+/**
+ * An achievement's words on the starting-weapon picker (ui/weapons.ts), under the weapon it opens
+ * while that weapon is locked. Short: one line each on a 320 px phone.
+ */
+export interface AchievementText {
+  /** Its name, a few words, such as "בלי שריטה". */
+  readonly name: string
+  /**
+   * What it takes, at most about 34 characters. `{n}` is replaced by the rule's number from
+   * tuning.ts ("להשתיק {n} צועקים" → "להשתיק 3000 צועקים"), so the words and the rule can't drift.
+   */
+  readonly needs: string
+}
+
 /** The words on every level-up card, by what the card gives. */
 export interface CardContent {
   readonly weapons: Record<WeaponId, CardText>
@@ -143,6 +158,8 @@ export interface Content {
   chest: ChestWords
   /** The shop's permanent upgrades, by id (progress/upgrades.ts). */
   upgrades: Record<UpgradeId, UpgradeText>
+  /** The achievements, by id (progress/achievements.ts); each opens a starting weapon. */
+  achievements: Record<AchievementId, AchievementText>
 }
 
 export const CONTENT: Content = {
@@ -228,5 +245,11 @@ export const CONTENT: Content = {
     xp: { name: 'ראש פתוח', text: 'כל השקט שווה יותר, רמות מהר יותר', unit: 'שקט' },
     revive: { name: 'קם מהדשא', text: 'בחיים 0 חאגאי קם עם חצי חיים', unit: 'פעם אחת בכל ריצה' },
     reroll: { name: 'חלוקה מחדש', text: 'מחלקים שוב את קלפי הרמה', unit: 'פעם אחת בכל ריצה' },
+  },
+  achievements: {
+    silencer: { name: 'שקט בשכונה', needs: 'להשתיק {n} צועקים בסך הכל' },
+    'boss-hunter': { name: 'צייד בוסים', needs: 'לנצח {n} בוסים בסך הכל' },
+    'triple-evolution': { name: 'אבולוציה משולשת', needs: '{n} אבולוציות בריצה אחת' },
+    untouched: { name: 'בלי שריטה', needs: 'לנצח בלי לחטוף אף מכה' },
   },
 }

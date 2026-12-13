@@ -717,6 +717,17 @@ export const UPGRADE_REVIVE_PRICES: readonly number[] = [400]
 /** "Reroll": once a run, the level-up's 3 cards are rolled again. */
 export const UPGRADE_REROLL_PRICES: readonly number[] = [250]
 
+// ---------- Achievements (progress/achievements.ts) ----------
+// Each opens a starting weapon. Two are totals over every run (a few runs' work), two are feats
+// in one run. Rough guide: a won street run silences about 1500 and beats 3 bosses.
+
+/** Shouters silenced over every run, for the whistle. */
+export const ACHIEVEMENT_TOTAL_KILLS = 3000
+/** Bosses beaten over every run (mini-bosses and The Choir), for the steam. */
+export const ACHIEVEMENT_TOTAL_BOSSES = 10
+/** Weapons evolved in one run, for the slipper. */
+export const ACHIEVEMENT_RUN_EVOLUTIONS = 3
+
 // ---------- Revive (game/revive.ts) ----------
 
 /** Share of max health Hagy comes back with. */

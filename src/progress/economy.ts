@@ -5,13 +5,16 @@
 // per full minute survived and per boss beaten, a bonus for beating The Choir, plus the coins it
 // found on the way (the coins filler, a chest with nothing else to give). `recordRun` adds the pay,
 // the run's counts, one more run, for a win the place won (which opens the next place:
-// progress/unlocks.ts) and, for extra time, the place's best time if it beat it
-// (progress/records.ts) to a save (pure); `settleRun` loads the save, records the run and writes
-// it back through `KeyValueStorage`, saying whether an extra-time run set a record.
+// progress/unlocks.ts), for extra time, the place's best time if it beat it
+// (progress/records.ts), and the achievements the run (or the new totals) earned, each opening a
+// starting weapon (progress/achievements.ts), to a save (pure); `settleRun` loads the save,
+// records the run and writes it back through `KeyValueStorage`, saying whether an extra-time run
+// set a record and which achievements it earned.
 
 import type { PlaceId, RunResult } from '../game/types.ts'
 import { COINS_PER_BOSS, COINS_PER_MINUTE, COINS_WIN_BONUS, KILLS_PER_COIN } from '../game/tuning.ts'
 import type { KeyValueStorage } from '../storage.ts'
+import { withAchievements, type AchievementId } from './achievements.ts'
 import { withExtraTime, type ExtraRecord } from './records.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
 import { withWin } from './unlocks.ts'
@@ -56,7 +59,7 @@ export function coinsFor(result: RunResult, tuning: EconomyTuning = ECONOMY): nu
 /**
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
  * in `place` (when given) for a win, that place won, and for extra time, its time as the place's
- * best when it is longer.
+ * best when it is longer; then the achievements it earned (a total checked with the run counted).
  */
 export function recordRun(
   save: Save,
@@ -67,7 +70,7 @@ export function recordRun(
   const stats = save.stats
   const won = result.won && place !== null ? withWin(save, place) : save
   const timed = result.extra && place !== null ? withExtraTime(won, place, result.elapsed).save : won
-  return {
+  const counted: Save = {
     ...timed,
     coins: save.coins + whole(coins),
     stats: {
@@ -81,6 +84,7 @@ export function recordRun(
     },
     runs: save.runs + 1,
   }
+  return withAchievements(counted, result).save
 }
 
 /** A run settled into the save. */
@@ -93,6 +97,8 @@ export interface Settled {
   readonly saved: boolean
   /** For extra time in a place: how its time stands against the place's best; otherwise `null`. */
   readonly record: ExtraRecord | null
+  /** Achievements this run earned (each opens a starting weapon), in order; usually none. */
+  readonly earned: readonly AchievementId[]
 }
 
 /**
@@ -109,5 +115,6 @@ export function settleRun(
   const before = loadSave(storage)
   const save = recordRun(before, result, coins, place)
   const record = result.extra && place !== null ? withExtraTime(before, place, result.elapsed).record : null
-  return { coins, save, saved: writeSave(storage, save), record }
+  const earned = save.achievements.filter((id): id is AchievementId => !before.achievements.includes(id))
+  return { coins, save, saved: writeSave(storage, save), record, earned }
 }

@@ -342,6 +342,11 @@ const ICONS: Record<CardIcon, string> = {
     <path d="M25 11c2-2 4-2.6 6-2.6" stroke="rgb(255 255 255 / 0.8)" stroke-width="2.4" stroke-linecap="round" fill="none" />`,
 }
 
+/** A card's drawing (the inside of a 48 × 48 `<svg>`), for other screens that show the same item. */
+export function cardIconSvg(icon: CardIcon): string {
+  return ICONS[icon]
+}
+
 const STAR_ICON = `<svg class="lu-star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.8 6.3 20l1.4-6.3L2.9 9.4l6.4-.7z" /></svg>`
 const REROLL_ICON = `<svg class="lu-reroll-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M19 9a7.5 7.5 0 0 0-13.4-2.2M5 15a7.5 7.5 0 0 0 13.4 2.2" /><path d="M5 3v4.5h4.5M19 21v-4.5h-4.5" /></g></svg>`
 const LINK_ICON = `<svg class="lu-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" /></g></svg>`

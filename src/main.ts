@@ -19,7 +19,10 @@
 // picking an open place starts the run there (game/places.ts `placeConfig`: its crowd, bosses,
 // Choir, floor and objects), and a won place's "תוספת זמן" starts its extra time (`extraConfig`:
 // no Choir, the crowd rising, the mini-bosses coming again), whose time is settled as the place's
-// best when longer, the result screen marking a new record. The start and result screens open the
+// best when longer, the result screen marking a new record. The places screen also shows the weapon
+// the run starts with and opens the starting-weapon picker (ui/start-weapon.ts): the card, or any
+// weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
+// is saved and every new run starts with it alone. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
 // created with the bought levels folded into its config (`applyUpgrades`). Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
@@ -41,7 +44,7 @@ import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult } from './game/types.ts'
+import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -62,6 +65,7 @@ import { createScene } from './render/scene.ts'
 import { settleRun } from './progress/economy.ts'
 import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
+import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
@@ -70,6 +74,7 @@ import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
 import { createShop, shopView } from './ui/shop.ts'
+import { createStartWeapons, startWeaponsView } from './ui/start-weapon.ts'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 const flags = debugFlags(location.search)
@@ -92,9 +97,14 @@ let place: PlaceId = 'street'
 /** Whether that pick was the place's extra time. */
 let extra = false
 
-/** The run's config for the place (or its extra time), with the upgrades bought in the shop, read from the save each time. */
+/**
+ * The run's config for the place (or its extra time), with the upgrades bought in the shop and the
+ * starting weapon picked, read from the save each time.
+ */
 function upgradedConfig(): RunConfig {
-  return applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(loadSave(defaultStorage())))
+  const save = loadSave(defaultStorage())
+  const base = applyUpgrades(extra ? extraConfig(place) : placeConfig(place), upgradeLevels(save))
+  return withStartWeapon(base, startWeaponFor(save))
 }
 
 /** A new run in the place picked, with the bought upgrades; under `?stress` its crowd starts at the cap. */
@@ -153,7 +163,8 @@ const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digi
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
 const screens = createScreens({ onStart: openPlaces, onResume: resume, onMute: toggleMute, onShop: openShop })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
-const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onClose: closePlaces })
+const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
+const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
 const rotate = createRotateOverlay()
 const debug = flags.debug ? createDebugPanel() : null
@@ -167,6 +178,7 @@ app.append(
   screens.el,
   shop.el,
   places.el,
+  weapons.el,
   rotate.el,
 )
 
@@ -339,12 +351,38 @@ function afterglow(now: number): void {
 function openPlaces(): void {
   if (sideways()) return
   screens.el.inert = true
-  places.show(placesView(loadSave(defaultStorage()), place))
+  const save = loadSave(defaultStorage())
+  places.setWeapon(startWeaponFor(save))
+  places.show(placesView(save, place))
 }
 
 function closePlaces(): void {
+  closeWeapons()
   screens.el.inert = false
   places.show(null)
+}
+
+// ---------- Starting weapon ----------
+
+/** Over the places screen, which stops taking taps and keys until it closes. */
+function openWeapons(): void {
+  places.el.inert = true
+  weapons.show(startWeaponsView(loadSave(defaultStorage())))
+}
+
+function closeWeapons(): void {
+  places.el.inert = false
+  weapons.show(null)
+}
+
+/**
+ * An open weapon was picked: saved as the starting weapon, the places screen shows it. A pick that
+ * couldn't be saved changes nothing (the button still shows what the next run starts with).
+ */
+function pickWeapon(id: WeaponId): void {
+  const picked = pickStartWeapon(defaultStorage(), id)
+  places.setWeapon(startWeaponFor(picked.save))
+  closeWeapons()
 }
 
 /** An open place was picked: the run starts there. */
@@ -409,9 +447,10 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
+  else if (weapons.isOpen()) closeWeapons()
   else if (places.isOpen()) closePlaces()
   else if (loop.status().kind === 'paused') resume()
   else loop.pause()

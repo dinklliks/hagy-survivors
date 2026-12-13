@@ -3,8 +3,9 @@
 // drawing, name and line, and a gold "ניצחתם" badge once won. An open place is a button that
 // starts the run there; a locked one is greyed, with a lock and what it needs ("נפתח אחרי ניצחון
 // ברחוב"). Under a place already won, a slim "תוספת זמן" button starts its extra time (no Choir,
-// played for time) and shows the place's best time there. "חזרה" or Esc goes back to the screen it
-// came from.
+// played for time) and shows the place's best time there. Under the title, a button shows the
+// weapon the run starts with ("יוצאים עם: כרטיס צהוב") and opens the starting-weapon picker
+// (ui/start-weapon.ts). "חזרה" or Esc goes back to the screen it came from.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
@@ -13,11 +14,12 @@
 import { CONTENT, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import { PLACE_IDS } from '../game/places.ts'
-import type { Ms, PlaceId } from '../game/types.ts'
+import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
 import { bestExtra } from '../progress/records.ts'
 import type { Save } from '../progress/save.ts'
 import { extraOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
 import { formatClock } from './hud.ts'
+import { weaponIconHtml } from './start-weapon.ts'
 
 /** One place's row. */
 export interface PlaceRow {
@@ -85,6 +87,8 @@ export interface PlacesHandlers {
   onPick(id: PlaceId): void
   /** A won place's "תוספת זמן": start its extra time. */
   onExtra(id: PlaceId): void
+  /** The starting weapon's button: open the picker. */
+  onWeapon(): void
   /** "חזרה": back to the screen it came from. */
   onClose(): void
 }
@@ -94,11 +98,14 @@ export interface PlacesScreen {
   readonly el: HTMLDivElement
   /** Shows `view`, or hides the layer for `null` (focus goes back to where it was before). */
   show(view: PlacesView | null): void
+  /** The weapon the run starts with, on the button under the title. */
+  setWeapon(id: WeaponId): void
   isOpen(): boolean
 }
 
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const CLOCK_ICON = `<svg class="place-extra-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13.5" r="7.5" fill="none" stroke="currentColor" stroke-width="2.6" /><path d="M12 9.5v4.4l2.8 1.8M9.5 3.5h5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" /></svg>`
+const SWAP_ICON = `<svg class="places-weapon-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l-7 6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
 // A small picture of each place's floor: the street's road and kerbs, the hall's dance floor
 // between stone, the base's parade ground between whitewashed stones, the beach's sand and
@@ -145,13 +152,16 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
   el.innerHTML = `
     <section class="places-panel" role="dialog" aria-modal="true" aria-labelledby="places-title">
       <h2 id="places-title" class="places-title">לאן הולכים?</h2>
+      <button type="button" class="places-weapon"></button>
       <ul class="places-rows"></ul>
       <button type="button" class="screen-button places-close">${BACK_ICON}<span>חזרה</span></button>
     </section>`
   const list = el.querySelector<HTMLUListElement>('.places-rows')!
   const close = el.querySelector<HTMLButtonElement>('.places-close')!
+  const weapon = el.querySelector<HTMLButtonElement>('.places-weapon')!
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   close.addEventListener('click', () => handlers.onClose())
+  weapon.addEventListener('click', () => handlers.onWeapon())
   list.addEventListener('click', (e) => {
     const extra = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-extra')
     const extraId = PLACE_IDS.find((p) => p === extra?.dataset.id)
@@ -186,6 +196,11 @@ export function createPlaces(handlers: PlacesHandlers, touch: () => boolean = ()
       const first = view.current ?? view.rows.find((r) => r.open)?.id
       const target = first === undefined ? null : list.querySelector<HTMLButtonElement>(`.place[data-id="${first}"]`)
       ;(target ?? close).focus({ preventScroll: true })
+    },
+    setWeapon(id) {
+      const name = CONTENT.cards.weapons[id].name
+      weapon.setAttribute('aria-label', `יוצאים עם: ${name}. החלפת נשק פתיחה`)
+      weapon.innerHTML = `${weaponIconHtml(id, 'places-weapon-icon')}<span class="places-weapon-label">יוצאים עם:</span><span class="places-weapon-name">${escapeHtml(name)}</span>${SWAP_ICON}`
     },
     isOpen: () => !el.hidden,
   }

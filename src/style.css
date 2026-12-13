@@ -1,7 +1,7 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
    cards (ui/level-up.ts), the shop (ui/shop.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop and places 35, rotate 100 (over everything). */
+   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop and places 35, starting-weapon picker 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -2562,8 +2562,9 @@ body {
 
 /* ---------- Places (ui/places.ts) ---------- */
 /* The places screen's layer: like the shop's, over the screens, the play column only, every tap
-   its own (the two are never open together). Sized for a 320 × 568 phone: the title, 4 rows of
-   about 88 px and "חזרה" fit without scrolling; a shorter screen scrolls the rows. */
+   its own (the two are never open together). Sized for a 320 × 568 phone: the title, the
+   starting weapon's button, 4 rows of about 88 px and "חזרה"; when they don't fit (a short phone,
+   extra-time pills) the rows scroll. */
 .places {
   position: fixed;
   top: 0;
@@ -2785,5 +2786,257 @@ body {
 }
 
 .places-close {
+  margin-top: 2px;
+}
+
+/* The places screen's starting-weapon button, under the title: a slim dark pill with the weapon's
+   drawing and name, a gold rim like the shop's button; it opens the picker below. */
+.places-weapon {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 4px 14px 4px 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(29 29 39 / 0.82);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 210 63 / 0.55),
+    0 4px 0 rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.places-weapon:active {
+  translate: 0 2px;
+  box-shadow:
+    inset 0 0 0 2px rgb(255 210 63 / 0.55),
+    0 1px 0 rgb(0 0 0 / 0.35);
+}
+
+.places-weapon:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+.places-weapon-icon {
+  width: 34px;
+  height: 34px;
+  flex: none;
+}
+
+.places-weapon-label {
+  opacity: 0.75;
+}
+
+.places-weapon-name {
+  overflow: hidden;
+  color: var(--yellow);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.places-weapon-swap {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  opacity: 0.7;
+}
+
+/* ---------- Starting weapon (ui/start-weapon.ts) ---------- */
+/* The picker's layer: over the places screen (36), the play column only, every tap its own. Sized
+   for a 320 × 568 phone: the title, 5 rows of about 72 px and "חזרה" fit without scrolling; a
+   shorter screen scrolls the rows. */
+.start-weapons {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 36;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 16px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 16px)
+    calc(var(--inset-left) + 14px);
+  background:
+    radial-gradient(90% 50% at 50% 30%, rgb(255 210 63 / 0.1), rgb(255 210 63 / 0) 70%),
+    rgb(21 21 28 / 0.96);
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: screen-in 180ms ease-out;
+}
+
+.start-weapons[hidden] {
+  display: none;
+}
+
+.sw-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  gap: clamp(10px, 2.2cqh, 18px);
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+}
+
+.sw-title {
+  margin: 0;
+  font-size: 36px;
+  font-size: clamp(30px, min(10cqw, 6.5cqh), 50px);
+  font-weight: 900;
+  line-height: 1;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.sw-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* One weapon: a button with its drawing, name and line; locked, greyed with what opens it. */
+.sw-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 64px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.16),
+    0 4px 0 rgb(0 0 0 / 0.35);
+  color: #fff;
+  font: inherit;
+  text-align: start;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.sw-row:active:not(:disabled) {
+  translate: 0 3px;
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.16),
+    0 1px 0 rgb(0 0 0 / 0.35);
+}
+
+.sw-row:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* The weapon the next run starts with: a gold rim. */
+.sw-row.chosen {
+  box-shadow:
+    inset 0 0 0 2px var(--yellow),
+    0 4px 0 rgb(0 0 0 / 0.35);
+}
+
+.sw-row.locked {
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  color: rgb(255 255 255 / 0.6);
+  cursor: default;
+}
+
+.sw-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.sw-icon-art {
+  width: 42px;
+  height: 42px;
+}
+
+.sw-row.locked .sw-icon-art {
+  filter: grayscale(1) brightness(0.6);
+}
+
+.sw-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sw-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.sw-name {
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.sw-chosen {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.sw-text,
+.sw-needs {
+  font-size: 14px;
+  line-height: 1.3;
+  opacity: 0.82;
+}
+
+.sw-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--yellow);
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.sw-lock-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+.sw-progress {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+.sw-close {
   margin-top: 2px;
 }
