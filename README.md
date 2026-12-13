@@ -48,6 +48,7 @@ To try it on a phone, run `npm run dev -- --host` and open the address it prints
 - `src/content.ts`: the one file to edit for faces, voices, names and card texts.
 - `tests/`: one test file per module, plain Node with injected fakes.
 - `scripts/make-sounds.mjs`: rebuilds the synthesized sounds.
+- `public/manifest.webmanifest` and `public/icons/`: the installed app (portrait, standalone, its `start_url` and `scope` relative, so they follow `BASE_PATH`). `scripts/make-icons.mjs` redraws the icons (a yellow card on the street); replace the PNGs by hand to use other ones.
 
 ## Preview deploy
 
