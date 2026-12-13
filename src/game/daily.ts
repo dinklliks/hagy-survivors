@@ -98,7 +98,7 @@ function crowdSpeed(config: RunConfig, scale: number): RunConfig['crowd'] {
  * `config` with `twist`'s numbers changed (a new object; `config` is untouched):
  * - `fast-crowd`: the crowd walks DAILY_FAST_CROWD_SPEED times faster, levels need DAILY_FAST_CROWD_XP times less XP;
  * - `no-food`: broken objects never leave food (its share of their drop goes to the XP piles and magnets);
- * - `rage-full`: the rage meter starts at DAILY_RAGE_START;
+ * - `rage-full`: the rage meter starts at DAILY_RAGE_START (just under full: the first few kills set off Hagy Mode);
  * - `glass`: DAILY_GLASS_HEALTH of the max health, levels need DAILY_GLASS_XP times less XP;
  * - `swarm`: every row's spawn rates times DAILY_SWARM_SPAWNS, its health times DAILY_SWARM_HEALTH;
  * - `magnet`: the "שקט" tokens' pickup radius times DAILY_MAGNET_PICKUP;

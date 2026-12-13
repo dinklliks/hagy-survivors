@@ -152,7 +152,7 @@ export interface RunConfig {
   readonly critChance: number
   /** Every weapon's damage times this, before the passives (`statsFor`): 1, or a daily twist's. */
   readonly damageScale: number
-  /** The rage meter when the run starts, 0..1 (`run.rage`): 0, or a daily twist's full meter. */
+  /** The rage meter when the run starts, 0..1 (`run.rage`): 0, or a daily twist's nearly full meter. */
   readonly startRage: number
   /** A daily run's day and first try (game/daily.ts `dailyConfig`); the result carries it. `null`: not a daily run. */
   readonly daily: DailyRun | null

@@ -554,8 +554,11 @@ export const DAILY_SEED_MIX = 0x165667b1
 export const DAILY_FAST_CROWD_SPEED = 2
 /** ...and the levels need this many times less XP (twice the "שקט"). */
 export const DAILY_FAST_CROWD_XP = 2
-/** `rage-full`: the rage meter starts at this (full). */
-export const DAILY_RAGE_START = 1
+/**
+ * `rage-full`: the rage meter starts at this: just under full (it shows hot), so Hagy Mode goes off
+ * at the first handful of kills, about 7-15 s in with a crowd to clear, not on the empty first step.
+ */
+export const DAILY_RAGE_START = 0.95
 /** `glass`: Hagy's max health times this... */
 export const DAILY_GLASS_HEALTH = 0.5
 /** ...and the levels need this many times less XP. */
