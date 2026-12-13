@@ -1,7 +1,7 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
    cards (ui/level-up.ts), the shop (ui/shop.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop and places 35, starting-weapon picker 36, rotate 100 (over everything). */
+   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop, places and settings 35, starting-weapon picker 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -158,6 +158,7 @@ body {
 .hud-pause,
 .hud-mute,
 .screen-mute,
+.screen-settings,
 .hud-health {
   background: rgb(18 18 26 / 0.62);
   box-shadow:
@@ -218,13 +219,15 @@ body {
 
 .hud-pause:active,
 .hud-mute:active,
-.screen-mute:active {
+.screen-mute:active,
+.screen-settings:active {
   scale: 0.9;
 }
 
 .hud-pause:focus-visible,
 .hud-mute:focus-visible,
-.screen-mute:focus-visible {
+.screen-mute:focus-visible,
+.screen-settings:focus-visible {
   outline: 3px solid var(--yellow);
   outline-offset: 2px;
 }
@@ -271,6 +274,40 @@ body {
 .screen-mute[hidden],
 .hud-mute[hidden] {
   display: none;
+}
+
+/* The settings' gear (start and result screens): the same chip, 4 px past the screens' mute. */
+.screen-settings {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--inset-top) + 8px);
+  inset-inline-start: calc(var(--inset-right) + 12px + 96px);
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  transition: scale 80ms ease-out;
+}
+
+.screen-settings[hidden] {
+  display: none;
+}
+
+.screen-settings svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.screen-settings circle {
+  fill: rgb(18 18 26);
 }
 
 .mute-button svg {
@@ -3038,5 +3075,201 @@ body {
 }
 
 .sw-close {
+  margin-top: 2px;
+}
+
+/* ---------- Settings (ui/settings.ts) ---------- */
+/* Like the shop's layer: over the screens, the play column only, every tap its own. On a 320 × 568
+   phone the panel scrolls; the title and "חזרה" stay at its ends. */
+.settings {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 16px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 16px)
+    calc(var(--inset-left) + 14px);
+  background: rgb(21 21 28 / 0.95);
+  pointer-events: auto;
+  touch-action: manipulation;
+  animation: screen-in 180ms ease-out;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.settings-title {
+  margin: 0;
+  font-size: 36px;
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+}
+
+.settings-row,
+.settings-block {
+  display: flex;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.settings-row {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-block {
+  flex-direction: column;
+}
+
+.settings-label {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+
+.settings-text {
+  margin: 0;
+  color: rgb(255 255 255 / 0.75);
+  font-size: 14px;
+  line-height: 1.35;
+}
+
+/* The sound switch: yellow when on, plain when off. */
+.settings-sound {
+  min-width: 88px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.12);
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.settings-sound[aria-pressed='true'] {
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+.settings-code,
+.settings-paste {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.35);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  color: #fff;
+  font: 13px/1.35 ui-monospace, Menlo, Consolas, monospace;
+  word-break: break-all;
+  resize: none;
+  /* The page blocks selection elsewhere; the codes must be selectable and pastable. */
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
+.settings-code {
+  color: var(--yellow);
+}
+
+.settings-code:focus-visible,
+.settings-paste:focus-visible,
+.settings-sound:focus-visible,
+.settings-button:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.settings-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 6px 18px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(#ffe27a, var(--yellow) 55%);
+  box-shadow: 0 4px 0 var(--yellow-deep);
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 900;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.settings-button:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 var(--yellow-deep);
+}
+
+.settings-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.settings-note {
+  margin: 0;
+  color: #8ff0b0;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.settings-note.error {
+  color: #ff9a9a;
+}
+
+.settings-note[hidden] {
+  display: none;
+}
+
+.settings-address {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgb(255 210 63 / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(255 210 63 / 0.35);
+  color: rgb(255 255 255 / 0.85);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.settings-close {
+  align-self: center;
   margin-top: 2px;
 }

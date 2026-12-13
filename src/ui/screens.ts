@@ -12,7 +12,8 @@
 // the coins it paid and how many are in the bank now (`payView`).
 // The start and result screens also have a smaller "חנות" button showing the coins in the bank
 // (`setBank`); it opens the shop (ui/shop.ts, its own layer over this one). On the result screen
-// it waits out the same tap delay as "עוד פעם".
+// it waits out the same tap delay as "עוד פעם". Beside the mute button on those two screens, a gear
+// chip opens the settings (ui/settings.ts: sound, the save code).
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -118,6 +119,8 @@ export interface ScreenHandlers {
   onMute(): void
   /** The "חנות" button on the start and result screens: open the shop. */
   onShop(): void
+  /** The gear chip on the start and result screens: open the settings. */
+  onSettings(): void
 }
 
 export interface Screens {
@@ -166,6 +169,7 @@ const WIN_ART = `
 const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</div>`
 /** The "חנות" button: a coin, the word and the bank. */
 const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><span>חנות</span><span class="shop-button-bank" dir="ltr">0</span>`
+const GEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.6 1.7.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.7 2.6.5v3.4l-2.6.5-.8 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.8-.5 2.6h-3.4l-.5-2.6-1.7-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.7-2.6-.5v-3.4l2.6-.5.8-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.8z" /><circle cx="12" cy="12" r="3.4" /></svg>`
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
 
 /** How to walk: a thumb on a phone, the keys on a laptop. */
@@ -253,6 +257,14 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const mute = createMuteButton(() => handlers.onMute(), 'screen-mute')
   mute.el.hidden = true
   el.append(mute.el)
+  const gear = document.createElement('button')
+  gear.type = 'button'
+  gear.className = 'screen-settings'
+  gear.setAttribute('aria-label', 'הגדרות')
+  gear.innerHTML = GEAR_ICON
+  gear.hidden = true
+  gear.addEventListener('click', () => handlers.onSettings())
+  el.append(gear)
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
 
@@ -266,6 +278,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       countdown.hidden = screen.kind !== 'countdown'
       result.hidden = screen.kind !== 'result'
       mute.el.hidden = screen.kind !== 'start' && screen.kind !== 'pause' && screen.kind !== 'result'
+      gear.hidden = screen.kind !== 'start' && screen.kind !== 'result'
       if (screen.kind === 'result') {
         const view = resultView(screen.result, record)
         // The win form (and a new record's) swaps the red card for the golden one and lights the screen up (style.css).

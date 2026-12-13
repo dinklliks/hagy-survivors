@@ -24,7 +24,9 @@
 // weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
 // is saved and every new run starts with it alone. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
-// created with the bought levels folded into its config (`applyUpgrades`). Each step's events sound their
+// created with the bought levels folded into its config (`applyUpgrades`). Their gear chip opens the
+// settings (ui/settings.ts): sound, and the save code (progress/savecode.ts) to copy, or to paste
+// back, which replaces the save only when the code is whole, ours and not newer. Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -66,6 +68,7 @@ import { settleRun } from './progress/economy.ts'
 import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
+import { restoreSave } from './progress/savecode.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
@@ -73,6 +76,7 @@ import { createRotateOverlay } from './ui/rotate.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
+import { copyNote, copyText, createSettings, restoreNote, settingsView } from './ui/settings.ts'
 import { createShop, shopView } from './ui/shop.ts'
 import { createStartWeapons, startWeaponsView } from './ui/start-weapon.ts'
 
@@ -161,7 +165,14 @@ const scene = createScene({
 const controls = createTouchControls(loop.input, () => canvas.camera())
 const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digit) => levelUp.key(digit) })
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
-const screens = createScreens({ onStart: openPlaces, onResume: resume, onMute: toggleMute, onShop: openShop })
+const screens = createScreens({
+  onStart: openPlaces,
+  onResume: resume,
+  onMute: toggleMute,
+  onShop: openShop,
+  onSettings: openSettings,
+})
+const settings = createSettings({ onCopy: copyCode, onRestore: restoreCode, onMute: toggleMute, onClose: closeSettings })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
 const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
@@ -177,6 +188,7 @@ app.append(
   ...(debug !== null ? [debug.el] : []),
   screens.el,
   shop.el,
+  settings.el,
   places.el,
   weapons.el,
   rotate.el,
@@ -422,6 +434,38 @@ function closeShop(): void {
   shop.show(null)
 }
 
+// ---------- Settings ----------
+
+/** Over the start or result screen, which stops taking taps and keys until it closes. */
+function openSettings(): void {
+  screens.el.inert = true
+  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted()))
+}
+
+/** The save code to the clipboard; where that's refused, the code is selected for a long press. */
+function copyCode(): void {
+  const view = settingsView(loadSave(defaultStorage()), audio.isMuted())
+  void copyText(view.code).then((copied) => {
+    if (!settings.isOpen()) return
+    settings.show({ ...view, note: copyNote(copied) })
+    if (!copied) settings.selectCode()
+  })
+}
+
+/** A pasted code replaces the save, or says why it can't and changes nothing. */
+function restoreCode(code: string): void {
+  const restored = restoreSave(defaultStorage(), code)
+  const save = loadSave(defaultStorage())
+  if (restored.ok) settings.clearRestore()
+  settings.show(settingsView(save, audio.isMuted(), restoreNote(restored)))
+  screens.setBank(save.coins)
+}
+
+function closeSettings(): void {
+  screens.el.inert = false
+  settings.show(null)
+}
+
 // ---------- Sound ----------
 
 function toggleMute(): void {
@@ -434,6 +478,7 @@ function toggleMute(): void {
 function syncMute(): void {
   hud.setMuted(audio.isMuted())
   screens.setMuted(audio.isMuted())
+  settings.setMuted(audio.isMuted())
 }
 
 /**
@@ -447,9 +492,10 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the settings, the weapon picker or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
+  else if (settings.isOpen()) closeSettings()
   else if (weapons.isOpen()) closeWeapons()
   else if (places.isOpen()) closePlaces()
   else if (loop.status().kind === 'paused') resume()

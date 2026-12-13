@@ -38,7 +38,15 @@ export interface KeyEventLike {
   ctrlKey: boolean
   metaKey: boolean
   altKey: boolean
+  /** Where the key went (a text box is left alone); missing reads as the page. */
+  target?: EventTarget | null
   preventDefault(): void
+}
+
+/** Whether a key went to a box being typed in (the settings' save code), where only Esc is the game's. */
+function inTextField(e: KeyEventLike): boolean {
+  const tag = (e.target as { tagName?: unknown } | null | undefined)?.tagName
+  return tag === 'TEXTAREA' || tag === 'INPUT'
 }
 
 function isMoveKey(code: string): boolean {
@@ -151,7 +159,8 @@ export interface BoundKeyboard {
  * Listens for game keys on `target` (the window by default): move keys send their actions,
  * usually to `loop.input`; Esc calls `onPause` and the digits call `onDigit`, once per press
  * (auto-repeats and presses with Ctrl, Cmd or Alt are ignored, so Ctrl+1 still switches tabs).
- * Game keys never scroll the page or click a focused button.
+ * Game keys never scroll the page or click a focused button. In a text box only Esc is the
+ * game's: the rest type, and a held move key is still let go.
  */
 export function bindKeyboard(
   send: (action: InputAction) => void,
@@ -161,6 +170,7 @@ export function bindKeyboard(
   const keyboard = createKeyboard()
   const handler = (kind: 'down' | 'up') => (e: KeyEventLike) => {
     if (!isGameKey(e.code) || (kind === 'down' && modified(e))) return
+    if (kind === 'down' && e.code !== PAUSE_KEY && inTextField(e)) return
     e.preventDefault()
     const command = keyCommand(e.code)
     if (command === null) {

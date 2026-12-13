@@ -217,6 +217,25 @@ function bound(handlers?: KeyHandlers) {
 }
 
 describe('bindKeyboard', () => {
+  it('leaves keys typed into a text box alone, except Esc', () => {
+    const b = bound()
+    const box = { tagName: 'TEXTAREA' } as unknown as EventTarget
+    expect(b.fire('keydown', 'KeyW', { target: box }).prevented()).toBe(false)
+    expect(b.fire('keydown', 'Digit1', { target: box }).prevented()).toBe(false)
+    expect(b.fire('keydown', 'ArrowLeft', { target: box }).prevented()).toBe(false)
+    expect(b.sent).toEqual([])
+    expect(b.digits).toEqual([])
+    expect(b.fire('keydown', 'Escape', { target: box }).prevented()).toBe(true)
+    expect(b.pauses).toHaveLength(1)
+    // A move key held from before focus went to the box is still let go there.
+    b.fire('keydown', 'KeyD')
+    b.fire('keyup', 'KeyD', { target: box })
+    expect(b.sent).toEqual([
+      { type: 'move', vector: { x: 1, y: 0 } },
+      { type: 'move', vector: { x: 0, y: 0 } },
+    ])
+  })
+
   it('sends move actions and stops game keys scrolling, even on repeat', () => {
     const b = bound()
     expect(b.fire('keydown', 'ArrowRight').prevented()).toBe(true)
