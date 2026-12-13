@@ -1,5 +1,5 @@
-// The shared kit of props worn and held by the bobbleheads (bobblehead.ts): the bosses' looks now,
-// the playable characters' (task 5.3) and Hagy's hats (task 8.3) later. Each prop is drawn in the
+// The shared kit of props worn and held by the bobbleheads (bobblehead.ts): the bosses' looks, the
+// playable characters' (`CHARACTER_LOOKS`), and Hagy's hats (task 8.3) later. Each prop is drawn in the
 // bobblehead's own metres (bobblehead.ts sizes, before any figure scale) around one anchor of
 // `bobbleLayout`: the head's centre, the neck (the torso's top), the right hand, or the hips (the
 // torso's bottom). It is painted once per sheet scale into its own small canvas (like sprites.ts'
@@ -16,7 +16,10 @@
 // and the body's overlays: a team shirt (a white band and a badge), a uniform (a belt, pockets, a
 // badge), a suit (a white shirt's V, lapels and a pocket square), red swim shorts, royal swim
 // shorts and an evening dress (a sequinned gown to the floor). Overlays are painted in their own
-// colours over the body's shirt colour, so the same uniform fits any shirt.
+// colours over the body's shirt colour, so the same uniform fits any shirt. The referees' kit: the
+// linesman's red-and-yellow flag, the fourth official's board with its red and green numbers, and
+// the VAR referee's headset (a band, one ear cup and a mic at his mouth) and tablet (a replay with
+// its offside line).
 //
 // `BOSS_LOOKS` dresses the eight mini-bosses (the master plan's table): ראש הצועקים a scarf and a
 // giant megaphone; יו"ר האוהדים a team shirt and a flag; הדוד a suit and a tie on his head; הדי-ג׳יי
@@ -26,9 +29,14 @@
 // evening dress with a big hairdo, a handkerchief raised for the hora; הרמטכ״ל in a uniform with a
 // general's cap and ribbons; מלך החוף bare-chested in royal swim shorts, a crown and sunglasses.
 //
+// `CHARACTER_LOOKS` dresses the playable characters (game/characters.ts) in the player's yellow
+// shirt: Hagy bare (his hats come in task 8.3), the linesman with his flag, the fourth official with
+// his board, the VAR referee in his headset with his tablet.
+//
 // `propAnchor`, `propRect`, `figureRect`, `propMetrics`, `PROP_ART`'s boxes and `BOSS_LOOKS` are
 // pure and tested; painting touches the DOM and is checked in the dev server.
 
+import type { CharacterId } from '../game/characters.ts'
 import type { BossKindId } from '../game/types.ts'
 import { bobbleLayout, type BobbleEdge, type BobbleLayout, type DrawHead, type ScreenRect, drawBobblehead } from './bobblehead.ts'
 import type { ScreenPoint } from './camera.ts'
@@ -61,6 +69,10 @@ export type PropId =
   | 'shorts'
   | 'swim-shorts'
   | 'evening-dress'
+  | 'offside-flag'
+  | 'number-board'
+  | 'headset'
+  | 'tablet'
 
 /** Where on the bobblehead a prop is held: the head's centre, the torso's top, the right hand, the torso's bottom. */
 export type PropAnchor = 'head' | 'neck' | 'hand' | 'hips'
@@ -132,9 +144,9 @@ export function propMetrics(box: PropBox, ppm: number): PropMetrics {
 
 // ---------- The looks ----------
 
-/** A bobblehead boss's clothes and props. */
+/** A bobblehead's clothes and props: a boss's, or a playable character's (`CHARACTER_LOOKS`). */
 export interface BossLook {
-  /** The torso's colour under any overlay: a dark one, reading as trouble against the floor. */
+  /** The torso's colour under any overlay: a boss's is a dark one, reading as trouble against the floor. */
   readonly shirt: string
   /** An overlay on the body (shirt, uniform, suit, shorts), or none. */
   readonly body: PropId | null
@@ -168,6 +180,17 @@ export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>
   'bride-mother': { shirt: DRESS, body: 'evening-dress', head: 'hairdo', hand: 'handkerchief', extra: null },
   chief: { shirt: '#2c3a1a', body: 'uniform', head: 'general-cap', hand: null, extra: 'ribbons' },
   'beach-king': { shirt: '#a8613a', body: 'swim-shorts', head: 'crown', hand: null, extra: 'sunglasses' },
+}
+
+/** The players' shirt: yellow, the colour no shouter wears (Hagy's and every referee's alike). */
+export const PLAYER_SHIRT = '#ffd23f'
+
+/** Every playable character's look: the player's shirt, and each referee's own kit. */
+export const CHARACTER_LOOKS: Readonly<Record<CharacterId, BossLook>> = {
+  hagy: { shirt: PLAYER_SHIRT, body: null, head: null, hand: null, extra: null },
+  linesman: { shirt: PLAYER_SHIRT, body: null, head: null, hand: 'offside-flag', extra: null },
+  fourth: { shirt: PLAYER_SHIRT, body: null, head: null, hand: 'number-board', extra: null },
+  'var-ref': { shirt: PLAYER_SHIRT, body: null, head: 'headset', hand: 'tablet', extra: null },
 }
 
 // ---------- The art ----------
@@ -788,6 +811,132 @@ function paintEveningDress(ctx: Ctx): void {
   ctx.restore()
 }
 
+// The referees' kit.
+
+const OFFSIDE_RED = '#e5262b'
+const OFFSIDE_YELLOW = '#ffd23f'
+
+function paintOffsideFlag(ctx: Ctx): void {
+  // Held up and out: the pole from the hand, the cloth off its top, red and yellow in quarters.
+  const cloth = (c: Ctx) => {
+    c.beginPath()
+    c.moveTo(0.36, -0.86)
+    c.lineTo(0.8, -0.9)
+    c.lineTo(0.78, -0.56)
+    c.lineTo(0.24, -0.54)
+    c.closePath()
+  }
+  cloth(ctx)
+  finish(ctx, OFFSIDE_RED)
+  ctx.save()
+  cloth(ctx)
+  ctx.clip()
+  ctx.fillStyle = OFFSIDE_YELLOW
+  ctx.fillRect(0.2, -0.95, 0.32, 0.23)
+  ctx.fillRect(0.52, -0.72, 0.32, 0.23)
+  ctx.restore()
+  cloth(ctx)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = OUT
+  ctx.stroke()
+  capsule(ctx, 0.02, 0.06, 0.36, -0.86, 0.05, POLE)
+}
+
+const BOARD_CASE = '#2a2b33'
+const BOARD_SCREEN = '#0b0b10'
+const DIGIT_RED = '#ff3b3b'
+const DIGIT_GREEN = '#3bff6e'
+
+/** A seven-segment digit's lit segments (a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle). */
+const SEGMENTS: Readonly<Record<number, string>> = { 7: 'abc', 9: 'abcdfg' }
+
+function paintDigit(ctx: Ctx, digit: number, x: number, y: number, w: number, h: number, colour: string): void {
+  const t = 0.05
+  const half = h / 2
+  const rects: Record<string, readonly [number, number, number, number]> = {
+    a: [x, y, w, t],
+    b: [x + w - t, y, t, half],
+    c: [x + w - t, y + half, t, half],
+    d: [x, y + h - t, w, t],
+    e: [x, y + half, t, half],
+    f: [x, y, t, half],
+    g: [x, y + half - t / 2, w, t],
+  }
+  ctx.fillStyle = colour
+  for (const s of SEGMENTS[digit] ?? '') {
+    const [rx, ry, rw, rh] = rects[s]
+    ctx.fillRect(rx, ry, rw, rh)
+  }
+}
+
+function paintNumberBoard(ctx: Ctx): void {
+  // The fourth official's board held up by its handle: a player off in red, one on in green.
+  capsule(ctx, 0, 0.03, 0.18, -0.24, 0.07, BOARD_CASE)
+  box(ctx, 0.08, -0.66, 0.74, 0.44, 0.06, BOARD_CASE)
+  box(ctx, 0.12, -0.62, 0.66, 0.36, 0.03, BOARD_SCREEN, false)
+  paintDigit(ctx, 9, 0.17, -0.58, 0.2, 0.28, DIGIT_RED)
+  paintDigit(ctx, 7, 0.53, -0.58, 0.2, 0.28, DIGIT_GREEN)
+  ctx.fillStyle = BOARD_CASE
+  ctx.fillRect(0.44, -0.6, 0.02, 0.32)
+}
+
+const HEADSET = '#2b2d38'
+const HEADSET_CUP = '#3a3d4a'
+const HEADSET_LIGHT = '#3ad1ff'
+
+function paintHeadset(ctx: Ctx): void {
+  // A thin band over the head, a cup on the left ear, a pad on the right, the mic by his mouth.
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.arc(0, 0, 0.72, Math.PI + 0.45, -0.45)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.06 + OUT
+  ctx.stroke()
+  ctx.strokeStyle = HEADSET
+  ctx.lineWidth = 0.06 - OUT
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(-0.62, 0.12)
+  ctx.quadraticCurveTo(-0.55, 0.42, -0.26, 0.38)
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 0.035 + OUT
+  ctx.stroke()
+  ctx.strokeStyle = HEADSET
+  ctx.lineWidth = 0.035
+  ctx.stroke()
+  disc(ctx, -0.26, 0.38, 0.055, HEADSET)
+  ctx.beginPath()
+  ctx.ellipse(0.64, -0.02, 0.07, 0.15, 0, 0, Math.PI * 2)
+  finish(ctx, HEADSET_CUP)
+  ctx.beginPath()
+  ctx.ellipse(-0.64, -0.02, 0.11, 0.2, 0, 0, Math.PI * 2)
+  finish(ctx, HEADSET_CUP)
+  box(ctx, -0.67, -0.1, 0.06, 0.16, 0.03, HEADSET_LIGHT, false)
+}
+
+const TABLET = '#22232c'
+const PITCH = '#3f9e4d'
+const PITCH_LINE = 'rgba(255, 255, 255, 0.85)'
+const VAR_LINE = '#ff3b3b'
+const KIT_BLUE = '#3a86ff'
+
+function paintTablet(ctx: Ctx): void {
+  // Held by its bottom edge: a replay on a green pitch, two players and the red offside line.
+  box(ctx, 0.06, -0.46, 0.6, 0.42, 0.05, TABLET)
+  box(ctx, 0.11, -0.41, 0.5, 0.32, 0.02, PITCH, false)
+  ctx.lineCap = 'butt'
+  ctx.beginPath()
+  ctx.moveTo(0.11, -0.25)
+  ctx.lineTo(0.61, -0.25)
+  ctx.strokeStyle = PITCH_LINE
+  ctx.lineWidth = 0.02
+  ctx.stroke()
+  disc(ctx, 0.3, -0.31, 0.04, '#ffffff', false)
+  disc(ctx, 0.46, -0.19, 0.04, KIT_BLUE, false)
+  ctx.fillStyle = VAR_LINE
+  ctx.fillRect(0.4, -0.41, 0.025, 0.32)
+}
+
 /** Each prop's anchor, layer, reach (its art plus its outline) and painter. */
 export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   beret: { anchor: 'head', under: false, box: { left: 0.5, right: 0.74, up: 0.92, down: 0 }, paint: paintBeret },
@@ -814,6 +963,10 @@ export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   shorts: { anchor: 'hips', under: true, box: { left: 0.21, right: 0.21, up: 0.05, down: 0.2 }, paint: paintShorts },
   'swim-shorts': { anchor: 'hips', under: true, box: { left: 0.23, right: 0.23, up: 0.06, down: 0.22 }, paint: paintSwimShorts },
   'evening-dress': { anchor: 'hips', under: true, box: { left: 0.45, right: 0.45, up: 0.45, down: 0.36 }, paint: paintEveningDress },
+  'offside-flag': { anchor: 'hand', under: false, box: { left: 0.08, right: 0.86, up: 0.96, down: 0.12 }, paint: paintOffsideFlag },
+  'number-board': { anchor: 'hand', under: false, box: { left: 0.08, right: 0.86, up: 0.7, down: 0.1 }, paint: paintNumberBoard },
+  headset: { anchor: 'head', under: false, box: { left: 0.8, right: 0.76, up: 0.8, down: 0.48 }, paint: paintHeadset },
+  tablet: { anchor: 'hand', under: false, box: { left: 0.02, right: 0.7, up: 0.5, down: 0.02 }, paint: paintTablet },
 }
 
 // ---------- Painting and stamping ----------

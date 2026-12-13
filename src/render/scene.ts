@@ -45,7 +45,9 @@
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
 // the sheet's own pixel size, so the sprites stay crisp at any pixel ratio. Hagy is drawn above
 // the whole crowd as a bobblehead (bobblehead.ts, his face from hagy-face.ts by his mood), with a
-// dark outline and a light halo, so he reads in a packed street.
+// dark outline and a light halo, so he reads in a packed street. A run played as another character
+// (game/characters.ts) draws that referee instead: his own drawn face (or photo) under the same
+// mood layers, dressed in his kit (boss-props.ts `CHARACTER_LOOKS`).
 //
 // The "שקט" tokens are stamped from their sheets (sprites.ts) by size, every shadow first and then
 // every sign, so no shadow lies over a sign; a resting one bobs gently over its still shadow.
@@ -119,6 +121,7 @@ import {
   type ProjectilePool,
 } from '../game/projectiles.ts'
 import { choirAge } from '../game/choir.ts'
+import type { CharacterId } from '../game/characters.ts'
 import type { Run } from '../game/run.ts'
 import {
   BOSS_MARK_BLAST,
@@ -155,13 +158,12 @@ import { injuryRadius } from '../game/weapons/stopwatch.ts'
 import {
   bobbleLayout,
   circleHeadPath,
-  drawBobblehead,
   friendHead,
   type BobbleLayout,
   type DrawHead,
   type HeadPath,
 } from './bobblehead.ts'
-import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer, type BossLook } from './boss-props.ts'
+import { BOSS_LOOKS, CHARACTER_LOOKS, FIGURE_BOX, createLookDrawer, type BossLook } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
 import { createFloor } from './floor.ts'
@@ -493,8 +495,8 @@ const LOOT_REACH: SpriteBox = { ...LOOT_BOX, top: LOOT_BOX.top + TOKEN_BOB }
 
 /** Where the scene reads what isn't in the run. */
 export interface SceneOptions {
-  /** Hagy's photo once it has loaded, or `null` for the drawn face. */
-  readonly hagyPhoto?: () => HTMLImageElement | null
+  /** The played character's photo (Hagy's, or a referee's) once it has loaded, or `null` for his drawn face. */
+  readonly facePhoto?: (character: CharacterId) => HTMLImageElement | null
   /** Reduced motion: his steam stands still. */
   readonly calm?: () => boolean
   /** A boss's face photo once it has loaded, or `null` for the silhouette. */
@@ -503,7 +505,7 @@ export interface SceneOptions {
 
 export function createScene(options: SceneOptions = {}): GameScene {
   const floor = createFloor()
-  const drawHagy = createHagyDrawer(options.hagyPhoto ?? (() => null), options.calm ?? (() => false))
+  const drawHagy = createHagyDrawer(options.facePhoto ?? (() => null), options.calm ?? (() => false))
   const bossPhoto = options.bossPhoto ?? (() => null)
   const drawBosses = createBossDrawer(bossPhoto)
   const drawChoir = createChoirDrawer(() => bossPhoto('choir'))
@@ -775,7 +777,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawRageGlow(ctx, camera, run, still)
       drawHagiRipple(ctx, camera, run, still)
       drawLetters(ctx, camera, run, dpr)
-      drawHagy(ctx, camera, run)
+      drawHagy(ctx, camera, run, dpr)
       drawHagiTint(ctx, camera, run, still)
       drawRageEdges(ctx, camera, run, still)
     },
@@ -1700,8 +1702,6 @@ function cardInView(x: number, y: number, view: WorldRect): boolean {
 
 // ---------- Hagy ----------
 
-/** His shirt: yellow, the colour no shouter wears. */
-const HAGY_KIT = '#ffd23f'
 /** A light ring outside his dark outline, so he stands off dark shirts and the asphalt alike. */
 const HAGY_HALO = '#f4f2ea'
 /** In Hagy Mode the ring glows orange and doubles, so the rage reads at a glance. */
@@ -1711,17 +1711,26 @@ const HAGY_SHADOW = 'rgba(0, 0, 0, 0.3)'
 const HAGY_FEET_DROP = 0.15
 
 /**
- * Hagy's bobblehead at his place, his face by his mood, over a shadow, with a dark outline and a
- * light halo. While protected after a hit he blinks (`hagyFaint`), not once the run is over.
- * Made once per scene; `draw` fills the same look and edge every frame.
+ * Hagy's bobblehead at his place (or the run's character's, in his kit: `CHARACTER_LOOKS`), his face
+ * by his mood, over a shadow, with a dark outline and a light halo. While protected after a hit he
+ * blinks (`hagyFaint`), not once the run is over. Made once per scene; `draw` fills the same look
+ * and edge every frame.
  */
-function createHagyDrawer(photo: () => HTMLImageElement | null, calm: () => boolean) {
-  const look: { photo: HTMLImageElement | null; effects: readonly FaceEffect[]; time: Ms; calm: boolean } = {
+function createHagyDrawer(photo: (character: CharacterId) => HTMLImageElement | null, calm: () => boolean) {
+  const look: {
+    photo: HTMLImageElement | null
+    effects: readonly FaceEffect[]
+    time: Ms
+    calm: boolean
+    face: CharacterId
+  } = {
     photo: null,
     effects: MOOD_EFFECTS.calm,
     time: 0,
     calm: false,
+    face: 'hagy',
   }
+  const looks = createLookDrawer()
   const drawnPath: HeadPath = (ctx, head, radius) => hagyHeadPath(ctx, head, radius, false)
   const photoPath: HeadPath = (ctx, head, radius) => hagyHeadPath(ctx, head, radius, true)
   const edge: { ink: number; halo: number; haloColour: string; headPath: HeadPath } = {
@@ -1732,13 +1741,15 @@ function createHagyDrawer(photo: () => HTMLImageElement | null, calm: () => bool
   }
   const head = hagyHead(() => look)
 
-  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void => {
+  return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void => {
     const h = run.hagy
+    const character = run.config.character
     const scale = camera.scale
     const p = worldToScreen(camera, h)
     const feet = { x: p.x, y: p.y + HAGY_FEET_DROP * scale }
     const mood = moodFor({ level: run.level, raging: isRaging(run) })
-    look.photo = photo()
+    look.photo = photo(character)
+    look.face = character
     look.effects = MOOD_EFFECTS[mood]
     look.time = run.elapsed
     look.calm = calm()
@@ -1754,7 +1765,7 @@ function createHagyDrawer(photo: () => HTMLImageElement | null, calm: () => bool
     ctx.beginPath()
     ctx.ellipse(feet.x, feet.y, 0.45 * scale, 0.17 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
-    drawBobblehead(ctx, feet, scale, HAGY_KIT, head, edge)
+    looks.draw(ctx, feet, scale, dpr, CHARACTER_LOOKS[character], head, edge)
     ctx.restore()
   }
 }

@@ -1,7 +1,9 @@
 // Hagy's face on the canvas: his photo from content.ts, or a drawn face when there is no photo or
 // it won't load, with drawn effect layers on top (angry eyebrows, red face, steam, squint). The
 // layers are switched by his mood: calm at the start, angrier as he levels up, and the full rage
-// face in Hagy Mode. Ported from chagai3's `render/hagy-face.ts` (itself chagai2's SVG face redrawn
+// face in Hagy Mode. Each playable character (game/characters.ts) has a drawn face of his own
+// (`FACES`: skin, hair and extras such as glasses, a moustache or a beard) under the same layers, so
+// every one of them frowns, reddens, steams and squints by level the same way. Ported from chagai3's `render/hagy-face.ts` (itself chagai2's SVG face redrawn
 // in the same 100×100 box); the moods are new, the whistle is gone, and the lines are thicker so
 // the face reads at bobblehead size on a phone.
 //
@@ -9,6 +11,7 @@
 // Node. The drawing (`drawHagyFace`, `hagyHeadPath`) and `createPhoto` touch the DOM and are
 // checked in the dev server.
 
+import type { CharacterId } from '../game/characters.ts'
 import { HAGY_MOOD_LEVELS } from '../game/tuning.ts'
 import type { Ms } from '../game/types.ts'
 import { drawPhotoOval, type DrawHead } from './bobblehead.ts'
@@ -125,6 +128,8 @@ export interface HagyLook {
   readonly time: Ms
   /** Reduced motion: the steam stands still, partly risen, whatever the time. */
   readonly calm?: boolean
+  /** Whose drawn face (`FACES`) shows when there is no photo; Hagy's by default. */
+  readonly face?: CharacterId
 }
 
 type Ctx = CanvasRenderingContext2D
@@ -132,10 +137,6 @@ type Ctx = CanvasRenderingContext2D
 const COLORS = {
   ink: '#1d1d27',
   red: '#e5332a',
-  skin: '#f0c38e',
-  /** Redder than chagai3's, so `angry` stands apart from `annoyed` at bobblehead size. */
-  skinRed: '#ec6450',
-  hair: '#3b2a20',
   steam: '#ffffff',
   steamEdge: 'rgba(29, 29, 39, 0.55)',
 }
@@ -150,6 +151,7 @@ const LINE = {
   mouth: 4.5,
   nose: 2.8,
   steam: 1.6,
+  glasses: 3,
 }
 /** The open eyes' radius in the box. */
 const EYE_RADIUS = 5.5
@@ -159,9 +161,73 @@ const STEAM_PERIOD: Ms = 900
 /** Where in its cycle calm steam stands (a share of the cycle): about the puffs' drawn spots, where chagai2's still ones stay. */
 const STEAM_CALM_PHASE = 0.25
 
+/** Something drawn on a face over its features (under the mood's layers). */
+export type FaceExtra = 'glasses' | 'moustache' | 'beard'
+
+/** A character's drawn face: its colours, its hair (an SVG path in the face's 100×100 box) and extras. */
+export interface FaceArt {
+  readonly skin: string
+  /** The skin while red (`angry` and up): redder than the skin, so it reads at bobblehead size. */
+  readonly skinRed: string
+  /** The hair's colour, and the moustache's and beard's. */
+  readonly hair: string
+  /** Inside the drawn oval and its outline (the outline's top is at y 8). */
+  readonly hairPath: string
+  readonly extras: readonly FaceExtra[]
+}
+
+/**
+ * Every character's drawn face. Hagy's is chagai2's (his hair cap). The linesman: young, sandy
+ * spiky hair. The fourth official: bald on top with grey tufts over the ears, glasses and a grey
+ * moustache. The VAR referee: darker skin, a black flat-top and a chin beard.
+ */
+export const FACES: Readonly<Record<CharacterId, FaceArt>> = {
+  hagy: {
+    skin: '#f0c38e',
+    // Redder than chagai3's, so `angry` stands apart from `annoyed` at bobblehead size.
+    skinRed: '#ec6450',
+    hair: '#3b2a20',
+    hairPath: 'M11 48 Q10 8 50 8 Q90 8 89 48 Q80 22 50 22 Q20 22 11 48Z',
+    extras: [],
+  },
+  linesman: {
+    skin: '#f6d2a4',
+    skinRed: '#ef6a55',
+    hair: '#d39a32',
+    hairPath:
+      'M11 48 Q9 22 22 17 L27 12 L33 16 L39 9 L45 14 L50 7 L55 14 L61 9 L67 16 L73 12 L78 17 Q91 22 89 48 Q82 27 70 25 L64 20 L57 25 L50 20 L43 25 L36 20 L30 25 Q18 28 11 48Z',
+    extras: [],
+  },
+  fourth: {
+    skin: '#e9b98a',
+    skinRed: '#e8604a',
+    hair: '#8f9099',
+    hairPath: 'M11 52 Q9 30 23 22 Q17 36 21 50Z M89 52 Q91 30 77 22 Q83 36 79 50Z',
+    extras: ['glasses', 'moustache'],
+  },
+  'var-ref': {
+    skin: '#b07446',
+    skinRed: '#c4503c',
+    hair: '#17110d',
+    hairPath: 'M12 47 Q9 11 50 10 Q91 11 88 47 Q83 21 50 20 Q17 21 12 47Z',
+    extras: ['beard'],
+  },
+}
+
+/** The extras' paths in the face's 100×100 box. */
+const EXTRA_PATHS = {
+  glasses: 'M24 53 A11 10 0 1 0 46 53 A11 10 0 1 0 24 53 M54 53 A11 10 0 1 0 76 53 A11 10 0 1 0 54 53 M46 51 Q50 48 54 51',
+  moustache: 'M35 75 Q42 67 50 71 Q58 67 65 75 Q58 78 50 74 Q42 78 35 75Z',
+  beard: 'M28 79 Q30 96 50 96 Q70 96 72 79 Q67 91 50 91 Q33 91 28 79Z',
+} as const
+
 /** chagai2's SVG paths, in the face's 100×100 box. Made on first draw (Path2D is DOM only). */
 interface Shapes {
-  hair: Path2D
+  /** Each face's hair, by character. */
+  hair: Record<CharacterId, Path2D>
+  glasses: Path2D
+  moustache: Path2D
+  beard: Path2D
   browsCalm: Path2D
   nose: Path2D
   mouthCalm: Path2D
@@ -175,7 +241,15 @@ let shapes: Shapes | null = null
 
 function getShapes(): Shapes {
   shapes ??= {
-    hair: new Path2D('M11 48 Q10 8 50 8 Q90 8 89 48 Q80 22 50 22 Q20 22 11 48Z'),
+    hair: {
+      hagy: new Path2D(FACES.hagy.hairPath),
+      linesman: new Path2D(FACES.linesman.hairPath),
+      fourth: new Path2D(FACES.fourth.hairPath),
+      'var-ref': new Path2D(FACES['var-ref'].hairPath),
+    },
+    glasses: new Path2D(EXTRA_PATHS.glasses),
+    moustache: new Path2D(EXTRA_PATHS.moustache),
+    beard: new Path2D(EXTRA_PATHS.beard),
     browsCalm: new Path2D('M27 41 L42 43 M58 43 L73 41'),
     nose: new Path2D('M50 57 Q45 67 51 69'),
     mouthCalm: new Path2D('M37 79 Q50 86 63 79'),
@@ -231,7 +305,7 @@ export function hagyHeadPath(ctx: Ctx, head: ScreenPoint, radius: number, photo:
 }
 
 /**
- * Hagy's head, for `drawBobblehead`, reading `look` when it's called (so one drawer made once can
+ * The played character's head (Hagy's unless `look.face` says otherwise), for `drawBobblehead`, reading `look` when it's called (so one drawer made once can
  * follow a look that changes every frame).
  */
 export function hagyHead(look: () => HagyLook): DrawHead {
@@ -240,8 +314,9 @@ export function hagyHead(look: () => HagyLook): DrawHead {
 
 /**
  * His face with its centre at `head` and `radius` (CSS px) to the edge of the 100×100 box: the
- * photo in its own oval (`PHOTO_OVAL`, with a red wash) or the drawing (its calm brows, open eyes and
- * smile give way to the layers that replace them), then the effects, then steam over everything.
+ * photo in its own oval (`PHOTO_OVAL`, with a red wash) or the drawing of `look.face` (`FACES`; its
+ * calm brows, open eyes and smile give way to the layers that replace them, its extras over them),
+ * then the effects, then steam over everything.
  */
 export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: HagyLook): void {
   if (radius <= 0) return
@@ -277,7 +352,9 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
   ctx.lineJoin = 'round'
 
   if (look.photo === null) {
-    ctx.fillStyle = red ? COLORS.skinRed : COLORS.skin
+    const id = look.face ?? 'hagy'
+    const art = FACES[id]
+    ctx.fillStyle = red ? art.skinRed : art.skin
     ctx.strokeStyle = COLORS.ink
     ctx.lineWidth = LINE.edge
     ctx.beginPath()
@@ -290,8 +367,9 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
     ctx.ellipse(50, 53, 40, 43, 0, 0, Math.PI * 2)
     ctx.fill()
     ctx.stroke()
-    ctx.fillStyle = COLORS.hair
-    ctx.fill(s.hair)
+    ctx.fillStyle = art.hair
+    ctx.fill(s.hair[id])
+    if (art.extras.includes('beard')) ctx.fill(s.beard)
 
     ctx.fillStyle = COLORS.ink
     if (!brows) {
@@ -309,6 +387,16 @@ export function drawHagyFace(ctx: Ctx, head: ScreenPoint, radius: number, look: 
     ctx.stroke(brows ? s.mouthCross : s.mouthCalm)
     ctx.lineWidth = LINE.nose
     ctx.stroke(s.nose)
+    if (art.extras.includes('moustache')) {
+      ctx.fillStyle = art.hair
+      ctx.fill(s.moustache)
+      ctx.lineWidth = LINE.edge / 2
+      ctx.stroke(s.moustache)
+    }
+    if (art.extras.includes('glasses')) {
+      ctx.lineWidth = LINE.glasses
+      ctx.stroke(s.glasses)
+    }
   }
 
   ctx.strokeStyle = COLORS.ink

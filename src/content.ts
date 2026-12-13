@@ -4,11 +4,12 @@
 //
 // Consent first: a face photo goes into `public/img/` (and so into the public repo and its
 // history) only once that person has agreed. Until then leave the path `null`: the game draws a
-// face (Hagy) or a silhouette (a boss) instead and is complete without any photo. The same goes
-// for a voice clip in `public/sounds/voices/`: until that person agrees, leave their slot out; the
-// game plays a generic sound (or nothing) instead.
+// face (Hagy, or a playable referee) or a silhouette (a boss) instead and is complete without any
+// photo. The same goes for a voice clip in `public/sounds/voices/`: until that person agrees, leave
+// their slot out; the game plays a generic sound (or nothing) instead.
 
 import type { VoicePack } from './audio.ts'
+import type { CharacterId } from './game/characters.ts'
 import type {
   DailyTwistId,
   EvolvedWeaponId,
@@ -39,6 +40,35 @@ export interface BossContent {
    */
   readonly photo: string | null
 }
+
+/** A playable character's name, as shown on the places screen's character row. */
+export interface CharacterName {
+  /** Short: one line on a 320 px phone, about 14 letters at most. */
+  readonly name: string
+}
+
+/**
+ * A playable referee (game/characters.ts): drawn by the game until the group gives him a friend's
+ * face and voice, each only once that friend has agreed (see the note at the top).
+ */
+export interface CharacterContent extends CharacterName {
+  /**
+   * His face photo, a path under `public/` such as `'img/dani.jpg'`, or `null` for his drawn face
+   * (render/hagy-face.ts `FACES`). Crop it like Hagy's (`hagyPhoto`); the angry brows, squint, red
+   * and steam are drawn on top of it. If the file is missing or won't load, his drawn face is shown.
+   */
+  readonly photo: string | null
+  /**
+   * His own voice clips, by sound slot, as in `voices` (such as `rage: 'dani-hagay.m4a'`): played
+   * instead of the group's in a run played as him. Empty until he agrees to a clip.
+   */
+  readonly voices: VoicePack
+}
+
+/** The playable characters' words: Hagy's name (his photo and clips are `hagyPhoto` and `voices`), and each referee's. */
+export type CharactersContent = { readonly hagy: CharacterName } & Readonly<
+  Record<Exclude<CharacterId, 'hagy'>, CharacterContent>
+>
 
 /**
  * A place's words on the places screen (ui/places.ts) and the result screen (ui/screens.ts).
@@ -207,6 +237,8 @@ export interface Content {
    * head) on the street, `bride-mother` in the hall, `chief` in the base, `beach-king` on the beach.
    */
   bosses: BossContent[]
+  /** The playable characters, by id (game/characters.ts): their names, and the referees' photos and voices. */
+  characters: CharactersContent
   /** The places, by id, in the order they open (game/places.ts). */
   places: Record<PlaceId, PlaceText>
   /**
@@ -249,6 +281,12 @@ export const CONTENT: Content = {
     { id: 'chief', name: 'הרמטכ״ל', photo: null },
     { id: 'beach-king', name: 'מלך החוף', photo: null },
   ],
+  characters: {
+    hagy: { name: 'חאגאי' },
+    linesman: { name: 'הקוון', photo: null, voices: {} },
+    fourth: { name: 'השופט הרביעי', photo: null, voices: {} },
+    'var-ref': { name: 'שופט ה-VAR', photo: null, voices: {} },
+  },
   places: {
     street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!', silenced: 'המקהלה השתתקה.' },
     hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!', silenced: 'אמא של הכלה השתתקה.' },

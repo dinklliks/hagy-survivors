@@ -1,5 +1,6 @@
-// The score card: a canvas picture of a finished run to send through the share sheet, with Hagy's
-// face at his final anger level (his photo, or the drawn face, from hagy-face.ts), win or loss, the
+// The score card: a canvas picture of a finished run to send through the share sheet, with the
+// played character's face (Hagy's, or a referee's) at his final anger level (his photo, or his drawn
+// face, from hagy-face.ts), win or loss, the
 // place (or the daily game's day), the run's time, the weapons that evolved and the site address. Ported from chagai2's
 // `share-card.ts`: its pitch, stars and SVG face are gone, the face is the game's own canvas face,
 // and the words are this game's (`resultView`'s titles, the place's name, the evolved forms' card
@@ -8,9 +9,10 @@
 //
 // `cardView` and `cardAddress` are pure (result in, text out) so tests run in plain Node; `drawCard`
 // paints a view on any 2D context, and `drawCardFile` turns it into a PNG file (both DOM, checked
-// in the dev server). Hagy's photo is the one main.ts already loads (`createPhoto(...).image()`).
+// in the dev server). The photo is the one main.ts already loads for the character (`createPhoto(...).image()`).
 
 import { CONTENT, type PlaceText } from '../content.ts'
+import type { CharacterId } from '../game/characters.ts'
 import type { DailyRun, EvolvedWeaponId, MergedWeaponId, PlaceId, RunResult } from '../game/types.ts'
 import type { ExtraRecord } from '../progress/records.ts'
 import { dayLabel } from '../share.ts'
@@ -29,6 +31,8 @@ export const CARD_WEAPONS_PER_ROW = 3
 /** What the card reads from a run's result (a `RunResult` will do). */
 export type CardResult = Pick<RunResult, 'won' | 'place' | 'extra' | 'elapsed' | 'level' | 'weapons'> & {
   readonly daily?: DailyRun | null
+  /** Who was played (the run's `config.character`); Hagy when left out. */
+  readonly character?: CharacterId
 }
 
 /** The words the card takes from content.ts (passed in by tests). */
@@ -68,6 +72,8 @@ export interface CardView {
   weapons: string[]
   /** His face's mood: by his level at the end (`moodFor`, no Hagy Mode). */
   mood: Mood
+  /** Whose face: the character played. */
+  face: CharacterId
   /** The golden form (a win, or an extra-time record), else the red one. */
   golden: boolean
   /** The site address without `https://`, drawn left to right. */
@@ -110,6 +116,7 @@ export function cardView(
     bigLabel,
     weapons: result.weapons.map((id) => formName(id, words)).filter((name) => name !== null),
     mood: moodFor({ level, raging: false }),
+    face: result.character ?? 'hagy',
     golden: screen.won || screen.record,
     address: cardAddress(url),
   }
@@ -168,8 +175,8 @@ function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
 }
 
 /**
- * Paint the card on `ctx` (`CARD_WIDTH` by `CARD_HEIGHT`). `photo` is Hagy's loaded photo, or
- * `null` for the drawn face.
+ * Paint the card on `ctx` (`CARD_WIDTH` by `CARD_HEIGHT`). `photo` is the played character's loaded
+ * photo (`view.face`'s), or `null` for his drawn face.
  */
 export function drawCard(ctx: CanvasRenderingContext2D, view: CardView, photo: HTMLImageElement | null): void {
   drawStreet(ctx)
@@ -187,7 +194,7 @@ export function drawCard(ctx: CanvasRenderingContext2D, view: CardView, photo: H
   ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)'
   ctx.stroke()
   ctx.restore()
-  drawHagyFace(ctx, head, radius, { photo, effects: MOOD_EFFECTS[view.mood], time: 0, calm: true })
+  drawHagyFace(ctx, head, radius, { photo, effects: MOOD_EFFECTS[view.mood], time: 0, calm: true, face: view.face })
 
   // The result on a dark panel, edged in its form's colour.
   const panelTop = 620

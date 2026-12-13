@@ -59,7 +59,7 @@
 // (freeze.ts) while the particles, numbers and drawing go on; never under reduced motion.
 
 import './style.css'
-import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from './audio.ts'
+import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot, type VoicePack } from './audio.ts'
 import { createDebugPanel, createFpsMeter, debugFlags, debugText, fillCrowd } from './debug.ts'
 import { bossHealthShare, shownBoss } from './game/bosses.ts'
 import { isFinal, liveCount } from './game/enemies.ts'
@@ -70,7 +70,7 @@ import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
 import { dailyConfig, dayKey, daySeed } from './game/daily.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
-import { withCharacter } from './game/characters.ts'
+import { CHARACTER_IDS, withCharacter, type CharacterId } from './game/characters.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
@@ -234,14 +234,27 @@ const loop = createLoop(
 )
 
 const canvas = createCanvas()
-// Hagy's photo, if content.ts names one; the street is redrawn once it loads (it may be standing still).
-const hagyPhoto = createPhoto(photoUrl(CONTENT.hagyPhoto, import.meta.env.BASE_URL), () => draw())
+/** The face photo content.ts names for `id` (Hagy's `hagyPhoto`, or a referee's own), or `null`. */
+function facePhotoPath(id: CharacterId): string | null {
+  return id === 'hagy' ? CONTENT.hagyPhoto : CONTENT.characters[id].photo
+}
+
+/** The voice clips for a run played as `id`: the group's, with a referee's own over them. */
+function voicesFor(id: CharacterId): VoicePack {
+  return id === 'hagy' ? CONTENT.voices : { ...CONTENT.voices, ...CONTENT.characters[id].voices }
+}
+
+// Each character's photo, for those content.ts names one; the street is redrawn once it loads (it may be standing still).
+const facePhotos = new Map(
+  CHARACTER_IDS.map((id) => [id, createPhoto(photoUrl(facePhotoPath(id), import.meta.env.BASE_URL), () => draw())]),
+)
+const facePhoto = (id: CharacterId) => facePhotos.get(id)?.image() ?? null
 // The bosses' photos, by kind, for those content.ts names one.
 const bossPhotos = new Map(
   CONTENT.bosses.map((b) => [b.id, createPhoto(photoUrl(b.photo, import.meta.env.BASE_URL), () => draw())]),
 )
 const scene = createScene({
-  hagyPhoto: () => hagyPhoto.image(),
+  facePhoto,
   calm: () => reducedMotion.matches,
   bossPhoto: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null,
 })
@@ -341,7 +354,7 @@ function endRun(result: RunResult): void {
   screens.setStreak(result.daily === null ? 0 : dailyStreak(settled.save.daily, result.daily.day))
   screens.setEarned(settled.earned)
   screens.setBank(settled.save.coins)
-  prepareShare(result, settled.record)
+  prepareShare(result, settled.record, run.config.character)
   syncInstall()
   loop.stop()
 }
@@ -360,12 +373,12 @@ let sharing = false
  * screen opens so it is ready by the time the share button is tapped (until then the tap copies
  * the text line). Laptops only ever copy, so they draw no card.
  */
-function prepareShare(result: RunResult, record: ExtraRecord | null): void {
+function prepareShare(result: RunResult, record: ExtraRecord | null, character: CharacterId): void {
   const content: ShareContent = { text: shareText(shareResultOf(result, record), siteAddress), file: null }
   shareContent = content
   if (!isTouchDevice()) return
   // A card finished after the next run's result only fills its own, stale, content.
-  void drawCardFile(cardView(result, siteAddress, record), hagyPhoto.image()).then((file) => {
+  void drawCardFile(cardView({ ...result, character }, siteAddress, record), facePhoto(character)).then((file) => {
     content.file = file
   })
 }
@@ -434,6 +447,8 @@ function sideways(): boolean {
 function startRun(next: () => Run = () => newRun()): void {
   if (sideways()) return
   run = next()
+  // A referee's own clips (if content.ts names any) play in a run as him; the group's otherwise.
+  audio.loadVoices(voicesFor(run.config.character))
   freezeLeft = 0
   clearParticles(particles)
   draw()

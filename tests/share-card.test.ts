@@ -54,6 +54,7 @@ describe('cardView', () => {
       bigLabel: 'החזיק באולם עד רמה 4',
       weapons: [],
       mood: 'annoyed',
+      face: 'hagy',
       golden: false,
       address: 'example.github.io/hagy',
     })
