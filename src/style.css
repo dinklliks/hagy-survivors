@@ -3283,7 +3283,7 @@ body {
   line-height: 1.35;
 }
 
-/* The sound switch: yellow when on, plain when off. */
+/* The switches (sound, damage numbers): yellow when on, plain when off. */
 .settings-sound {
   min-width: 88px;
   min-height: 44px;

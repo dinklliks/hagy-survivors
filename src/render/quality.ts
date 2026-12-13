@@ -6,13 +6,15 @@
 // second (an iPhone in Low Power Mode) at the full crowd: it loses only the particles.
 //
 // `effectsFor` turns the particle level, and the player's `prefers-reduced-motion`, into what the
-// effects do: fewer and slower particles, a softer tint, and no screen shake.
+// effects do: fewer and slower particles, a softer tint, and no screen shake. The level also caps
+// the damage numbers on the street (DAMAGE_NUMBER_CAPS); reduced motion doesn't change that cap.
 //
 // Pure apart from the `Quality` it changes in place (once per frame, allocating nothing): main
 // feeds it each frame's time (the loop's clamped step) and reads the media query.
 
 import type { RunLimits } from '../game/run.ts'
 import {
+  DAMAGE_NUMBER_CAPS,
   ENEMY_CAP_STEPS,
   QUALITY_CAP_SLOW_FRAME,
   QUALITY_SLOW_FRAME,
@@ -120,6 +122,8 @@ export interface Effects {
   readonly flash: number
   /** A burst's screen shake is this times its own size (0: none). */
   readonly shake: number
+  /** Damage numbers on the street at once, at most (render/damage-numbers.ts). */
+  readonly numbers: number
 }
 
 const LEVEL_SHARE: Readonly<Record<ParticleLevel, number>> = {
@@ -135,13 +139,14 @@ const CALM = { particles: 0.3, speed: 0.4, flash: 0.5, shake: 0 }
 /** Every level's effects, made once, so a frame's lookup allocates nothing. */
 const TABLE: Readonly<Record<ParticleLevel, readonly [Effects, Effects]>> = (() => {
   const table = {} as Record<ParticleLevel, readonly [Effects, Effects]>
-  for (const level of PARTICLE_LEVELS) {
+  PARTICLE_LEVELS.forEach((level, i) => {
     const share = LEVEL_SHARE[level]
+    const numbers = DAMAGE_NUMBER_CAPS[i]
     table[level] = [
-      { particles: share, speed: 1, flash: 1, shake: 1 },
-      { particles: Math.min(share, CALM.particles), speed: CALM.speed, flash: CALM.flash, shake: CALM.shake },
+      { particles: share, speed: 1, flash: 1, shake: 1, numbers },
+      { particles: Math.min(share, CALM.particles), speed: CALM.speed, flash: CALM.flash, shake: CALM.shake, numbers },
     ]
-  }
+  })
   return table
 })()
 

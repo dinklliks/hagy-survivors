@@ -25,7 +25,7 @@
 // is saved and every new run starts with it alone. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
 // created with the bought levels folded into its config (`applyUpgrades`). Their gear chip opens the
-// settings (ui/settings.ts): sound, and the save code (progress/savecode.ts) to copy, or to paste
+// settings (ui/settings.ts): sound, the damage numbers, and the save code (progress/savecode.ts) to copy, or to paste
 // back, which replaces the save only when the code is whole, ours and not newer. The result screen's
 // share button (share.ts) sends the score card (render/share-card.ts, drawn on a touch device as
 // soon as the run is settled, so the tap never waits) through the phone's share sheet, or copies
@@ -44,6 +44,8 @@
 // screen shake for the big ones; as many as the frame-time monitor (quality.ts) allows, which also
 // lowers the crowd's cap passed to `step` on a phone that can't keep up, and calmer under reduced
 // motion. When the run ends, its last bursts (The Choir going down) play out under the result.
+// While the player's switch is on (a device setting, like the mute), each step's weapon hits put up
+// damage numbers (render/damage-numbers.ts) over the particles, as many as the same level allows.
 
 import './style.css'
 import { chantGain, chantOn, createAudio, slotsForStep, type OneShotSlot } from './audio.ts'
@@ -75,6 +77,15 @@ import {
   stepParticles,
 } from './render/particles.ts'
 import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
+import {
+  clearDamageNumbers,
+  createDamageNumbers,
+  drawDamageNumbers,
+  feedDamageEvents,
+  loadNumbersOn,
+  saveNumbersOn,
+  stepDamageNumbers,
+} from './render/damage-numbers.ts'
 import { createScene } from './render/scene.ts'
 import { cardView, drawCardFile } from './render/share-card.ts'
 import { settleRun } from './progress/economy.ts'
@@ -122,6 +133,9 @@ const particles = createParticles()
 const quality = createQuality()
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
 const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
+/** The damage numbers' pool (made once per page), and the player's switch for them. */
+const damageNumbers = createDamageNumbers()
+let numbersOn = loadNumbersOn(defaultStorage())
 
 /** The place picked last (the street before any pick): the next run goes there. */
 let place: PlaceId = 'street'
@@ -162,6 +176,8 @@ const loop = createLoop(
     observeFrame(quality, dt)
     stepParticles(particles, dt)
     emitEvents(particles, events, run, effects())
+    stepDamageNumbers(damageNumbers, dt)
+    if (numbersOn) feedDamageEvents(damageNumbers, events, effects().numbers)
     draw()
     if (debug !== null) {
       const fps = fpsMeter.frame(performance.now())
@@ -210,7 +226,13 @@ const screens = createScreens({
   onUpdate: acceptUpdate,
   onInstall: install,
 })
-const settings = createSettings({ onCopy: copyCode, onRestore: restoreCode, onMute: toggleMute, onClose: closeSettings })
+const settings = createSettings({
+  onCopy: copyCode,
+  onRestore: restoreCode,
+  onMute: toggleMute,
+  onNumbers: toggleNumbers,
+  onClose: closeSettings,
+})
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
 const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
@@ -236,10 +258,11 @@ app.append(
 
 // ---------- Drawing ----------
 
-/** Made once, so a frame allocates no closure; it always draws the current run, particles on top. */
+/** Made once, so a frame allocates no closure; it always draws the current run, particles and numbers on top. */
 const drawScene: Scene = (ctx, camera) => {
   scene.draw(ctx, camera, run)
   drawParticles(ctx, camera, particles)
+  drawDamageNumbers(ctx, camera, damageNumbers, reducedMotion.matches)
 }
 /** The point the camera follows (Hagy, pushed by the screen shake), reused every frame. */
 const focus = { x: 0, y: 0 }
@@ -517,12 +540,12 @@ function closeShop(): void {
 /** Over the start or result screen, which stops taking taps and keys until it closes. */
 function openSettings(): void {
   screens.el.inert = true
-  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted()))
+  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn))
 }
 
 /** The save code to the clipboard; where that's refused, the code is selected for a long press. */
 function copyCode(): void {
-  const view = settingsView(loadSave(defaultStorage()), audio.isMuted())
+  const view = settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn)
   void copyText(view.code).then((copied) => {
     if (!settings.isOpen()) return
     settings.show({ ...view, note: copyNote(copied) })
@@ -535,7 +558,7 @@ function restoreCode(code: string): void {
   const restored = restoreSave(defaultStorage(), code)
   const save = loadSave(defaultStorage())
   if (restored.ok) settings.clearRestore()
-  settings.show(settingsView(save, audio.isMuted(), restoreNote(restored)))
+  settings.show(settingsView(save, audio.isMuted(), restoreNote(restored), numbersOn))
   screens.setBank(save.coins)
   syncInstall()
 }
@@ -543,6 +566,14 @@ function restoreCode(code: string): void {
 function closeSettings(): void {
   screens.el.inert = false
   settings.show(null)
+}
+
+/** The damage numbers on or off, kept on this device; off takes any still up off the street. */
+function toggleNumbers(): void {
+  numbersOn = !numbersOn
+  saveNumbersOn(numbersOn, defaultStorage())
+  if (!numbersOn) clearDamageNumbers(damageNumbers)
+  settings.setNumbers(numbersOn)
 }
 
 // ---------- Sound ----------

@@ -1040,6 +1040,27 @@ export const PARTICLE_FLASH_TIME: Ms = 450
 /** A screen shake dies away over this long, in ms (reduced motion: no shake). */
 export const SHAKE_TIME: Ms = 320
 
+// ---------- Damage numbers (render/damage-numbers.ts) ----------
+
+/** Damage numbers on the street at once, at most: the pool's size (the cap at particle level high). */
+export const DAMAGE_NUMBERS_MAX = 30
+/** The numbers' cap at each particle level, best first (high, medium, low, off). */
+export const DAMAGE_NUMBER_CAPS: readonly number[] = [DAMAGE_NUMBERS_MAX, 20, 12, 12]
+/** How long a number stays up, rising and fading, in ms. */
+export const DAMAGE_NUMBER_TIME: Ms = 600
+/** How far a number rises over its time, in metres (reduced motion: none, it fades in place). */
+export const DAMAGE_NUMBER_RISE = 0.8
+/** How high over the shouter's ground point a number starts, in metres. */
+export const DAMAGE_NUMBER_LIFT = 0.7
+/** A number starts up to this far left or right of the hit, in metres, so a stack of hits stays readable. */
+export const DAMAGE_NUMBER_SPREAD = 0.25
+/** A plain number's height, in metres (the view is always VIEW_WIDTH across). */
+export const DAMAGE_NUMBER_SIZE = 0.42
+/** A critical hit's number is this times the size (and yellow). */
+export const DAMAGE_NUMBER_CRIT_SIZE = 1.6
+/** Whole numbers below this have their text made once and kept; bigger ones are made when they show. */
+export const DAMAGE_NUMBER_TEXT_CACHE = 1000
+
 // ---------- Debug (?debug, ?stress) ----------
 
 /** The `?debug` panel's frames-per-second reading is the average over this long. */

@@ -1,4 +1,4 @@
-// Settings: sound on or off, and the save code (progress/savecode.ts). Reached from the start and
+// Settings: sound on or off, the damage numbers on or off, and the save code (progress/savecode.ts). Reached from the start and
 // result screens (the gear chip beside the mute button); "חזרה" or Esc goes back. The save code is
 // shown in a box with "העתקה" (copied to the clipboard; where that's refused, the code is selected
 // so a long press copies it). Under it, "שחזור" takes a pasted code and replaces the progress on
@@ -10,7 +10,7 @@
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `settingsView`, `restoreNote`, `copyNote` and `copyText` are pure
 // (or take a fake clipboard) for tests; `createSettings` touches the DOM and is checked in the dev
-// server. Buttons only call back; main.ts copies, restores and mutes.
+// server. Buttons only call back; main.ts copies, restores, mutes and switches the numbers.
 
 import { isTouchDevice } from '../device.ts'
 import type { Save } from '../progress/save.ts'
@@ -26,6 +26,8 @@ export interface SettingsView {
   /** The save code for the progress on this device now. */
   readonly code: string
   readonly muted: boolean
+  /** Whether the damage numbers show (render/damage-numbers.ts). */
+  readonly numbers: boolean
   readonly note: SettingsNote | null
 }
 
@@ -53,9 +55,14 @@ export function copyNote(copied: boolean): SettingsNote {
     : { text: 'לא הצלחנו להעתיק. לחצו לחיצה ארוכה על הקוד והעתיקו', tone: 'error' }
 }
 
-/** The settings for a save and the mute setting. */
-export function settingsView(save: Save, muted: boolean, note: SettingsNote | null = null): SettingsView {
-  return { code: encodeSave(save), muted, note }
+/** The settings for a save, the mute setting and the damage-numbers switch. */
+export function settingsView(
+  save: Save,
+  muted: boolean,
+  note: SettingsNote | null = null,
+  numbers: boolean = true,
+): SettingsView {
+  return { code: encodeSave(save), muted, numbers, note }
 }
 
 /** The part of the Clipboard API used here (lets tests pass a fake). */
@@ -87,6 +94,8 @@ export interface SettingsHandlers {
   onRestore(code: string): void
   /** The sound button. */
   onMute(): void
+  /** The damage numbers' button. */
+  onNumbers(): void
   /** "חזרה": back to the screen it came from. */
   onClose(): void
 }
@@ -98,6 +107,8 @@ export interface SettingsScreen {
   show(view: SettingsView | null): void
   /** Show the sound button as on or off. */
   setMuted(muted: boolean): void
+  /** Show the damage numbers' button as on or off. */
+  setNumbers(on: boolean): void
   /** Select the code in its box, for a long press to copy it when the clipboard refused. */
   selectCode(): void
   /** Empty the box a code is pasted into (after a restore went through). */
@@ -120,6 +131,10 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
         <span class="settings-label">צלילים</span>
         <button type="button" class="settings-sound" aria-pressed="false">פועלים</button>
       </div>
+      <div class="settings-row">
+        <span class="settings-label">מספרי פגיעה</span>
+        <button type="button" class="settings-sound settings-numbers" aria-pressed="true">מוצגים</button>
+      </div>
       <div class="settings-block">
         <h3 class="settings-label">קוד שמירה</h3>
         <p class="settings-text">כל ההתקדמות בשורה אחת. שמרו אותה כדי להמשיך בטלפון אחר.</p>
@@ -136,7 +151,8 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
       <p class="settings-address">${ADDRESS_NOTE}</p>
       <button type="button" class="screen-button settings-close">${BACK_ICON}<span>חזרה</span></button>
     </section>`
-  const sound = el.querySelector<HTMLButtonElement>('.settings-sound')!
+  const sound = el.querySelector<HTMLButtonElement>('.settings-sound:not(.settings-numbers)')!
+  const numbers = el.querySelector<HTMLButtonElement>('.settings-numbers')!
   const code = el.querySelector<HTMLTextAreaElement>('.settings-code')!
   const paste = el.querySelector<HTMLTextAreaElement>('.settings-paste')!
   const note = el.querySelector<HTMLParagraphElement>('.settings-note')!
@@ -146,6 +162,7 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
     if (!(e.target instanceof HTMLTextAreaElement)) e.preventDefault()
   })
   sound.addEventListener('click', () => handlers.onMute())
+  numbers.addEventListener('click', () => handlers.onNumbers())
   el.querySelector('.settings-copy')!.addEventListener('click', () => handlers.onCopy())
   el.querySelector('.settings-restore')!.addEventListener('click', () => handlers.onRestore(paste.value))
   close.addEventListener('click', () => handlers.onClose())
@@ -153,6 +170,10 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
   const setMuted = (muted: boolean) => {
     sound.setAttribute('aria-pressed', String(!muted))
     sound.textContent = muted ? 'כבויים' : 'פועלים'
+  }
+  const setNumbers = (on: boolean) => {
+    numbers.setAttribute('aria-pressed', String(on))
+    numbers.textContent = on ? 'מוצגים' : 'כבויים'
   }
 
   /** Where focus was when the layer opened, to give it back on close. */
@@ -175,6 +196,7 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
       }
       code.value = view.code
       setMuted(view.muted)
+      setNumbers(view.numbers)
       note.hidden = view.note === null
       note.textContent = view.note?.text ?? ''
       note.classList.toggle('error', view.note?.tone === 'error')
@@ -183,6 +205,7 @@ export function createSettings(handlers: SettingsHandlers, touch: () => boolean 
       if (opening && !touch()) close.focus({ preventScroll: true })
     },
     setMuted,
+    setNumbers,
     selectCode() {
       code.focus({ preventScroll: true })
       code.select()
