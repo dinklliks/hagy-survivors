@@ -7,7 +7,7 @@
 // reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found, chests opened).
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
-// (shouts.ts) and a letter of The Choir's rings. A fans' bus that goes down splits into its fans
+// (shouts.ts), a letter of The Choir's rings and a boss's attack (boss-moves.ts). A fans' bus that goes down splits into its fans
 // (bus.ts). At health 0
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
@@ -17,6 +17,7 @@
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
 
+import { stepBossMoves, takeBossHurt } from './boss-moves.ts'
 import { BOSS_TUNING, createBossState, stepBosses, type BossState, type BossTuning } from './bosses.ts'
 import { splitFallen } from './bus.ts'
 import { CHEST_TUNING, closeChest, type ChestTuning } from './chest.ts'
@@ -402,6 +403,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     }
     // After the hits, so a boss that just went down is noticed before its slot is reused.
     const arrived = stepBosses(run)
+    // The bosses' twists (boss-moves.ts): their attacks, stuns and weak moments.
+    stepBossMoves(run, ms)
     // Then the buses that went down bring out their fans (into slots the bosses no longer need).
     splitFallen(run)
     stepChoir(run, ms, arrived)
@@ -478,10 +481,11 @@ function pickUpXp(run: Run, ms: Ms): void {
 }
 
 /**
- * Counts down Hagy's protection. The megaphone people's shouts go on (shouts.ts) and The Choir's
- * letters touching him burst, whatever happens. In Hagy Mode nothing hurts him. Otherwise, once the
+ * Counts down Hagy's protection. The megaphone people's shouts go on (shouts.ts), The Choir's
+ * letters touching him burst and the bosses' attacks since the last look are taken
+ * (boss-moves.ts), whatever happens. In Hagy Mode nothing hurts him. Otherwise, once the
  * protection is gone, the hardest hit on him (a shouter's touch, a shout that caught him this
- * step, or a letter's) costs its damage (one hit per protection window, however many
+ * step, a letter's or a boss's attack) costs its damage (one hit per protection window, however many
  * press on him), starts the protection again and sends `hurt`. At health 0 a revive left brings
  * him back (revive.ts, `revive` sent); without one the run is over: `run.result` is set and
  * `runOver` sent.
@@ -491,8 +495,9 @@ function hurtHagy(run: Run, ms: Ms): void {
   hagy.protection = Math.max(0, hagy.protection - ms)
   const shout = stepShouts(run, ms)
   const letters = burstLetters(run)
+  const attack = takeBossHurt(run)
   if (hagy.protection > 0 || run.rageLeft > 0) return
-  const damage = Math.max(touchDamage(run, config.crowd.kinds), shout, letters)
+  const damage = Math.max(touchDamage(run, config.crowd.kinds), shout, letters, attack)
   if (damage <= 0) return
   hagy.health = Math.max(0, hagy.health - damage)
   hagy.protection = run.stats.hagy.protection
@@ -580,12 +585,15 @@ export function runDigest(run: Run): string {
     run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, run.boss.tracked, '|',
   ]
   const tracked = run.boss.arrival
-  for (let i = 0; i < tracked.length; i++) if (tracked[i] > 0) parts.push(i, tracked[i])
-  parts.push('|')
+  const bs = run.boss
+  for (let i = 0; i < tracked.length; i++) {
+    if (tracked[i] > 0) parts.push(i, tracked[i], bs.move[i], bs.phase[i], bs.timer[i], bs.tx[i], bs.ty[i])
+  }
+  parts.push(bs.hurt, '|')
   const e = run.enemies
   for (let i = 0; i < e.capacity; i++) {
     if (e.alive[i] === 1) {
-      parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i])
+      parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i], e.stun[i], e.vulnerable[i])
       parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i])
     }
   }

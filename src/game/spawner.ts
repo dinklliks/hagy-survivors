@@ -141,7 +141,8 @@ const SPLIT_ANGLE = 2.399963229728653
  * Moves the crowd for `dt` ms around Hagy at (`hx`, `hy`) with body radius `hagyRadius`:
  * 1. each shouter walks straight at him at its kind's speed (a share of it while slowed, the slow
  *    counting down), stopping once it presses into him; while `frozen` (the "חגי" calm) only bosses
- *    walk, everyone else stands still; one winding up a shout (shouts.ts) stands still too;
+ *    walk, everyone else stands still; one winding up a shout (shouts.ts) stands still too, and so
+ *    does a stunned one (`stun`, a boss's twist); `stun` and `vulnerable` count down here;
  * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly;
  * 3. one left far behind is moved to the far side of the spawn rectangle.
  * The pushes use `grid` as last rebuilt (the frame before), so the caller rebuilds it after this,
@@ -159,13 +160,18 @@ export function moveCrowd(
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
-  const { x, y, alive, kind, slow, shoutLeft } = pool
+  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable } = pool
   const kinds = tuning.kinds
 
-  // 1. Walk at Hagy.
+  // 1. Walk at Hagy (a twist's weak moment and stun count down whatever else holds it).
   for (let i = 0; i < pool.capacity; i++) {
     if (alive[i] === 0) continue
     const stats = kinds[kind[i]]
+    if (vulnerable[i] > 0) vulnerable[i] = Math.max(0, vulnerable[i] - dt)
+    if (stun[i] > 0) {
+      stun[i] = Math.max(0, stun[i] - dt)
+      continue
+    }
     if ((frozen && !stats.boss) || shoutLeft[i] > 0) continue
     let speed = stats.speed
     if (slow[i] > 0) {

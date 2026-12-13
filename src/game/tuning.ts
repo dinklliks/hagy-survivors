@@ -2,6 +2,7 @@
 // All times are in ms, all distances in metres. Later tasks add their numbers to this file.
 
 import type {
+  BossMoves,
   BossSpec,
   CardLevel,
   EnemyKindTuning,
@@ -324,6 +325,16 @@ export const BEACH_BOSSES: readonly BossSpec[] = [
 export const BOSS_WARNING: Ms = 3000
 /** As drawn: one step of a boss's heavy stomp, in ms (reduced motion: it glides). */
 export const BOSS_STEP_PERIOD: Ms = 380
+/**
+ * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). Empty until the
+ * twists (tasks 2.6–2.9) add theirs, so every fight is still today's.
+ */
+export const BOSS_MOVES: BossMoves = {}
+/**
+ * A boss's weak moment (its pool slot's `vulnerable`, set by a twist): the weapons' hits do this
+ * many times their damage (a critical hit's doubling comes on top). Hagy Mode's chunk doesn't.
+ */
+export const VULNERABLE_SCALE = 2
 
 // ---------- Extra time ----------
 // The endless mode of a place already won (places.ts `extraConfig`): no Choir. Past the place's

@@ -7,6 +7,7 @@ import { LOOT_CHEST, liveLoot } from '../src/game/loot.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
+  BOSS_MOVES,
   BOSS_WARNING,
   CHOIR_AHEAD,
   CHOIR_AT,
@@ -66,7 +67,7 @@ describe('the schedule', () => {
       { kind: 'mini-boss-2', at: MINI_BOSS_2_AT },
       { kind: 'choir', at: CHOIR_AT, ahead: CHOIR_AHEAD },
     ])
-    expect(BOSS_TUNING).toEqual({ schedule: STREET_BOSSES, warning: BOSS_WARNING })
+    expect(BOSS_TUNING).toEqual({ schedule: STREET_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES })
     expect(RUN_CONFIG.bosses).toBe(BOSS_TUNING)
   })
 

@@ -30,6 +30,13 @@ export interface EnemyPool {
   readonly xp: Float64Array
   /** ms it still walks slowed (a boss after Hagy Mode); counted down as the crowd moves. */
   readonly slow: Float64Array
+  /** ms it stands still (a boss's twist, boss-moves.ts): `moveCrowd` doesn't walk it, and counts it down. */
+  readonly stun: Float64Array
+  /**
+   * ms of its weak moment left (a boss's twist, boss-moves.ts): the weapons' hits do
+   * VULNERABLE_SCALE times their damage (hits.ts `weaponHit`); counted down as the crowd moves.
+   */
+  readonly vulnerable: Float64Array
   /** A shouting kind's (shouts.ts): ms until it may aim its next shout; counts down while it isn't winding up. */
   readonly shoutIn: Float64Array
   /** ms of its shout's wind-up left (its cone on the ground, standing still); 0 while it isn't winding up. */
@@ -68,6 +75,8 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     flash: new Float64Array(capacity),
     xp: new Float64Array(capacity),
     slow: new Float64Array(capacity),
+    stun: new Float64Array(capacity),
+    vulnerable: new Float64Array(capacity),
     shoutIn: new Float64Array(capacity),
     shoutLeft: new Float64Array(capacity),
     shoutDir: new Float64Array(capacity),
@@ -116,6 +125,8 @@ export function spawnEnemy(
   pool.flash[i] = 0
   pool.xp[i] = stats.xp
   pool.slow[i] = 0
+  pool.stun[i] = 0
+  pool.vulnerable[i] = 0
   pool.shoutIn[i] = stats.shout?.every ?? 0
   pool.shoutLeft[i] = 0
   pool.shoutDir[i] = NaN

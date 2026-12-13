@@ -210,7 +210,8 @@ export function resolveSlot(
  * sounds as `xp`; a chest with its reel sounds `reel` (the reel spinning; main plays `jackpot` when
  * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
  * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode; the hits list is
- * silent, its step sounds through `kills`).
+ * silent, its step sounds through `kills`; a boss's move and its weak moment are silent until
+ * their sound task).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -245,6 +246,8 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':
+    case 'bossMove':
+    case 'bossExposed':
     case 'magnet':
     case 'hits':
       return null

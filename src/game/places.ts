@@ -43,6 +43,7 @@ import {
   BEACH_FOODS,
   BEACH_OBJECT_KINDS,
   BEACH_WAVES,
+  BOSS_MOVES,
   BOSS_WARNING,
   EXTRA_BOSS_REPEAT,
   HALL_BOSSES,
@@ -93,7 +94,7 @@ export const HALL: Place = {
   id: 'hall',
   floor: 'hall',
   waves: HALL_WAVES,
-  bosses: { schedule: HALL_BOSSES, warning: BOSS_WARNING },
+  bosses: { schedule: HALL_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES },
   choir: {
     ...CHOIR_TUNING,
     ringEvery: HALL_CHOIR_RING_EVERY,
@@ -116,7 +117,7 @@ export const BASE: Place = {
   id: 'base',
   floor: 'base',
   waves: BASE_WAVES,
-  bosses: { schedule: BASE_BOSSES, warning: BOSS_WARNING },
+  bosses: { schedule: BASE_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES },
   choir: {
     ...CHOIR_TUNING,
     ringEvery: BASE_CHOIR_RING_EVERY,
@@ -141,7 +142,7 @@ export const BEACH: Place = {
   id: 'beach',
   floor: 'beach',
   waves: BEACH_WAVES,
-  bosses: { schedule: BEACH_BOSSES, warning: BOSS_WARNING },
+  bosses: { schedule: BEACH_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES },
   choir: {
     ...CHOIR_TUNING,
     ringEvery: BEACH_CHOIR_RING_EVERY,
@@ -192,11 +193,11 @@ export function placeConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG
  */
 export function extraConfig(place: Place | PlaceId, base: RunConfig = RUN_CONFIG): RunConfig {
   const config = placeConfig(place, base)
-  const { schedule, warning } = config.bosses
+  const { schedule, warning, moves } = config.bosses
   return {
     ...config,
     extra: true,
     crowd: { ...config.crowd, growth: EXTRA_GROWTH },
-    bosses: { schedule: schedule.filter((b) => !isFinal(config.crowd.kinds, b.kind)), warning, repeat: EXTRA_BOSS_REPEAT },
+    bosses: { schedule: schedule.filter((b) => !isFinal(config.crowd.kinds, b.kind)), warning, repeat: EXTRA_BOSS_REPEAT, moves },
   }
 }

@@ -15,8 +15,8 @@
 import { spawnEnemy } from './enemies.ts'
 import { LOOT_CHEST, placeLoot } from './loot.ts'
 import type { Run } from './run.ts'
-import { BOSS_WARNING, ENEMY_POOL_SIZE, STREET_BOSSES } from './tuning.ts'
-import type { BossKindId, BossSpec, GameEvent, Ms } from './types.ts'
+import { BOSS_MOVES, BOSS_WARNING, ENEMY_POOL_SIZE, STREET_BOSSES } from './tuning.ts'
+import type { BossKindId, BossMoves, BossSpec, GameEvent, Ms } from './types.ts'
 
 /** A place's bosses and their warning (`RunConfig.bosses`), so places can pass their own. */
 export interface BossTuning {
@@ -29,9 +29,11 @@ export interface BossTuning {
    * is spec n mod length at its `at` plus `repeat` × the rounds before). Unset or 0: once.
    */
   readonly repeat?: Ms
+  /** The bosses' twists by kind (boss-moves.ts). Unset: none, as `NO_MOVES`. */
+  readonly moves?: BossMoves
 }
 
-export const BOSS_TUNING: BossTuning = { schedule: STREET_BOSSES, warning: BOSS_WARNING }
+export const BOSS_TUNING: BossTuning = { schedule: STREET_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES }
 
 /** No bosses (tests that run a long time without one). */
 export const NO_BOSSES: BossTuning = { schedule: [], warning: BOSS_WARNING }
@@ -53,11 +55,48 @@ export interface BossState {
   readonly arrival: Int32Array
   /** How many slots of `arrival` are not 0 (so a run with no boss up skips the scan). */
   tracked: number
+  // Each tracked boss's twist (boss-moves.ts), one entry per pool slot, all 0 for an untracked slot
+  // (cleared when a boss arrives there and when it is forgotten).
+  /** 0 between moves; otherwise which of its kind's moves is under way (the move's own numbering, from 1). */
+  readonly move: Uint8Array
+  /** Where the move under way is (the move's own numbering). */
+  readonly phase: Uint8Array
+  /** ms left: until its next move between moves (its kind's `first` at arrival), else in this phase. */
+  readonly timer: Float64Array
+  /** The move's aim on the ground, in metres (where its warning shows). */
+  readonly tx: Float64Array
+  readonly ty: Float64Array
+  /**
+   * The most damage a boss's move dealt Hagy since his hurt last looked (run.ts `hurtHagy` takes it
+   * into its hardest-hit choice and sets it back to 0).
+   */
+  hurt: number
 }
 
 /** `capacity`: the enemy pool's slot count. */
 export function createBossState(capacity: number = ENEMY_POOL_SIZE): BossState {
-  return { next: 0, warned: false, slot: -1, arrival: new Int32Array(capacity), tracked: 0 }
+  return {
+    next: 0,
+    warned: false,
+    slot: -1,
+    arrival: new Int32Array(capacity),
+    tracked: 0,
+    move: new Uint8Array(capacity),
+    phase: new Uint8Array(capacity),
+    timer: new Float64Array(capacity),
+    tx: new Float64Array(capacity),
+    ty: new Float64Array(capacity),
+    hurt: 0,
+  }
+}
+
+/** Clears slot `i`'s twist state: no move under way, its timer at `timer`. */
+function resetMove(state: BossState, i: number, timer: Ms): void {
+  state.move[i] = 0
+  state.phase[i] = 0
+  state.timer[i] = timer
+  state.tx[i] = 0
+  state.ty[i] = 0
 }
 
 /**
@@ -85,10 +124,11 @@ function latestBoss(state: BossState): number {
  * The bosses' turn, after this step's hits (so a boss that went down is noticed before its slot
  * can be handed to a new shouter): every tracked boss found dead is forgotten, with a `bossDown`
  * event where it fell, in slot order, counted in `run.bossesBeaten`, and a chest laid there (none for The Choir, whose fall ends
- * the run before this turn; checked by kind all the same); if the shown one went, the bar moves to the latest arrival
+ * the run before this turn; checked by kind all the same), its twist's state cleared with it; if the shown one went, the bar moves to the latest arrival
  * still up. The next one's warning goes out `warning` ms before its time; at its time it appears
  * straight up the street from Hagy, on the
- * spawn rectangle's top edge (or its spec's `ahead` metres up), with its kind's full health. It
+ * spawn rectangle's top edge (or its spec's `ahead` metres up), with its kind's full health (and
+ * its twist's first move its kind's `first` away). It
  * comes whatever the cap (the pool keeps slots above ENEMY_CAP for bosses); a pool with no free
  * slot at all tries again next step. Returns the slot of a boss that arrived this step, or -1
  * (choir.ts starts The Choir's fight from it).
@@ -114,6 +154,8 @@ export function stepBosses(run: Run): number {
       }
       state.arrival[i] = 0
       state.tracked--
+      // A move it was in the middle of goes with it.
+      resetMove(state, i, 0)
       gone = true
     }
     if (gone) state.slot = latestBoss(state)
@@ -137,6 +179,7 @@ export function stepBosses(run: Run): number {
   state.next++
   state.arrival[slot] = state.next
   state.tracked++
+  resetMove(state, slot, tuning.moves?.[spec.kind]?.first ?? 0)
   state.slot = slot
   state.warned = false
   return slot

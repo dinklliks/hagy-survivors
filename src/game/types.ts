@@ -127,6 +127,40 @@ export interface BossSpec {
   readonly ahead?: number
 }
 
+/**
+ * A boss's signature move (boss-moves.ts): the attack or call a mini-boss's twist makes. The
+ * twists (tasks 2.6–2.9) give them their steps: the head shouter's wide `cone`, the fans' chairman's
+ * `fan-ring`, the uncle's dance `spin`, the DJ's speakers' `beat`, the sergeant major's `march`,
+ * the commander's `strike` circles, the lifeguard's `rescue` ring and his tower `climb`, and the
+ * matkot champion's `ball`.
+ */
+export type BossMoveId =
+  | 'cone'
+  | 'fan-ring'
+  | 'spin'
+  | 'beat'
+  | 'march'
+  | 'strike'
+  | 'rescue'
+  | 'climb'
+  | 'ball'
+
+/**
+ * One boss kind's twist (`RunConfig.bosses.moves`, by kind): which move it makes, when the first
+ * comes and how often the next. The twists widen this with their own numbers (all in tuning.ts).
+ */
+export interface BossMoveTuning {
+  /** The move (its step in boss-moves.ts). */
+  readonly move: BossMoveId
+  /** ms from the boss's arrival to its first move. */
+  readonly first: Ms
+  /** ms from one move to the next. */
+  readonly every: Ms
+}
+
+/** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */
+export type BossMoves = { readonly [K in BossKindId]?: BossMoveTuning }
+
 // ---------- Places ----------
 
 /**
@@ -481,6 +515,16 @@ export type GameEvent =
    * step that wins the run, right before `runOver`. One made per boss, never per frame.
    */
   | { type: 'bossDown'; boss: BossKindId; x: number; y: number }
+  /**
+   * Boss `boss` makes move `move` (one per attack or call, never per frame), aimed at (`x`, `y`)
+   * on the ground (where its warning shows), for the warning effects and sounds (no banner).
+   */
+  | { type: 'bossMove'; boss: BossKindId; move: BossMoveId; x: number; y: number }
+  /**
+   * A twist opened boss `boss`'s weak moment: it takes double damage from the weapons for a while
+   * (its pool slot's `vulnerable`). One made per weak moment.
+   */
+  | { type: 'bossExposed'; boss: BossKindId }
   /**
    * A weapon (or Hagy Mode's clear) broke street object `object` standing at (`x`, `y`), its
    * ground point, and it left `drop` there. No kill: it adds nothing to the kills, the rage or the
