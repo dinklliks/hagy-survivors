@@ -12,7 +12,7 @@
 // place's mini-bosses only and it comes round again every `repeat` (`bossTime`), with no end.
 // Nothing here allocates per frame (an event is made once per boss).
 
-import { spawnEnemy } from './enemies.ts'
+import { releaseGuards, spawnEnemy } from './enemies.ts'
 import { LOOT_CHEST, placeLoot } from './loot.ts'
 import type { Run } from './run.ts'
 import { BOSS_MOVES, BOSS_WARNING, ENEMY_POOL_SIZE, STREET_BOSSES } from './tuning.ts'
@@ -154,8 +154,9 @@ export function stepBosses(run: Run): number {
       }
       state.arrival[i] = 0
       state.tracked--
-      // A move it was in the middle of goes with it.
+      // A move it was in the middle of goes with it, and its guard ring goes back to the crowd.
       resetMove(state, i, 0)
+      releaseGuards(pool, i)
       gone = true
     }
     if (gone) state.slot = latestBoss(state)

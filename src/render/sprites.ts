@@ -8,7 +8,9 @@
 // - scooter rider: low and wide on a cyan kick scooter, a lime helmet, a violet hoodie, speed lines;
 // - megaphone person: big and tall, a green shirt, a raised fist, a white-and-red megaphone with
 //   shout rings;
-// - fan: a tangerine jersey with a white stripe, face paint, a striped scarf held up over the head;
+// - fan: a tangerine jersey with a white stripe, face paint, a striped scarf held up over the head
+//   (a fan on יו"ר האוהדים's guard ring wears his colours: a purple jersey, a white stripe and gold
+//   face paint; its own sheet, `guardFan`);
 // - the fans' bus: a tangerine minibus in the same colours, fans' heads in its windows, a scarf
 //   flying from its roof (so its fans read as having come out of it).
 // Every shape has a dark outline, so they stand off the grey street. Nobody is yellow: that's
@@ -374,8 +376,30 @@ const FAN_STRIPE = '#fff8ef'
 const FAN_SHORTS = '#14213d'
 const FAN_HAIR = '#2b1d14'
 const FAN_PAINT = '#f77f00'
+/** A guard-ring fan: the fans' chairman's colours (his flag's purple, white, his badge's gold). */
+const GUARD_JERSEY = '#7b3fb0'
+const GUARD_STRIPE = '#f1faee'
+const GUARD_PAINT = '#e8b923'
+
+/** The fan's colours: jersey (and scarf), stripe, face paint. */
+interface FanColours {
+  readonly jersey: string
+  readonly stripe: string
+  readonly paint: string
+}
+
+const FAN_COLOURS: FanColours = { jersey: FAN_JERSEY, stripe: FAN_STRIPE, paint: FAN_PAINT }
+const GUARD_FAN_COLOURS: FanColours = { jersey: GUARD_JERSEY, stripe: GUARD_STRIPE, paint: GUARD_PAINT }
 
 function paintFan(ctx: Ctx, step: Step): void {
+  paintFanIn(ctx, step, FAN_COLOURS)
+}
+
+function paintGuardFan(ctx: Ctx, step: Step): void {
+  paintFanIn(ctx, step, GUARD_FAN_COLOURS)
+}
+
+function paintFanIn(ctx: Ctx, step: Step, colours: FanColours): void {
   const b = step === 1 ? -0.035 : 0
   const backLift = step === 0 ? 0 : -0.07
   const frontLift = step === 0 ? -0.07 : 0
@@ -388,10 +412,10 @@ function paintFan(ctx: Ctx, step: Step): void {
   const tilt = step === 0 ? 0.08 : -0.08
   const sl = [-0.36, -1.47 + b - tilt]
   const sr = [0.38, -1.47 + b + tilt]
-  capsule(ctx, -0.17, -0.92 + b, sl[0], sl[1], 0.1, FAN_JERSEY)
-  capsule(ctx, 0.17, -0.92 + b, sr[0], sr[1], 0.1, FAN_JERSEY)
-  capsule(ctx, sl[0], sl[1] - 0.02, sr[0], sr[1] - 0.02, 0.12, FAN_STRIPE)
-  stroke(ctx, 0.05, FAN_JERSEY, () => {
+  capsule(ctx, -0.17, -0.92 + b, sl[0], sl[1], 0.1, colours.jersey)
+  capsule(ctx, 0.17, -0.92 + b, sr[0], sr[1], 0.1, colours.jersey)
+  capsule(ctx, sl[0], sl[1] - 0.02, sr[0], sr[1] - 0.02, 0.12, colours.stripe)
+  stroke(ctx, 0.05, colours.jersey, () => {
     for (const t of [0.2, 0.5, 0.8]) {
       const cx = sl[0] + (sr[0] - sl[0]) * t
       const cy = sl[1] + (sr[1] - sl[1]) * t - 0.02
@@ -403,8 +427,8 @@ function paintFan(ctx: Ctx, step: Step): void {
   disc(ctx, sr[0], sr[1], 0.065, FAN_SKIN)
   // Shorts, then the jersey with its stripe.
   box(ctx, -0.21, -0.52 + b, 0.42, 0.16, 0.05, FAN_SHORTS)
-  box(ctx, -0.24, -0.96 + b, 0.48, 0.5, 0.12, FAN_JERSEY)
-  ctx.fillStyle = FAN_STRIPE
+  box(ctx, -0.24, -0.96 + b, 0.48, 0.5, 0.12, colours.jersey)
+  ctx.fillStyle = colours.stripe
   ctx.fillRect(-0.04, -0.94 + b, 0.08, 0.46)
   // Head, hair, painted cheeks, a wide-open chant.
   const hy = -1.13 + b
@@ -412,7 +436,7 @@ function paintFan(ctx: Ctx, step: Step): void {
   dome(ctx, 0.01, hy - 0.04, 0.21, FAN_HAIR)
   disc(ctx, 0.06, hy + 0.03, 0.03, INK, false)
   disc(ctx, 0.16, hy + 0.03, 0.03, INK, false)
-  ctx.fillStyle = FAN_PAINT
+  ctx.fillStyle = colours.paint
   ctx.fillRect(-0.04, hy + 0.06, 0.06, 0.04)
   ctx.fillRect(0.17, hy + 0.06, 0.06, 0.04)
   oval(ctx, 0.13, hy + 0.13, 0.055, 0.05, MOUTH)
@@ -499,13 +523,19 @@ export interface SpriteSheet {
   readonly ppm: number
 }
 
+/** Every kind's sheet, and the guard-ring fan's (a fan in the fans' chairman's colours). */
+export type ShouterSheets = Readonly<Record<ShouterKindId, SpriteSheet>> & { readonly guardFan: SpriteSheet }
+
 export interface Sprites {
   /** The sheets painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
-  at(ppm: number): Readonly<Record<ShouterKindId, SpriteSheet>>
+  at(ppm: number): ShouterSheets
 }
 
+/** The guard-ring fan: the fan's shape and box in the chairman's colours. */
+const GUARD_FAN_ART: KindArt = { ...ART.fan, body: paintGuardFan }
+
 export function createSprites(): Sprites {
-  let sheets: Record<ShouterKindId, SpriteSheet> | null = null
+  let sheets: ShouterSheets | null = null
   let painted = 0
   return {
     at(ppm) {
@@ -516,6 +546,7 @@ export function createSprites(): Sprites {
           megaphone: paintSheet(ART.megaphone, ppm),
           fan: paintSheet(ART.fan, ppm),
           bus: paintSheet(ART.bus, ppm),
+          guardFan: paintSheet(GUARD_FAN_ART, ppm),
         }
         painted = ppm
       }

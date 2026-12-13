@@ -37,6 +37,21 @@ export interface EnemyPool {
    * VULNERABLE_SCALE times their damage (hits.ts `weaponHit`); counted down as the crowd moves.
    */
   readonly vulnerable: Float64Array
+  /**
+   * A guard (a boss's guard ring, boss-moves.ts): the slot of the boss it guards plus one, 0 for
+   * none. `moveCrowd` keeps a guard on its ring spot (`guardAngle`, `guardRadius` round the boss)
+   * instead of walking it at Hagy.
+   */
+  readonly guard: Int16Array
+  /** A guard's place on its ring, in radians (the ring's turn moves it). */
+  readonly guardAngle: Float64Array
+  /** A guard's ring radius round its boss's centre, in metres. */
+  readonly guardRadius: Float64Array
+  /**
+   * A boss's: how many of its guards stood at the last count (boss-moves.ts). While above 0 the
+   * weapons' hits do GUARDED_SCALE of their damage (hits.ts `weaponHit`).
+   */
+  readonly guardedBy: Uint8Array
   /** A shouting kind's (shouts.ts): ms until it may aim its next shout; counts down while it isn't winding up. */
   readonly shoutIn: Float64Array
   /** ms of its shout's wind-up left (its cone on the ground, standing still); 0 while it isn't winding up. */
@@ -77,6 +92,10 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     slow: new Float64Array(capacity),
     stun: new Float64Array(capacity),
     vulnerable: new Float64Array(capacity),
+    guard: new Int16Array(capacity),
+    guardAngle: new Float64Array(capacity),
+    guardRadius: new Float64Array(capacity),
+    guardedBy: new Uint8Array(capacity),
     shoutIn: new Float64Array(capacity),
     shoutLeft: new Float64Array(capacity),
     shoutDir: new Float64Array(capacity),
@@ -127,6 +146,10 @@ export function spawnEnemy(
   pool.slow[i] = 0
   pool.stun[i] = 0
   pool.vulnerable[i] = 0
+  pool.guard[i] = 0
+  pool.guardAngle[i] = 0
+  pool.guardRadius[i] = 0
+  pool.guardedBy[i] = 0
   pool.shoutIn[i] = stats.shout?.every ?? 0
   pool.shoutLeft[i] = 0
   pool.shoutDir[i] = NaN
@@ -143,6 +166,19 @@ export function killEnemy(pool: EnemyPool, i: number): boolean {
   pool.alive[i] = 0
   pool.free[pool.freeCount++] = i
   return true
+}
+
+/**
+ * The boss in slot `boss` is gone (or forgotten): every guard of its ring goes back to the crowd
+ * (walking at Hagy as usual), and the slot guards nothing. Scans the pool: call it once per fall,
+ * never per frame.
+ */
+export function releaseGuards(pool: EnemyPool, boss: number): void {
+  const mark = boss + 1
+  for (let i = 0; i < pool.capacity; i++) {
+    if (pool.guard[i] === mark) pool.guard[i] = 0
+  }
+  pool.guardedBy[boss] = 0
 }
 
 /** How many shouters are alive. */

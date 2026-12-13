@@ -25,6 +25,10 @@
 // final forms, every shouter left on the street flies into it (into The Choir's head, or a
 // bobblehead final's face: `gatherLift`), from where it stood, speeding up and shrinking (calm:
 // they fade where they stood).
+// The bosses' twists (boss-moves.ts): ראש הצועקים's wide shout shows as a megaphone person's cone at
+// his reach; a stunned boss has gold stars circling over its head (still, calm); in its weak moment
+// (double damage) its halo turns gold and glows wider; the fans on יו"ר האוהדים's guard ring wear
+// his colours (sprites.ts `guardFan`).
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -129,7 +133,15 @@ import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
 import { levelOf, type OwnedWeapon } from '../game/weapons.ts'
 import { saunaRadius } from '../game/weapons/steam.ts'
-import { bobbleLayout, circleHeadPath, drawBobblehead, friendHead, type DrawHead, type HeadPath } from './bobblehead.ts'
+import {
+  bobbleLayout,
+  circleHeadPath,
+  drawBobblehead,
+  friendHead,
+  type BobbleLayout,
+  type DrawHead,
+  type HeadPath,
+} from './bobblehead.ts'
 import { BOSS_LOOKS, FIGURE_BOX, createLookDrawer } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
@@ -468,7 +480,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const hx = run.hagy.x
-    const { x, y, alive, kind, flash } = pool
+    const { x, y, alive, kind, flash, guard } = pool
 
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
@@ -476,7 +488,8 @@ export function createScene(options: SceneOptions = {}): GameScene {
       const ey = y[i]
       const k = kind[i]
       if (bossOf[k] || !shouterVisible(ex, ey, view, REACH)) continue
-      const sheet = sheetOf[k]
+      // A guard-ring fan wears its boss's colours.
+      const sheet = guard[i] > 0 && kinds[k].id === 'fan' ? sheets.guardFan : sheetOf[k]
       const m = sheet.metrics
       const right = faceRight(facing[i] === 1, hx - ex, FACING_DEAD_BAND)
       facing[i] = right ? 1 : 0
@@ -1268,14 +1281,16 @@ const SHOUT_RIM = 'rgba(255, 70, 80, 0.75)'
 const SHOUT_BLAST_FILL = '255, 244, 236'
 
 /**
- * Every shout in view (shouts.ts): while one winds up, its whole cone faintly with its rim, filling
- * in from its point toward the end as the shout comes (full as it goes off), so a player sees
- * where and when; as it goes off, a white-hot flash over the cone. Drawn over the crowd, so a
- * cone never hides in it, and true to the shout's reach (no squash).
+ * Every shout in view (shouts.ts), and ראש הצועקים's wide one (boss-moves.ts `cone`, at his
+ * size): while one winds up, its whole cone faintly with its rim, filling in from its point toward
+ * the end as the shout comes (full as it goes off), so a player sees where and when; as it goes
+ * off, a white-hot flash over the cone. Drawn over the crowd, so a cone never hides in it, and true
+ * to the shout's reach (no squash).
  */
 function drawShouts(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): void {
   const pool = run.enemies
   const kinds = run.config.crowd.kinds
+  const moves = run.config.bosses.moves
   const view = viewRect(camera)
   const scale = camera.scale
   const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
@@ -1283,20 +1298,34 @@ function drawShouts(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): vo
   const { x, y, alive, kind, shoutIn, shoutLeft, shoutDir } = pool
   for (let i = 0; i < pool.capacity; i++) {
     if (alive[i] === 0) continue
-    const shout = kinds[kind[i]].shout
-    if (shout === undefined) continue
     const dir = shoutDir[i]
     if (dir !== dir) continue // NaN: it has never aimed
-    const fill = shoutWindup(shoutLeft[i], shout.windup)
-    const blast = shoutLeft[i] > 0 ? 0 : shoutBlast(shout.every - shoutIn[i])
+    const stats = kinds[kind[i]]
+    let reach: number
+    let half: number
+    let fill: number
+    let blast: number
+    const shout = stats.shout
+    if (shout !== undefined) {
+      reach = shout.range
+      half = shout.arc / 2
+      fill = shoutWindup(shoutLeft[i], shout.windup)
+      blast = shoutLeft[i] > 0 ? 0 : shoutBlast(shout.every - shoutIn[i])
+    } else {
+      // A boss's wide shout: its wind-up in `shoutLeft`, its next one its timer away.
+      const move = stats.boss ? moves?.[stats.id as BossKindId] : undefined
+      if (move?.move !== 'cone') continue
+      reach = move.range
+      half = move.arc / 2
+      fill = shoutWindup(shoutLeft[i], move.windup)
+      blast = shoutLeft[i] > 0 || run.boss.move[i] !== 0 ? 0 : shoutBlast(move.every - run.boss.timer[i])
+    }
     if (fill === 0 && blast === 0) continue
-    const reach = shout.range
     if (x[i] + reach < view.minX || x[i] - reach > view.maxX) continue
     if (y[i] + reach < view.minY || y[i] - reach > view.maxY) continue
     const sx = ox + x[i] * scale
     const sy = oy + y[i] * scale
     const r = reach * scale
-    const half = shout.arc / 2
     ctx.save()
     if (blast > 0) {
       cone(ctx, sx, sy, r, dir, half)
@@ -1334,6 +1363,14 @@ const BOBBLE_HEAD_CENTRE = -bobbleLayout({ x: 0, y: 0 }, 1).head.y
 /** The glowing ring outside its dark outline; white for a moment after a hit. */
 const BOSS_HALO = '#ff3d2e'
 const BOSS_HIT_HALO = '#ffffff'
+/** Its weak moment (a twist exposed it: double damage): the halo turns gold and glows wider. */
+const BOSS_WEAK_HALO = '#ffd23f'
+/** A stunned boss's stars circling over its head: gold with a dark outline. */
+const STUN_STAR = '#ffe066'
+const STUN_STAR_INK = '#1b1b1f'
+/** How many stars circle a stunned boss's head, and one turn of theirs, in ms. */
+const STUN_STARS = 3
+const STUN_STAR_PERIOD: Ms = 1100
 const BOSS_SHADOW = 'rgba(0, 0, 0, 0.4)'
 /** The danger ring on the ground, the size of its body: a see-through red fill and a stronger rim. */
 const BOSS_RING_FILL = 'rgba(255, 45, 35, 0.2)'
@@ -1391,7 +1428,7 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
     const scale = camera.scale
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
-    const { x, y, alive, kind, flash } = pool
+    const { x, y, alive, kind, flash, stun, vulnerable } = pool
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
       const stats = kinds[kind[i]]
@@ -1425,16 +1462,57 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
         head = friendHead(face)
       }
       const hit = flash[i] > 0
+      const weak = vulnerable[i] > 0
       edge.ink = Math.max(3, 0.1 * scale)
-      // The halo swells as each foot lands (a steady one, calm).
-      edge.halo = Math.max(2.5, 0.08 * scale) * (hit ? 1.8 : 1 + 0.6 * (1 - stomp) * (calm ? 0 : 1))
-      edge.haloColour = hit ? BOSS_HIT_HALO : BOSS_HALO
+      // The halo swells as each foot lands (a steady one, calm); gold and wider in its weak moment.
+      edge.halo =
+        Math.max(2.5, 0.08 * scale) * (hit ? 1.8 : 1 + 0.6 * (1 - stomp) * (calm ? 0 : 1)) * (weak ? 1.6 : 1)
+      edge.haloColour = hit ? BOSS_HIT_HALO : weak ? BOSS_WEAK_HALO : BOSS_HALO
       feet.x = sx
       feet.y = feetY - BOSS_STOMP_LIFT * stomp * scale
       const look = BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
-      looks.draw(ctx, feet, scale * bossFigureScale(stats), dpr, look, head, edge)
+      const figure = scale * bossFigureScale(stats)
+      looks.draw(ctx, feet, figure, dpr, look, head, edge)
+      if (stun[i] > 0) drawStunStars(ctx, bobbleLayout(feet, figure), run.elapsed, i, calm)
     }
   }
+}
+
+/**
+ * A stunned boss's stars: STUN_STARS small gold stars circling over its head (`layout`'s), the
+ * near ones a little bigger; calm (reduced motion), they stand still.
+ */
+function drawStunStars(ctx: CanvasRenderingContext2D, layout: BobbleLayout, elapsed: Ms, slot: number, calm: boolean): void {
+  const r = layout.headRadius
+  const cx = layout.head.x
+  const cy = layout.head.y - r * 1.3
+  const turn = calm ? 0 : (elapsed / STUN_STAR_PERIOD + slot * 0.3) * Math.PI * 2
+  ctx.save()
+  ctx.lineJoin = 'round'
+  ctx.lineWidth = Math.max(1.5, r * 0.05)
+  ctx.strokeStyle = STUN_STAR_INK
+  ctx.fillStyle = STUN_STAR
+  for (let k = 0; k < STUN_STARS; k++) {
+    const a = turn + (k * Math.PI * 2) / STUN_STARS
+    const near = (Math.sin(a) + 1) / 2
+    const size = r * (0.22 + 0.08 * near)
+    star(ctx, cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.25, size)
+    ctx.fill()
+    ctx.stroke()
+  }
+  ctx.restore()
+}
+
+/** A five-pointed star's path round (`x`, `y`), `size` px to its points. */
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  ctx.beginPath()
+  for (let p = 0; p < 10; p++) {
+    const a = -Math.PI / 2 + (p * Math.PI) / 5
+    const d = p % 2 === 0 ? size : size * 0.45
+    if (p === 0) ctx.moveTo(x + Math.cos(a) * d, y + Math.sin(a) * d)
+    else ctx.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d)
+  }
+  ctx.closePath()
 }
 
 // ---------- Hagy Mode ----------

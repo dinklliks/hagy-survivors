@@ -595,6 +595,7 @@ export function runDigest(run: Run): string {
     if (e.alive[i] === 1) {
       parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i], e.stun[i], e.vulnerable[i])
       parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i])
+      parts.push(e.guard[i], e.guardAngle[i], e.guardRadius[i], e.guardedBy[i])
     }
   }
   parts.push(e.fallCount)

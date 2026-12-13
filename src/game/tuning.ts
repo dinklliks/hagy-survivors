@@ -5,7 +5,9 @@ import type {
   BossMoves,
   BossSpec,
   CardLevel,
+  ConeMoveTuning,
   EnemyKindTuning,
+  FanRingMoveTuning,
   FoodLook,
   Ms,
   ObjectKindTuning,
@@ -326,10 +328,46 @@ export const BOSS_WARNING: Ms = 3000
 /** As drawn: one step of a boss's heavy stomp, in ms (reduced motion: it glides). */
 export const BOSS_STEP_PERIOD: Ms = 380
 /**
- * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). Empty until the
- * twists (tasks 2.6–2.9) add theirs, so every fight is still today's.
+ * ראש הצועקים's twist: a wide shout (7 m, 100°) every 6 s once Hagy is in reach, its red cone on
+ * the ground for 1.2 s first, 25 damage inside; then he stands stunned and exposed for 3 s.
  */
-export const BOSS_MOVES: BossMoves = {}
+export const HEAD_SHOUTER_CONE: ConeMoveTuning = {
+  move: 'cone',
+  first: 4000,
+  every: 6000,
+  range: 7,
+  arc: (100 * Math.PI) / 180,
+  windup: 1200,
+  damage: 25,
+  stun: 3000,
+}
+/**
+ * יו"ר האוהדים's twist: 8 fans on a ring 2.5 m out, turning 1.2 rad/s, called every 12 s (once
+ * the last ring is gone). While any stands he takes half damage; the last one down exposes him 4 s.
+ */
+export const CHAIRMAN_RING: FanRingMoveTuning = {
+  move: 'fan-ring',
+  first: 3000,
+  every: 12000,
+  kind: 'fan',
+  count: 8,
+  radius: 2.5,
+  spin: 1.2,
+  exposed: 4000,
+}
+/**
+ * The mini-bosses' twists by kind (boss-moves.ts; every place's `bosses.moves`). The street's two
+ * so far (tasks 2.7–2.9 add the other places').
+ */
+export const BOSS_MOVES: BossMoves = {
+  'mini-boss': HEAD_SHOUTER_CONE,
+  'mini-boss-2': CHAIRMAN_RING,
+}
+/**
+ * A boss guarded by its ring (its pool slot's `guardedBy`, a twist's guard ring standing): the
+ * weapons' hits do this share of their damage.
+ */
+export const GUARDED_SCALE = 0.5
 /**
  * A boss's weak moment (its pool slot's `vulnerable`, set by a twist): the weapons' hits do this
  * many times their damage (a critical hit's doubling comes on top). Hagy Mode's chunk doesn't.

@@ -145,11 +145,8 @@ export type BossMoveId =
   | 'climb'
   | 'ball'
 
-/**
- * One boss kind's twist (`RunConfig.bosses.moves`, by kind): which move it makes, when the first
- * comes and how often the next. The twists widen this with their own numbers (all in tuning.ts).
- */
-export interface BossMoveTuning {
+/** What every twist has: which move it makes, when the first comes and how often the next. */
+interface BossMoveBase {
   /** The move (its step in boss-moves.ts). */
   readonly move: BossMoveId
   /** ms from the boss's arrival to its first move. */
@@ -157,6 +154,58 @@ export interface BossMoveTuning {
   /** ms from one move to the next. */
   readonly every: Ms
 }
+
+/**
+ * The head shouter's wide shout (`cone`): once it is due and Hagy is within `range`, he stands,
+ * aims at Hagy and winds up for `windup` ms with the cone red on the ground; then it goes off
+ * (`damage` to Hagy inside it) and he stands stunned and exposed for `stun` ms. `every` counts
+ * from the shout.
+ */
+export interface ConeMoveTuning extends BossMoveBase {
+  readonly move: 'cone'
+  /** The cone's length from his centre, in metres. */
+  readonly range: number
+  /** The cone's full angle, in radians. */
+  readonly arc: number
+  /** ms from aiming to the shout: the warning on the ground, while he stands still. */
+  readonly windup: Ms
+  /** Health Hagy loses inside the cone. */
+  readonly damage: number
+  /** ms he stands stunned after the shout, taking double damage (his weak moment). */
+  readonly stun: Ms
+}
+
+/**
+ * The fans' chairman's guard ring (`fan-ring`): `count` shouters of `kind` called onto a ring
+ * `radius` m around him, turning `spin` rad/s and keeping their place on it (the pool's `guard`,
+ * honoured by `moveCrowd`). While any of them stands he takes GUARDED_SCALE of the weapons'
+ * damage; when the last falls he is exposed for `exposed` ms. A new ring comes `every` ms after a
+ * call, once no ring stands and his weak moment is over.
+ */
+export interface FanRingMoveTuning extends BossMoveBase {
+  readonly move: 'fan-ring'
+  /** The kind called onto the ring. */
+  readonly kind: ShouterKindId
+  /** How many, evenly round the ring. */
+  readonly count: number
+  /** The ring's radius around his centre, in metres. */
+  readonly radius: number
+  /** How fast the ring turns, in radians a second. */
+  readonly spin: number
+  /** ms of his weak moment once the ring is broken. */
+  readonly exposed: Ms
+}
+
+/** A move whose twist hasn't come yet (tasks 2.7–2.9): only its timing. */
+export interface PlainMoveTuning extends BossMoveBase {
+  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring'>
+}
+
+/**
+ * One boss kind's twist (`RunConfig.bosses.moves`, by kind), by its move: when the first comes,
+ * how often the next, and the move's own numbers (all in tuning.ts).
+ */
+export type BossMoveTuning = ConeMoveTuning | FanRingMoveTuning | PlainMoveTuning
 
 /** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */
 export type BossMoves = { readonly [K in BossKindId]?: BossMoveTuning }

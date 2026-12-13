@@ -142,7 +142,9 @@ const SPLIT_ANGLE = 2.399963229728653
  * 1. each shouter walks straight at him at its kind's speed (a share of it while slowed, the slow
  *    counting down), stopping once it presses into him; while `frozen` (the "חגי" calm) only bosses
  *    walk, everyone else stands still; one winding up a shout (shouts.ts) stands still too, and so
- *    does a stunned one (`stun`, a boss's twist); `stun` and `vulnerable` count down here;
+ *    does a stunned one (`stun`, a boss's twist); `stun` and `vulnerable` count down here; a
+ *    guard (`guard`, a boss's guard ring) stands on its ring spot round its boss instead (also
+ *    during the calm, so the ring keeps its shape), or walks as usual once its boss is gone;
  * 2. shouters overlapping a neighbour in the same grid cell are pushed apart, softly;
  * 3. one left far behind is moved to the far side of the spawn rectangle.
  * The pushes use `grid` as last rebuilt (the frame before), so the caller rebuilds it after this,
@@ -160,14 +162,23 @@ export function moveCrowd(
 ): void {
   const seconds = Math.max(0, dt) / 1000
   if (seconds === 0) return
-  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable } = pool
+  const { x, y, alive, kind, slow, shoutLeft, stun, vulnerable, guard } = pool
   const kinds = tuning.kinds
 
   // 1. Walk at Hagy (a twist's weak moment and stun count down whatever else holds it).
+  let guarding = false
   for (let i = 0; i < pool.capacity; i++) {
     if (alive[i] === 0) continue
     const stats = kinds[kind[i]]
     if (vulnerable[i] > 0) vulnerable[i] = Math.max(0, vulnerable[i] - dt)
+    if (guard[i] > 0) {
+      // Placed once every boss has walked (below).
+      if (alive[guard[i] - 1] === 1) {
+        guarding = true
+        continue
+      }
+      guard[i] = 0
+    }
     if (stun[i] > 0) {
       stun[i] = Math.max(0, stun[i] - dt)
       continue
@@ -186,6 +197,17 @@ export function moveCrowd(
     const s = Math.min(speed * seconds, gap) / d
     x[i] += dx * s
     y[i] += dy * s
+  }
+
+  // Guards onto their ring spots round their bosses, where those now stand.
+  if (guarding) {
+    const { guardAngle, guardRadius } = pool
+    for (let i = 0; i < pool.capacity; i++) {
+      if (alive[i] === 0 || guard[i] === 0) continue
+      const g = guard[i] - 1
+      x[i] = x[g] + Math.cos(guardAngle[i]) * guardRadius[i]
+      y[i] = y[g] + Math.sin(guardAngle[i]) * guardRadius[i]
+    }
   }
 
   // 2. Push apart neighbours in the same cell: each of a pair takes half of the share undone.
@@ -232,7 +254,7 @@ export function moveCrowd(
   const farX = halfW + tuning.stragglerMargin
   const farY = halfH + tuning.stragglerMargin
   for (let i = 0; i < pool.capacity; i++) {
-    if (alive[i] === 0) continue
+    if (alive[i] === 0 || guard[i] > 0) continue
     const dx = x[i] - hx
     const dy = y[i] - hy
     const outX = dx > farX || dx < -farX
