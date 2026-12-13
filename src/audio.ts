@@ -50,6 +50,8 @@ export type GenericSound =
   | 'break'
   | 'eat'
   | 'chest'
+  | 'reel'
+  | 'jackpot'
 
 export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'whistle-short',
@@ -66,6 +68,8 @@ export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'break',
   'eat',
   'chest',
+  'reel',
+  'jackpot',
 ]
 
 /** A moment in the game that makes a sound once (`play`). */
@@ -96,8 +100,12 @@ export type OneShotSlot =
   | 'break'
   /** Hagy ate the food a broken object left. */
   | 'eat'
-  /** Hagy opened a chest a mini-boss left. */
+  /** Hagy opened a chest with no reel (today's gold banner only). */
   | 'chest'
+  /** Hagy opened a chest with its reel: the reel spins (ticks slowing to a stop). */
+  | 'reel'
+  /** The reel landed on the jackpot (main.ts plays it, not an event). */
+  | 'jackpot'
 
 /** The sounds that loop (`setChant`): the crowd's "חאגאי" chant. */
 export type LoopSlot = 'chant'
@@ -125,6 +133,8 @@ export const SLOT_GENERIC: Readonly<Record<SoundSlot, GenericSound | null>> = {
   break: 'break',
   eat: 'eat',
   chest: 'chest',
+  reel: 'reel',
+  jackpot: 'jackpot',
   chant: 'chant-loop',
 }
 
@@ -197,7 +207,8 @@ export function resolveSlot(
  * The one-shot slot an event sounds, or `null` (the end of Hagy Mode or of the calm is silent; a
  * boss going down sounds through its kill, and The Choir's through `runOver`; only food's heal
  * sounds, the level-up filler's has the cards' sound; the magnet is silent, its tokens' pickup
- * sounds as `xp`; a chest sounds `chest`, and the heal it gives is silent under it; a reroll
+ * sounds as `xp`; a chest with its reel sounds `reel` (the reel spinning; main plays `jackpot` when
+ * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
  * sounds like a level-up, its cards dealt again; a revive bursts like Hagy Mode; the hits list is
  * silent, its step sounds through `kills`).
  */
@@ -230,7 +241,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'heal':
       return event.from === 'food' ? 'eat' : null
     case 'chest':
-      return 'chest'
+      return event.reel ? 'reel' : 'chest'
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':

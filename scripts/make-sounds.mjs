@@ -350,6 +350,27 @@ function eat() {
 // ---------- chest: Hagy opens the chest a mini-boss left ----------
 
 /**
+ * Adds a brassy note into `out` at `at` seconds: a softened saw with vibrato, swelling in quickly
+ * and let go at its end (`random` starts its phase).
+ */
+function brassNote(out, random, at, dur, freq, gain) {
+  const soften = lowpass(3200)
+  const brass = bandpass(1800, 0.9)
+  let phase = random()
+  const from = sec(at)
+  const release = 0.06
+  for (let i = from; i < from + sec(dur + release) && i < out.length; i++) {
+    const t = (i - from) / RATE
+    const vibrato = 1 + 0.006 * Math.sin(2 * Math.PI * 6 * t) * Math.min(1, t / 0.15)
+    phase += (freq * vibrato) / RATE
+    phase -= Math.floor(phase)
+    const saw = 2 * phase - 1
+    const env = Math.min(1, t / 0.012) * (t < dur ? 1 - 0.25 * (t / dur) : Math.max(0, 0.75 * (1 - (t - dur) / release)))
+    out[i] += (soften(saw) * 0.6 + brass(saw) * 0.8) * env * gain
+  }
+}
+
+/**
  * A short bright fanfare: a brassy "ta-da-DAAA" (G5, C6, then E6 held over a C major chord),
  * softened saws through a brass band-pass, with a little bell sparkle on the last note. Brighter
  * and shorter than the boss horn, and brassier than the level-up's bells, so it reads apart.
@@ -358,23 +379,7 @@ function chest() {
   const random = rng(251)
   const length = sec(0.85)
   const out = new Float64Array(length)
-  /** A brassy note: a softened saw with vibrato, swelling in quickly and let go at its end. */
-  const horn = (at, dur, freq, gain) => {
-    const soften = lowpass(3200)
-    const brass = bandpass(1800, 0.9)
-    let phase = random()
-    const from = sec(at)
-    const release = 0.06
-    for (let i = from; i < from + sec(dur + release) && i < length; i++) {
-      const t = (i - from) / RATE
-      const vibrato = 1 + 0.006 * Math.sin(2 * Math.PI * 6 * t) * Math.min(1, t / 0.15)
-      phase += (freq * vibrato) / RATE
-      phase -= Math.floor(phase)
-      const saw = 2 * phase - 1
-      const env = Math.min(1, t / 0.012) * (t < dur ? 1 - 0.25 * (t / dur) : Math.max(0, 0.75 * (1 - (t - dur) / release)))
-      out[i] += (soften(saw) * 0.6 + brass(saw) * 0.8) * env * gain
-    }
-  }
+  const horn = (at, dur, freq, gain) => brassNote(out, random, at, dur, freq, gain)
   horn(0, 0.08, 783.99, 0.7)
   horn(0.1, 0.08, 1046.5, 0.75)
   // The held last note over its chord.
@@ -389,6 +394,73 @@ function chest() {
   // The sparkle: a few high pings as the lid opens.
   for (let k = 0; k < 6; k++) bell(out, 0.22 + k * 0.05 + random() * 0.03, 2600 + random() * 1800, 0.05, 0.25, random())
   writeWav('chest.wav', normalize(fade(forPhones(out), 0.002, 0.12), 0.75))
+}
+
+// ---------- reel: the chest's reel spins over its sizes ----------
+
+/**
+ * A ratchet slowing to a stop: short wooden ticks, quick at first and further apart as the reel
+ * slows, over about the reel's spin (CHEST_REEL_SPIN, 2.5 s), then a heavier "clack" as it lands.
+ * Each tick is a burst of band-passed noise over a tiny pitched click, a little uneven.
+ */
+function reel() {
+  const random = rng(271)
+  const SPIN = 2.45
+  const length = sec(SPIN + 0.25)
+  const out = new Float64Array(length)
+  const tick = (at, freq, gain, decay) => {
+    const body = bandpass(freq, 3)
+    const from = sec(at)
+    let phase = random()
+    for (let i = from; i < from + sec(decay * 8) && i < length; i++) {
+      const t = (i - from) / RATE
+      phase += (freq * 1.5) / RATE
+      const env = Math.exp(-t / decay)
+      out[i] += (body(random() * 2 - 1) * 2.2 + Math.sin(2 * Math.PI * phase) * 0.35) * env * gain
+    }
+  }
+  // The gap between ticks grows from 45 ms to about 330 ms: the reel slowing down.
+  let at = 0
+  while (at < SPIN - 0.2) {
+    const share = at / SPIN
+    tick(at, 2300 + random() * 300, 0.55 + random() * 0.1, 0.006)
+    at += 0.045 + 0.29 * share * share
+  }
+  // The landing: a lower, louder clack with a short ring.
+  tick(SPIN, 1300, 1, 0.012)
+  bell(out, SPIN, 1046.5, 0.08, 0.35)
+  writeWav('reel.wav', normalize(fade(forPhones(out, 400), 0.001, 0.08), 0.6))
+}
+
+// ---------- jackpot: the reel lands on the biggest size ----------
+
+/**
+ * A short fanfare, bigger than the chest's: three quick brass notes up a C major chord (G5, C6,
+ * E6), then G6 held over the whole chord, with a cascade of bell sparkles falling over it.
+ */
+function jackpot() {
+  const random = rng(291)
+  const length = sec(1.35)
+  const out = new Float64Array(length)
+  const horn = (at, dur, freq, gain) => brassNote(out, random, at, dur, freq, gain)
+  horn(0, 0.07, 783.99, 0.65)
+  horn(0.09, 0.07, 1046.5, 0.7)
+  horn(0.18, 0.07, 1318.5, 0.75)
+  // The held last note over its chord.
+  for (const [f, g] of [
+    [1568, 0.85],
+    [1318.5, 0.4],
+    [1046.5, 0.4],
+    [783.99, 0.35],
+    [523.25, 0.3],
+  ]) {
+    horn(0.28, 0.8, f * (0.998 + random() * 0.004), g)
+  }
+  // The cascade: bell pings falling from high to lower over the held chord.
+  for (let k = 0; k < 12; k++) {
+    bell(out, 0.3 + k * 0.06 + random() * 0.02, 3800 - k * 180 + random() * 200, 0.06, 0.22, random())
+  }
+  writeWav('jackpot.wav', normalize(fade(forPhones(out), 0.002, 0.2), 0.8))
 }
 
 // ---------- chant-loop: the crowd chanting "חאגאי" ----------
@@ -517,3 +589,5 @@ bossWarning()
 breakSound()
 eat()
 chest()
+reel()
+jackpot()

@@ -1,6 +1,6 @@
 // Boot and wiring only: the street canvas and its follow camera, the scene (render/scene.ts) with
 // Hagy's photo from content.ts, the touch stick and the keys, the HUD, the screens and the level-up
-// cards, the frame loop and the run. Layers, bottom to top: canvas, touch pad, level-up cards, HUD
+// cards, the frame loop and the run. Layers, bottom to top: canvas, touch pad, level-up cards and the chest's reel, HUD
 // (and the `?debug` panel), screens, rotate overlay. When a step ends the run (`runOver`), the loop
 // stops and the result screen shows over the frozen street. A level-up (`levelUp`) holds the run
 // still (`loop.offer()`) under the cards until one is picked (`loop.choose`); the reroll button
@@ -8,10 +8,13 @@
 // (`revive`: the shop's one-time purchase) needs nothing here: its burst and sound come from the
 // events and the health bar follows the run. The crowd's next
 // wave (`wave`) and a boss's warning (`bossWarning`) put up the HUD's banner; the boss's bar
-// follows the run (The Choir's too, in the same row). A chest opened (`chest`) puts up its gold
-// banner for its first reward, a level or an evolution (a longer, larger one); its health shows
-// only as the heal sign. Until the reel (task 1.5) is on screen, a chest that holds the run is
-// closed at once on the next step (`closeChest`), so the cards of a level-up follow it. A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
+// follows the run (The Choir's too, in the same row). A chest opened with its reel (`chest` with
+// `reel`) holds the run (`loop.offer()`) under the reel (ui/chest-reel.ts), which spins, lands on
+// its size and shows what it gave; the tap that closes it sends `closeChest` (`loop.choose`), so
+// the cards of a level-up reached meanwhile follow it. Landing on the jackpot plays its fanfare
+// and freezes the run (FREEZE_JACKPOT, none under reduced motion). A chest without its reel puts
+// up its gold banner for its first reward instead, a level or an evolution (a longer, larger one).
+// A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
 // "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Either way, right then and only
 // then, the run is settled into the save (progress/economy.ts: its coins, the lifetime stats, one
@@ -62,7 +65,7 @@ import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
-import { CHEST_BANNER, CHEST_EVOLVE_BANNER, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
+import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
 import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
@@ -115,6 +118,7 @@ import {
   type InstallPromptEvent,
 } from './ui/install.ts'
 import { createRotateOverlay } from './ui/rotate.ts'
+import { chestReelView, createChestReel, type ChestReelView } from './ui/chest-reel.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
@@ -205,9 +209,8 @@ const loop = createLoop(
       else if (event.type === 'reroll') showCards()
       else if (event.type === 'wave' || event.type === 'bossWarning') showBanner(event)
       else if (event.type === 'chest') {
-        // Until the reel shows it (1.5): the first reward's banner, and the chest closes right away.
-        showChestBanner(event.rewards[0])
-        if (event.reel) loop.input({ type: 'closeChest' })
+        if (event.reel) openChest(event)
+        else showChestBanner(event.rewards[0])
       }
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
@@ -252,6 +255,10 @@ const shop = createShop({ onBuy: buy, onClose: closeShop })
 const places = createPlaces({ onPick: pickPlace, onExtra: pickExtra, onWeapon: openWeapons, onClose: closePlaces })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll })
+const chestReel = createChestReel(
+  { onClose: closeChest, onLand: landChest },
+  { reducedMotion: () => reducedMotion.matches },
+)
 const rotate = createRotateOverlay()
 const debug = flags.debug ? createDebugPanel() : null
 const fpsMeter = createFpsMeter()
@@ -259,6 +266,7 @@ app.append(
   canvas.el,
   controls.el,
   levelUp.el,
+  chestReel.el,
   hud.el,
   ...(debug !== null ? [debug.el] : []),
   screens.el,
@@ -378,10 +386,11 @@ function onStatus(status: LoopStatus): void {
   }
   if (status.kind === 'running') resendMove()
   if (status.kind === 'stopped') startAfterglow()
-  const screen = screenFor(status, run.result, run.choice)
+  const screen = screenFor(status, run.result, run.choice, run.chest)
   if (reloadDue && betweenRuns(screen.kind)) location.reload()
   screens.show(screen)
   levelUp.show(screen.kind === 'levelUp' ? cardsView(screen.choice) : null)
+  chestReel.setShown(screen.kind === 'chest')
   hud.setVisible(status.kind !== 'stopped')
   hud.setPausable(status.kind === 'running' || status.kind === 'countdown' || status.kind === 'choosing')
   hud.setBannerShown(status.kind === 'running')
@@ -448,6 +457,28 @@ function reroll(): void {
 function pick(index: number): void {
   if (index !== 0 && index !== 1 && index !== 2) return
   loop.choose({ type: 'choose', index })
+}
+
+/**
+ * A chest opened with its reel: the run holds still under it, the stick forgotten as for the
+ * cards (`offerCards`).
+ */
+function openChest(event: Extract<GameEvent, { type: 'chest' }>): void {
+  chestReel.open(chestReelView(event, CONTENT, run.config.chest.sizes))
+  loop.offer()
+  controls.clear()
+}
+
+/** The reel landed: the jackpot's fanfare, and its freeze once the run goes on (none under reduced motion). */
+function landChest(view: ChestReelView): void {
+  if (!view.jackpot) return
+  audio.play('jackpot')
+  freezeLeft = Math.max(freezeLeft, reducedMotion.matches ? 0 : FREEZE_JACKPOT)
+}
+
+/** The reel's result was tapped (late enough): the run goes on, or the cards of a level-up reached meanwhile open. */
+function closeChest(): void {
+  loop.choose({ type: 'closeChest' })
 }
 
 /**
@@ -730,7 +761,7 @@ function acceptUpdate(): void {
 
 /** The new version is in charge: load it now if between runs, otherwise when the run is over. */
 function reloadBetweenRuns(): void {
-  if (betweenRuns(screenFor(loop.status(), run.result, run.choice).kind)) location.reload()
+  if (betweenRuns(screenFor(loop.status(), run.result, run.choice, run.chest).kind)) location.reload()
   else reloadDue = true
 }
 

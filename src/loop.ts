@@ -1,6 +1,6 @@
 // The frame loop: one requestAnimationFrame loop that steps the run, with the time step
 // clamped per frame, an automatic pause when the page goes to the background, and a
-// `choosing` status that holds the run still while the level-up cards are up.
+// `choosing` status that holds the run still while the level-up cards (or a chest's reel) are up.
 // The browser is injected (`LoopHost`), so tests run in plain Node with fakes.
 
 import { MAX_FRAME_STEP, RESUME_COUNTDOWN } from './game/tuning.ts'
@@ -8,7 +8,8 @@ import type { InputAction, Ms, StepInput } from './game/types.ts'
 
 /**
  * Where the loop is. `count` is the number showing in the resume countdown (3, 2, 1).
- * `choosing` is the level-up cards: no frames, no run time, until a card is picked.
+ * `choosing` is the level-up cards or a chest's reel: no frames, no run time, until a card is
+ * picked or the reel is closed.
  */
 export type LoopStatus =
   | { kind: 'stopped' }

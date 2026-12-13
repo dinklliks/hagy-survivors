@@ -63,6 +63,8 @@ const ONE_SHOTS: readonly OneShotSlot[] = [
   'break',
   'eat',
   'chest',
+  'reel',
+  'jackpot',
 ]
 
 describe('mute setting', () => {
@@ -185,13 +187,14 @@ describe('slotsForStep', () => {
       [{ type: 'runOver', result: result(false) }, 'lose'],
       [{ type: 'objectBroken', object: 'bin', x: 1, y: 2, drop: 'food' }, 'break'],
       [{ type: 'heal', amount: 25, health: 80, from: 'food', look: 'falafel' }, 'eat'],
-      [{ type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 3 }], jackpot: false, x: 1, y: 2, reel: true }, 'chest'],
+      [{ type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 3 }], jackpot: false, x: 1, y: 2, reel: true }, 'reel'],
+      [{ type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 3 }], jackpot: false, x: 1, y: 2, reel: false }, 'chest'],
       [{ type: 'reroll', level: 2, offers: [] }, 'level-up'],
       [{ type: 'revive', health: 50, cleared: 4, radius: 3 }, 'rage'],
     ]
     for (const [event, slot] of cases) expect(slotsForStep([event])).toEqual([slot])
-    // Every one-shot slot has an event that sounds it.
-    expect(new Set(cases.map(([, slot]) => slot))).toEqual(new Set(ONE_SHOTS))
+    // Every one-shot slot has an event that sounds it, but the jackpot (main plays it as the reel lands).
+    expect(new Set(cases.map(([, slot]) => slot))).toEqual(new Set(ONE_SHOTS.filter((slot) => slot !== 'jackpot')))
   })
 
   it('the end of Hagy Mode and of the calm are silent, and so is a boss going down (its kill sounds)', () => {
@@ -213,20 +216,20 @@ describe('slotsForStep', () => {
     expect(slotsForStep(silent)).toEqual([])
   })
 
-  it('a chest sounds `chest` whatever it gives; the heal it gives is silent under it', () => {
+  it('a chest without its reel sounds `chest` whatever it gives; the heal it gives is silent under it', () => {
     const health: GameEvent[] = [
       { type: 'heal', amount: 30, health: 80, from: 'chest', look: null },
-      { type: 'chest', size: 1, rewards: [{ kind: 'health', amount: 30 }], jackpot: false, x: 1, y: 2, reel: true },
+      { type: 'chest', size: 1, rewards: [{ kind: 'health', amount: 30 }], jackpot: false, x: 1, y: 2, reel: false },
     ]
     expect(slotsForStep(health)).toEqual(['chest'])
     expect(slotsForStep([{ type: 'heal', amount: 30, health: 80, from: 'chest', look: null }])).toEqual([])
-    expect(slotsForStep([{ type: 'chest', size: 1, rewards: [{ kind: 'passive', id: 'legs', level: 2 }], jackpot: false, x: 1, y: 2, reel: true }])).toEqual([
+    expect(slotsForStep([{ type: 'chest', size: 1, rewards: [{ kind: 'passive', id: 'legs', level: 2 }], jackpot: false, x: 1, y: 2, reel: false }])).toEqual([
       'chest',
     ])
     // An evolution from a chest: the evolve's own sound, then the chest's.
     const evolution: GameEvent[] = [
       { type: 'evolve', weapon: 'card', evolved: 'red-card' },
-      { type: 'chest', size: 1, rewards: [{ kind: 'evolve', weapon: 'card', evolved: 'red-card' }], jackpot: false, x: 1, y: 2, reel: true },
+      { type: 'chest', size: 1, rewards: [{ kind: 'evolve', weapon: 'card', evolved: 'red-card' }], jackpot: false, x: 1, y: 2, reel: false },
     ]
     expect(slotsForStep(evolution)).toEqual(['evolve', 'chest'])
   })
@@ -295,12 +298,14 @@ describe('slots', () => {
       break: 'break',
       eat: 'eat',
       chest: 'chest',
+      reel: 'reel',
+      jackpot: 'jackpot',
       chant: 'chant-loop',
     })
     for (const name of Object.values(SLOT_GENERIC)) expect(name).not.toBeNull()
   })
 
-  it('bundles the 5 copied and 9 synthesized sounds, each once and each used by a slot', () => {
+  it('bundles the 5 copied and 11 synthesized sounds, each once and each used by a slot', () => {
     expect([...GENERIC_SOUNDS].sort()).toEqual(
       [
         // Copied from chagai3.
@@ -319,9 +324,11 @@ describe('slots', () => {
         'hit',
         'level-up',
         'xp',
+        'reel',
+        'jackpot',
       ].sort(),
     )
-    expect(GENERIC_SOUNDS).toHaveLength(14)
+    expect(GENERIC_SOUNDS).toHaveLength(16)
     expect(new Set(GENERIC_SOUNDS).size).toBe(GENERIC_SOUNDS.length)
     const used = new Set(Object.values(SLOT_GENERIC))
     for (const name of GENERIC_SOUNDS) expect(used).toContain(name)

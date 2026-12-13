@@ -77,6 +77,16 @@ export interface ChestWords {
   readonly level: string
   /** Over the coins it gave ("+15"), such as "מטבעות". */
   readonly coins: string
+  /** The reel's title (ui/chest-reel.ts), such as "קופה!". */
+  readonly reel: string
+  /** How a size shows on the reel, `{n}` the number: "x{n}" ("x3"). */
+  readonly size: string
+  /** The reel's title once it lands on the biggest size, such as "ג׳קפוט!". */
+  readonly jackpot: string
+  /** Under the health a reward gave on the reel ("+30"), such as "חיים". */
+  readonly health: string
+  /** Under the rewards once they are all shown: a tap closes the reel. */
+  readonly tap: string
 }
 
 /**
@@ -133,7 +143,7 @@ export interface Content {
    * `hurt: 'hagy-ouch.m4a'`. Empty until a person agrees to a clip. One-shot slots: `hit` (shouters
    * silenced), `hurt` (Hagy hit), `xp` (tokens picked up), `level-up`, `evolve`, `whistle` (a new
    * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`,
-   * `break` (a street object broken), `eat` (Hagy eats food), `chest` (a mini-boss's chest opened). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
+   * `break` (a street object broken), `eat` (Hagy eats food), `chest` (a chest opened without its reel), `reel` (a chest's reel spinning, about 2.5 s, ticks slowing to a stop), `jackpot` (the reel landing on the biggest size). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
    * Keep the one-shots short (hits and XP come many times a second). A slot left out, or a clip
    * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
    */
@@ -243,6 +253,11 @@ export const CONTENT: Content = {
     evolve: 'אבולוציה!',
     level: 'רמה',
     coins: 'מטבעות',
+    reel: 'קופה!',
+    size: 'x{n}',
+    jackpot: 'ג׳קפוט!',
+    health: 'חיים',
+    tap: 'הקישו להמשיך',
   },
   upgrades: {
     health: { name: 'לב חזק', text: 'יותר חיים בתחילת כל ריצה', unit: 'חיים' },

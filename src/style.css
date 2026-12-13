@@ -1,8 +1,8 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
-   cards (ui/level-up.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
+   cards (ui/level-up.ts), the chest's reel (ui/chest-reel.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
    ui/install.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker 36, rotate 100 (over everything). */
+   Stacking: touch pad 10, level-up cards and the chest's reel 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -2275,6 +2275,297 @@ body {
 @keyframes lu-card-in-still {
   from {
     opacity: 0;
+  }
+}
+
+/* ---------- The chest's reel ---------- */
+/* The run holds still while a chest's reel shows what it gave (ui/chest-reel.ts). The layer sits
+   where the level-up cards do: over the touch pad (it takes every tap, so no stick starts under
+   it), under the HUD (its pause still works), its content below the HUD and clear of the home
+   indicator. A size container, like the cards, so the type scales with the space left.
+
+   From the top: the title ("קופה!", "ג׳קפוט!" once it lands on the biggest size), the reel's
+   window (one cell tall, gold), where a strip of sizes (x1, x3, x5, several rounds) slides up over
+   `--spin` (CHEST_REEL_SPIN), slowing to a stop on the chest's size (`--stop`, the cell it stops
+   on), the rewards (each pops in as the reel shows it: an icon from the cards, a big line and a
+   small one) and, at the result, "הקישו להמשיך". Sized for a 320 × 568 phone with 5 rewards and no
+   scrolling: the rewards shrink with the space left (min 44 px each). A jackpot flashes the whole
+   layer gold once; under reduced motion nothing spins or pops and the jackpot is a still gold
+   glow. */
+
+.chest-reel {
+  position: fixed;
+  top: 0;
+  left: var(--col-x);
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  z-index: 15;
+  container-type: size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: calc(var(--inset-top) + 130px) calc(var(--inset-right) + 14px) calc(var(--inset-bottom) + 14px)
+    calc(var(--inset-left) + 14px);
+  overflow: hidden;
+  background:
+    radial-gradient(90% 55% at 50% 45%, rgb(255 210 63 / 0.16), rgb(255 210 63 / 0) 70%),
+    linear-gradient(rgb(21 21 28 / 0.4), rgb(21 21 28 / 0.86) 26%, rgb(21 21 28 / 0.92));
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  animation: screen-in 180ms ease-out;
+}
+
+.chest-reel[hidden] {
+  display: none;
+}
+
+/* The jackpot's flash: the whole layer lights up gold once as the reel lands. */
+.chest-reel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(70% 50% at 50% 40%, rgb(255 225 110 / 0.85), rgb(255 190 40 / 0.25) 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chest-reel.jackpot::before {
+  animation: cr-flash 700ms ease-out;
+}
+
+.cr-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  gap: clamp(8px, 2cqh, 16px);
+  width: 100%;
+  max-width: 440px;
+  max-height: 100%;
+  min-height: 0;
+}
+
+.cr-title {
+  margin: 0;
+  font-size: 32px;
+  font-size: clamp(28px, min(11cqw, 7cqh), 44px);
+  font-weight: 900;
+  line-height: 1;
+  color: var(--yellow);
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 6px 18px rgb(0 0 0 / 0.55);
+  animation: lu-title-in 380ms cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.chest-reel.jackpot .cr-title {
+  text-shadow:
+    0 3px 0 var(--ink),
+    0 0 22px rgb(255 210 63 / 0.9);
+}
+
+/* The window: one cell tall, the strip sliding up behind it. */
+.cr-window {
+  --cell: 1.15em;
+  position: relative;
+  flex: none;
+  width: 2.6em;
+  height: var(--cell);
+  overflow: hidden;
+  border: 3px solid var(--yellow);
+  border-radius: 16px;
+  background: linear-gradient(#15151c, #2a2a36 30%, #2a2a36 70%, #15151c);
+  box-shadow:
+    0 5px 0 var(--yellow-deep),
+    0 10px 22px rgb(0 0 0 / 0.45);
+  font-size: 56px;
+  font-size: clamp(44px, min(18cqw, 11cqh), 72px);
+  font-weight: 900;
+  line-height: var(--cell);
+  text-align: center;
+  direction: ltr;
+}
+
+.cr-strip {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--stop, 0) * -1 * var(--cell)));
+}
+
+.cr-strip.spinning {
+  animation: cr-spin var(--spin, 2500ms) cubic-bezier(0.12, 0.55, 0.2, 1) both;
+}
+
+.cr-cell {
+  display: block;
+  height: var(--cell);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The landed size read out; the window shows it, so it is for screen readers only. */
+.cr-size {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.cr-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  gap: clamp(6px, 1.4cqh, 10px);
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cr-reward {
+  --tone: var(--yellow);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  min-height: clamp(44px, 9cqh, 72px);
+  padding: 4px 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--tone);
+  border-radius: 14px;
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 55%),
+    #23232f;
+  animation: cr-reward-in 260ms cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+}
+
+.cr-reward[hidden] {
+  display: none;
+}
+
+.cr-reward[data-tone='passive'] {
+  --tone: #66e8c2;
+}
+
+.cr-reward[data-tone='evolve'] {
+  --tone: #ff6b5b;
+  background:
+    linear-gradient(160deg, rgb(255 210 63 / 0.22), rgb(255 75 75 / 0) 60%),
+    #34202a;
+}
+
+.cr-reward[data-tone='health'] {
+  --tone: #ff8a8e;
+}
+
+.cr-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  width: clamp(34px, 7cqh, 56px);
+  aspect-ratio: 1;
+}
+
+.cr-icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.cr-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cr-name {
+  overflow: hidden;
+  font-size: 17px;
+  font-size: clamp(16px, 5.2cqw, 21px);
+  font-weight: 900;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cr-line {
+  font-size: 13px;
+  font-size: clamp(12px, 3.8cqw, 15px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--tone);
+}
+
+/* "הקישו להמשיך": shows at the result (the button is there all along, for the keys). */
+.cr-tap {
+  min-height: 44px;
+  margin: 0;
+  padding: 6px 18px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chest-reel.done .cr-tap {
+  animation: lu-card-in-still var(--tap-delay, 400ms) ease-out backwards;
+  opacity: 0.85;
+}
+
+.cr-tap:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.chest-reel.touch .cr-tap:focus-visible {
+  outline: none;
+}
+
+@keyframes cr-spin {
+  from {
+    transform: translateY(0);
+  }
+}
+
+@keyframes cr-reward-in {
+  from {
+    opacity: 0;
+    scale: 0.7;
+  }
+}
+
+@keyframes cr-flash {
+  15% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chest-reel,
+  .cr-title,
+  .cr-reward,
+  .cr-strip.spinning,
+  .chest-reel.jackpot::before {
+    animation: none;
+  }
+
+  /* No flash: a still gold glow. */
+  .chest-reel.jackpot::before {
+    opacity: 0.35;
   }
 }
 

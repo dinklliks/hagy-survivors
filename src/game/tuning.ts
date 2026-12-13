@@ -946,6 +946,13 @@ export const CHEST_WEIGHTS: readonly number[] = [0.75, 0.2, 0.05]
 export const CHEST_JACKPOT_COINS = 50
 /** The size the first chest ever gets, with no draw (`ChestTuning.first`, set from the save in 1.6). */
 export const CHEST_FIRST_SIZE = 3
+/**
+ * The chest's reel on screen (ui/chest-reel.ts): it spins over the sizes for this long, then lands
+ * on the chest's size (at once under reduced motion)...
+ */
+export const CHEST_REEL_SPIN: Ms = 2500
+/** ...then shows its rewards one at a time, one every this-long. */
+export const CHEST_REVEAL_STEP: Ms = 400
 
 // ---------- Passives ----------
 // Each table has one entry per passive level (PASSIVE_LEVELS), level 1 first. passives.ts
@@ -1112,6 +1119,8 @@ export const SOUND_LIMITS = {
   break: 2,
   eat: 1,
   chest: 1,
+  reel: 1,
+  jackpot: 1,
 } as const satisfies Readonly<Record<string, number>>
 /**
  * A sound asked for while its clip is still loading plays late, but only this late; after that
