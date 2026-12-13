@@ -1,5 +1,5 @@
 // What kind of device the page runs on. Pure given its `matchMedia`, so tests pass a fake.
-// Used by the rotate screen (touch devices only) and later by sharing (task 42).
+// Used by the rotate screen (touch devices only), the screens' key hints and sharing (share.ts).
 
 /** `matchMedia`'s shape, so tests can pass a fake. */
 export type MediaQuery = (query: string) => { matches: boolean }

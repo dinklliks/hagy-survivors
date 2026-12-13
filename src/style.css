@@ -2318,8 +2318,36 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.result-shop {
+.result-shop,
+.result-share {
   animation: again-in 200ms ease-out var(--tap-delay, 600ms) backwards;
+}
+
+/* The result's "חנות" and "שתפו" side by side under "עוד פעם" (one row, so the screen is no taller
+   on a 320 px phone than before the share button); they wrap only if a long label can't fit. */
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.share-icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+/* After the share button: "הועתק" or a failure (main.ts `shareRun`). */
+.result-share-note {
+  margin: 0;
+  color: var(--yellow);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.result-share-note[hidden] {
+  display: none;
 }
 
 .shop-button .coin-icon,

@@ -26,7 +26,10 @@
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
 // created with the bought levels folded into its config (`applyUpgrades`). Their gear chip opens the
 // settings (ui/settings.ts): sound, and the save code (progress/savecode.ts) to copy, or to paste
-// back, which replaces the save only when the code is whole, ours and not newer. Each step's events sound their
+// back, which replaces the save only when the code is whole, ours and not newer. The result screen's
+// share button (share.ts) sends the score card (render/share-card.ts, drawn on a touch device as
+// soon as the run is settled, so the tap never waits) through the phone's share sheet, or copies
+// the text line and the link (laptops, a card not drawn yet, a sheet that won't take it). Each step's events sound their
 // slots (audio.ts); the crowd's chant loops while the run goes on or the cards are up, as loud as
 // the crowd is big. The HUD's and the screens' mute buttons switch the same saved setting.
 // Each step's events also burst particles (particles.ts), drawn over the scene, with a small
@@ -50,6 +53,7 @@ import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, We
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
+import { isTouchDevice } from './device.ts'
 import { CONTENT } from './content.ts'
 import { createCanvas, type Scene } from './render/canvas.ts'
 import { createPhoto, photoUrl } from './render/hagy-face.ts'
@@ -64,11 +68,14 @@ import {
 } from './render/particles.ts'
 import { createQuality, effectsFor, observeFrame, qualityLabel, type Effects } from './render/quality.ts'
 import { createScene } from './render/scene.ts'
+import { cardView, drawCardFile } from './render/share-card.ts'
 import { settleRun } from './progress/economy.ts'
+import type { ExtraRecord } from './progress/records.ts'
 import { loadSave } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { restoreSave } from './progress/savecode.ts'
+import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
 import { defaultStorage } from './storage.ts'
 import { createTouchControls } from './ui/controls.ts'
 import { bossBanner, bossName, chestBanner, columnVars, createHud, waveBanner, xpRatio } from './ui/hud.ts'
@@ -171,6 +178,7 @@ const screens = createScreens({
   onMute: toggleMute,
   onShop: openShop,
   onSettings: openSettings,
+  onShare: shareRun,
 })
 const settings = createSettings({ onCopy: copyCode, onRestore: restoreCode, onMute: toggleMute, onClose: closeSettings })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
@@ -237,7 +245,42 @@ function endRun(result: RunResult): void {
   screens.setPay({ coins: settled.coins, bank: settled.save.coins })
   screens.setRecord(settled.record)
   screens.setBank(settled.save.coins)
+  prepareShare(result, settled.record)
   loop.stop()
+}
+
+// ---------- Sharing ----------
+
+/** The site's own address, for the text line and the card. */
+const siteAddress = siteUrl(location.origin, import.meta.env.BASE_URL)
+/** What the share button sends for the result on screen. */
+let shareContent: ShareContent | null = null
+/** One share at a time: a second navigator.share() while the sheet is open would reject. */
+let sharing = false
+
+/**
+ * The text line now, and on a touch device the card image, drawn in the background as the result
+ * screen opens so it is ready by the time the share button is tapped (until then the tap copies
+ * the text line). Laptops only ever copy, so they draw no card.
+ */
+function prepareShare(result: RunResult, record: ExtraRecord | null): void {
+  const content: ShareContent = { text: shareText(shareResultOf(result, record), siteAddress), file: null }
+  shareContent = content
+  if (!isTouchDevice()) return
+  // A card finished after the next run's result only fills its own, stale, content.
+  void drawCardFile(cardView(result, siteAddress, record), hagyPhoto.image()).then((file) => {
+    content.file = file
+  })
+}
+
+async function shareRun(): Promise<void> {
+  if (sharing || shareContent === null) return
+  sharing = true
+  try {
+    screens.setShareNote(shareNote(await share(shareContent, isTouchDevice())))
+  } finally {
+    sharing = false
+  }
 }
 
 /** The crowd's next wave (a short banner) or a boss's warning (until it arrives). */

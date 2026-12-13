@@ -14,6 +14,9 @@
 // (`setBank`); it opens the shop (ui/shop.ts, its own layer over this one). On the result screen
 // it waits out the same tap delay as "עוד פעם". Beside the mute button on those two screens, a gear
 // chip opens the settings (ui/settings.ts: sound, the save code).
+// Beside the result's "חנות", a "שתפו" button (laptops: "העתיקו את התוצאה", share.ts `shareLabel`)
+// shares the run (main.ts: the score card through the share sheet, or the text line copied); it
+// waits out the same tap delay, and a note under it says "הועתק" or that it failed (`setShareNote`).
 //
 // The layer covers the play column only (style.css reads main's column variables) and itself lets
 // taps through: only the start, pause and result panels take them, and with them their mute
@@ -27,6 +30,7 @@ import { RESULT_TAP_DELAY } from '../game/tuning.ts'
 import type { Choice, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
 import type { ExtraRecord } from '../progress/records.ts'
+import { shareLabel } from '../share.ts'
 import { formatClock } from './hud.ts'
 import { createMuteButton } from './mute-button.ts'
 
@@ -121,6 +125,8 @@ export interface ScreenHandlers {
   onShop(): void
   /** The gear chip on the start and result screens: open the settings. */
   onSettings(): void
+  /** The result screen's share button: share the run (the card image or the text line; see share.ts). */
+  onShare(): void
 }
 
 export interface Screens {
@@ -134,6 +140,8 @@ export interface Screens {
   setBank(coins: number): void
   /** How the extra-time run that just ended stands against its place's best; `null` for any other run. */
   setRecord(record: ExtraRecord | null): void
+  /** A note under the share button after a share ("הועתק"), `''` to hide it. Showing a result clears it. */
+  setShareNote(note: string): void
 }
 
 // A yellow card, tilted, with a shine: the game's mark.
@@ -170,6 +178,7 @@ const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14
 /** The "חנות" button: a coin, the word and the bank. */
 const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><span>חנות</span><span class="shop-button-bank" dir="ltr">0</span>`
 const GEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.6 1.7.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.7 2.6.5v3.4l-2.6.5-.8 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.8-.5 2.6h-3.4l-.5-2.6-1.7-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.7-2.6-.5v-3.4l2.6-.5.8-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.8z" /><circle cx="12" cy="12" r="3.4" /></svg>`
+const SHARE_ICON = `<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /><path d="M7.5 7.5 12 3l4.5 4.5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></g></svg>`
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
 
 /** How to walk: a thumb on a phone, the keys on a laptop. */
@@ -216,7 +225,11 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
         <span class="result-bank"></span>
       </p>
       <button type="button" class="screen-button again-button">${AGAIN_ICON}<span>עוד פעם</span></button>
-      <button type="button" class="shop-button result-shop">${SHOP_BUTTON_INNER}</button>
+      <div class="result-actions">
+        <button type="button" class="shop-button result-shop">${SHOP_BUTTON_INNER}</button>
+        <button type="button" class="shop-button result-share">${SHARE_ICON}<span class="result-share-label">שתפו</span></button>
+      </div>
+      <p class="result-share-note" role="status" hidden></p>
     </section>`
   const start = el.querySelector<HTMLElement>('.screen-start')!
   const pause = el.querySelector<HTMLElement>('.screen-pause')!
@@ -238,12 +251,16 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   const againButton = el.querySelector<HTMLButtonElement>('.again-button')!
   const startShop = el.querySelector<HTMLButtonElement>('.start-shop')!
   const resultShop = el.querySelector<HTMLButtonElement>('.result-shop')!
+  const resultShare = el.querySelector<HTMLButtonElement>('.result-share')!
+  const resultShareLabel = el.querySelector<HTMLSpanElement>('.result-share-label')!
+  const resultShareNote = el.querySelector<HTMLParagraphElement>('.result-share-note')!
   const shopBanks = el.querySelectorAll<HTMLSpanElement>('.shop-button-bank')
   startButton.addEventListener('click', () => handlers.onStart())
   resumeButton.addEventListener('click', () => handlers.onResume())
   // The button fades in over the same delay its presses are ignored for (style.css).
   againButton.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
   resultShop.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
+  resultShare.style.setProperty('--tap-delay', `${RESULT_TAP_DELAY}ms`)
   let resultShownAt = -Infinity
   againButton.addEventListener('click', () => {
     if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
@@ -253,6 +270,10 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   resultShop.addEventListener('click', () => {
     if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
     handlers.onShop()
+  })
+  resultShare.addEventListener('click', () => {
+    if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
+    handlers.onShare()
   })
   const mute = createMuteButton(() => handlers.onMute(), 'screen-mute')
   mute.el.hidden = true
@@ -268,10 +289,18 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
   let current: Screen['kind'] = 'none'
   let record: ExtraRecord | null = null
 
+  const setShareNote = (note: string): void => {
+    resultShareNote.textContent = note
+    resultShareNote.hidden = note === ''
+  }
+
   return {
     el,
     show(screen) {
-      if (screen.kind === 'result' && current !== 'result') resultShownAt = performance.now()
+      if (screen.kind === 'result' && current !== 'result') {
+        resultShownAt = performance.now()
+        setShareNote('')
+      }
       current = screen.kind
       start.hidden = screen.kind !== 'start'
       pause.hidden = screen.kind !== 'pause'
@@ -293,6 +322,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       const isTouch = touch()
       if (screen.kind === 'start') startHowTo.innerHTML = howTo(isTouch)
       if (screen.kind === 'pause') pauseHowTo.hidden = isTouch
+      if (screen.kind === 'result') resultShareLabel.textContent = shareLabel(isTouch)
       if (screen.kind === 'countdown' && countNumber.textContent !== String(screen.count)) {
         countNumber.textContent = String(screen.count)
         // Restart the pop for each new number.
@@ -320,5 +350,6 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     setRecord(next) {
       record = next
     },
+    setShareNote,
   }
 }
