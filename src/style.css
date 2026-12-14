@@ -1593,6 +1593,16 @@ body {
   aspect-ratio: 0.8;
 }
 
+/* With achievement lines to show, the art gives up some height on a short screen (a 320 × 568
+   phone keeps two lines in full); a tall one hardly changes. */
+.screen-result:has(> .result-unlocks:not([hidden])) .result-card {
+  width: clamp(40px, min(18cqw, 7cqh), 96px);
+}
+
+.screen-result:has(> .result-unlocks:not([hidden])) .win-art {
+  width: clamp(44px, min(20cqw, 8cqh), 108px);
+}
+
 .win-rays {
   position: absolute;
   left: 50%;
@@ -1783,12 +1793,19 @@ body {
   display: none;
 }
 
-/* An achievement the run just earned, and the starting weapon it opened (ui/screens.ts unlockLines). */
+/* An achievement the run just earned, and the starting weapon it opened (ui/screens.ts unlockLines).
+   Several at once (an old save's first settle can earn a handful) scroll inside the list rather than
+   push "עוד פעם" and the buttons off a short screen: as the screen's only scroller it alone shrinks. */
 .result-unlocks {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
+  min-height: 0;
+  max-width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
 }
 
 .result-unlocks[hidden] {
@@ -2941,13 +2958,13 @@ body {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 }
 
-/* The start's "חנות" and "אלבום" side by side (a little narrower, so both fit one row of a 320 px
-   phone while the bank has up to 3 digits; they wrap after that). */
-.start-actions .shop-button {
-  padding-inline: 16px;
+/* Narrower side by side, so "חנות" with a bank of up to 6 digits and "אלבום" or "שתפו" keep one row
+   on a 320 px phone (a wrapped row pushed "שתפו" off the result screen). */
+.result-actions .shop-button {
+  padding-inline: 12px;
 }
 
 .share-icon {
