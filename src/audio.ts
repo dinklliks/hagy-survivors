@@ -237,7 +237,8 @@ const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
  * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
  * and a block sound like a level-up, cards dealt again; a revive bursts like Hagy Mode; the hits list is
  * silent, its step sounds through `kills`; a boss's move sounds by its kind (`MOVE_SLOT`), and its
- * weak moment opening is the referee's short whistle; the seller's arrival and a purchase from him
+ * weak moment opening is the referee's short whistle, as is the VAR shrine's check starting (its end
+ * sounds through the chest's reel); the seller's arrival and a purchase from him
  * ring his bell, `seller`, and his stall opening and his leaving are silent).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
@@ -275,6 +276,7 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'bossMove':
       return MOVE_SLOT[event.move]
     case 'bossExposed':
+    case 'shrineStart':
       return 'whistle'
     case 'sellerArrive':
     case 'sellerBuy':
@@ -284,7 +286,6 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'bossDown':
     case 'magnet':
     case 'hits':
-    case 'shrineStart':
     case 'shrineEnd':
     case 'sellerOpen':
     case 'sellerLeave':

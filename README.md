@@ -120,6 +120,18 @@ Each level is harder than the one below it, and keeps every effect below it:
 
 Each level pays 20% more than the base, found coins included (level 3: ×1.6, level 5: ×2), win or lose, and the result screen says the level played and its extra pay ("רמה 3 ברחוב · +60% מטבעות"). Only a win records the level, and only a higher one than the place's best. Extra time and the daily game are always played at level 0, and their wins never record a level. A good build still wins at level 5: in a simulated run with two weapons evolved by 5:00 and the shop's health, speed and XP upgrades at their top, every seed won; without the upgrades a crude autopilot lost level 5 every time, so the shop matters there. The numbers are in `src/game/tuning.ts` ("Place levels": `LEVEL_*`, `MAX_PLACE_LEVEL`, `LEVEL_PAY_PERCENT`), the words in `src/content.ts` (`levels`).
 
+## Events during the run
+
+Three things come from the run's own seeded stream of events (`run.eventRng`, the run's seed mixed with `EVENT_SEED_MIX`), so they never shift the crowd, the cards or the chests, a seed replays them, and the daily game has the same ones for everyone. Extra time and the daily game have all three; none comes while a boss is up or announced.
+
+| Event | When | What it does |
+|---|---|---|
+| Elite shouter | From 1:00, each new shouter of the crowd has a 1 in 60 chance | A gold outline and 8× its health. Where it falls it leaves a small chest (at most 4 lying at once): walking over it gives 1 reward at once, with a banner and no reel, no hold. Small chests don't count as the run's chests (the first-chest rule and the chest achievement are about the bosses' chests) |
+| VAR shrine | Once, at a random time between 3:00 and 6:00, when its 30 s would end before the next boss's warning (otherwise it waits for the next gap) | A VAR screen on a stand 6 m from Hagy. Touching it blows the whistle and doubles the crowd's spawns for 30 s, with a pulsing red border round the screen; surviving them opens a golden chest with its reel where he stands (losing during them gives nothing) |
+| Wandering seller | At 4:00 (or right after a boss fight going on then), for 40 s | A pushcart under a striped umbrella 6 m from Hagy, with a bell and a gold banner, blinking in his last 10 s. Walking into him holds the run on his stall: 3 cards from the level-up's choices (health only when fewer are left), a new item 40 coins, a level 25, health 15, paid from the coins the run has earned so far (its pay as if it ended now, at its place level). What is spent comes off the run's pay at the end (never below 0). "ממשיכים בדרך" sends him away; one visit a run |
+
+How often: in simulated 7-minute runs (Hagy kept alive) a weak build met 2 to 5 elites and a strong one, which kills faster and so brings more of the crowd, 12 to 24. The shrine and the seller come only in the gaps between bosses, so a run that takes long over the 2:30 mini-boss can miss the shrine (and meet the seller later), and a run with the shrine at about 4:00 can meet the seller during its 30 s (his stall holds the shrine's clock too). With the crowd at the cap (`?debug&stress`) the shrine's doubling changes nothing on screen (the cap holds); with a killable crowd and every weapon evolved, the shouters standing at 3:20 went from about 20 to about 60 during it, and a frame still took about 1.5 ms (2.3 ms at the slowest 5%) in a desktop browser at phone size. The numbers are in `src/game/tuning.ts` (`ELITE_*`, `SHRINE_*`, `SELLER_*`), the seller's words in `src/content.ts` (`seller`).
+
 ## Develop
 
 Node 24 (the version the deploy uses).
@@ -177,7 +189,7 @@ Generic sounds (24 kHz mono WAV, about 930 KB together). The first five are copi
 
 | File | Used for | Source | Author | License |
 |---|---|---|---|---|
-| `whistle-short.wav` | `whistle` (a new wave; a boss's weak moment opening; the sergeant major's march, the lifeguard's throw and climb) | Cut from [218318 referee whistle blow, gymnasium](https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav) (originally [Freesound #218318](https://freesound.org/people/SpliceSound/sounds/218318/)), via chagai2 and chagai3 | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| `whistle-short.wav` | `whistle` (a new wave; a boss's weak moment opening; the VAR shrine's 30 seconds starting; the sergeant major's march, the lifeguard's throw and climb) | Cut from [218318 referee whistle blow, gymnasium](https://commons.wikimedia.org/wiki/File:218318_splicesound_referee-whistle-blow-gymnasium.wav) (originally [Freesound #218318](https://freesound.org/people/SpliceSound/sounds/218318/)), via chagai2 and chagai3 | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `whistle-long.wav` | `lose` | Same recording, the steady part of the blow stretched to ~1.2 s | SpliceSound | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | `crowd-ooh.wav` | `hurt` | Synthesized for the original game (`dinklliks/chagai-yellow-card`) by its `scripts/make-sounds.mjs` | the original game | self-generated, no third-party rights |
 | `cheer.wav` | `hagi` (the "חגי" calm), `win` | Synthesized by chagai3's `scripts/make-sounds.mjs`: a few dozen "aah" voices through vowel formants, roar noise and claps | chagai3 | self-generated, no third-party rights |
