@@ -23,6 +23,7 @@ import type {
   WeaponId,
 } from './game/types.ts'
 import type { AchievementId } from './progress/achievements.ts'
+import type { AlbumSectionId } from './progress/album.ts'
 import type { UpgradeId } from './progress/upgrades.ts'
 
 /** A boss or mini-boss with a face. Its numbers and when it comes are game rules (tasks 23–24), not here. */
@@ -249,6 +250,22 @@ export interface DailyWords {
   readonly twists: Record<DailyTwistId, CardText>
 }
 
+/**
+ * The album (ui/album.ts), opened from the start screen: one page per section, every shouter,
+ * weapon, evolution, food, boss and character, the unseen ones dark. Short: a page's name fits its
+ * tab on a 320 px phone (about 10 letters).
+ */
+export interface AlbumWords {
+  /** The album's title and the start screen's button, such as "אלבום". */
+  readonly title: string
+  /** Each page's name, by section (progress/album.ts `ALBUM`). */
+  readonly sections: Record<AlbumSectionId, string>
+  /** The name shown for anything not seen yet. */
+  readonly unseen: string
+  /** What a screen reader says for anything not seen yet. */
+  readonly unseenLabel: string
+}
+
 export interface Content {
   /**
    * Hagy's face photo, a path under `public/` such as `'img/hagy.jpg'`, or `null` for the drawn
@@ -309,6 +326,8 @@ export interface Content {
   achievements: Record<AchievementId, AchievementText>
   /** The daily game's panel and its twists (`DailyWords`). */
   daily: DailyWords
+  /** The album's title, pages and the unseen's name (`AlbumWords`). */
+  album: AlbumWords
 }
 
 export const CONTENT: Content = {
@@ -503,5 +522,18 @@ export const CONTENT: Content = {
       'lone-wolf': { name: 'זאב בודד', text: 'רק נשק הפתיחה, בלי נשקים נוספים' },
       'early-bosses': { name: 'בוסים מוקדמים', text: 'כל הבוסים מגיעים חצי דקה קודם' },
     },
+  },
+  album: {
+    title: 'אלבום',
+    sections: {
+      shouters: 'צועקים',
+      weapons: 'נשקים',
+      evolutions: 'אבולוציות',
+      foods: 'אוכל',
+      bosses: 'בוסים',
+      characters: 'דמויות',
+    },
+    unseen: '???',
+    unseenLabel: 'עוד לא נראה',
   },
 }

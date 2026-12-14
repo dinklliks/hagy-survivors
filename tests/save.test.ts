@@ -66,6 +66,7 @@ const FULL: Save = {
   characters: ['linesman'],
   placeLevels: { street: 2 },
   hat: 'crown',
+  seen: ['shouter:street:kid', 'shouter:street:scooter', 'weapon:card', 'weapon:whistle', 'evolution:red-card', 'food:falafel', 'boss:mini-boss', 'character:hagy'],
 }
 
 function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; keys: string[] } {
@@ -73,7 +74,7 @@ function stored(value: unknown): KeyValueStorage & { data: Map<string, string>; 
 }
 
 describe('the save key', () => {
-  it('is survivors:v1 at version 6 (migrations: openedChest, daily, characters, placeLevels, hat)', () => {
+  it('is survivors:v1 at version 6 (migrations: openedChest, daily, characters, placeLevels, hat and seen)', () => {
     expect(SAVE_KEY).toBe('survivors:v1')
     expect(SAVE_KEY.startsWith(SAVE_PREFIX)).toBe(true)
     expect(SAVE_VERSION).toBe(MIGRATIONS.length + 1)
@@ -106,6 +107,7 @@ describe('a missing save', () => {
       characters: [],
       placeLevels: {},
       hat: null,
+      seen: [],
     })
     expect(Object.values(save.stats).every((value) => value === 0)).toBe(true)
   })

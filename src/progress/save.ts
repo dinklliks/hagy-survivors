@@ -36,9 +36,10 @@ export const MIGRATIONS: readonly Migration[] = [
   // 4 → 5: `placeLevels`, no level won yet (a place won so far was won at level 0, the base, which
   // `placesWon` already records; a value already there is kept).
   (old) => ({ placeLevels: {}, ...old }),
-  // 5 → 6 (Phase 8, shared by the hats and the album): `hat`, none worn (a value already there is
-  // kept; the reader checks it).
-  (old) => ({ hat: null, ...old }),
+  // 5 → 6 (Phase 8, shared by the hats and the album): `hat`, none worn, and `seen`, nothing in the
+  // album yet (nothing recorded what a run met before; values already there are kept, the reader
+  // checks them).
+  (old) => ({ hat: null, seen: [], ...old }),
 ]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
@@ -100,6 +101,11 @@ export interface Save {
    * earned). Looks only: it is never in a run's config.
    */
   readonly hat: HatId | null
+  /**
+   * The album's ids met in finished runs (game/met.ts: `shouter:<place>:<kind>`, `weapon:<id>`, ...),
+   * each once, in the order first met (progress/album.ts `withSeen`). Unknown ids are kept (a newer game's).
+   */
+  readonly seen: readonly string[]
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -135,6 +141,7 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     characters: [],
     placeLevels: {},
     hat: null,
+    seen: [],
   }
 }
 
@@ -259,6 +266,7 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     characters: ids(saved.characters),
     placeLevels: record(saved.placeLevels, isCount),
     hat: readHat(saved.hat),
+    seen: ids(saved.seen),
   }
 }
 

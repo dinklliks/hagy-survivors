@@ -2944,6 +2944,12 @@ body {
   gap: 10px;
 }
 
+/* The start's "חנות" and "אלבום" side by side (a little narrower, so both fit one row of a 320 px
+   phone while the bank has up to 3 digits; they wrap after that). */
+.start-actions .shop-button {
+  padding-inline: 16px;
+}
+
 .share-icon {
   width: 20px;
   height: 20px;
@@ -4190,6 +4196,150 @@ body {
   line-height: 1.3;
   text-align: center;
   opacity: 0.9;
+}
+
+/* ---------- The album (ui/album.ts) ---------- */
+/* The pickers' layer and panel, over the start screen. Sized for a 320 × 568 phone: the title and
+   count, the tabs (two rows), three rows of four pictures with their names and "חזרה" fit
+   without scrolling; a longer page or a shorter screen scrolls the grid. */
+/* Top-aligned, so the title and the tabs stay put when a shorter page is picked. */
+.start-weapons.album {
+  align-items: flex-start;
+}
+
+.al-panel {
+  gap: 10px;
+  gap: clamp(8px, 1.8cqh, 16px);
+}
+
+.al-total {
+  margin: -4px 0 0;
+  color: var(--yellow);
+  font-size: 15px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Six tabs in two rows of three, each its page's name over its count. */
+.al-tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.al-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.al-tab:active {
+  translate: 0 1px;
+}
+
+.al-tab:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+/* The page shown. */
+.al-tab.selected {
+  background: var(--yellow);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+.al-tab-name {
+  max-width: 100%;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.al-tab-count {
+  font-size: 12px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.al-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
+  gap: 10px 6px;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 2px 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.al-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.al-tile {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 72px;
+  aspect-ratio: 1;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.1);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16);
+}
+
+.al-art {
+  width: 56px;
+  height: 56px;
+  max-width: 86%;
+  max-height: 86%;
+}
+
+.al-name {
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+/* Not seen yet: the same picture as a dark silhouette with a faint light edge, on a paler tile. */
+.al-item.unseen .al-tile {
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+
+.al-item.unseen .al-art {
+  filter: brightness(0) drop-shadow(0 0 1px rgb(255 255 255 / 0.35));
+  opacity: 0.8;
+}
+
+.al-item.unseen .al-name {
+  opacity: 0.5;
 }
 
 /* ---------- Settings (ui/settings.ts) ---------- */

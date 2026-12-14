@@ -72,7 +72,8 @@ import {
 } from './seller.ts'
 import { clearHits, createHitsEvent, type StepHits } from './hits.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
-import { LOOT_TUNING, createLoot, stepLoot, type Loot, type LootTuning } from './loot.ts'
+import { FOOD_LOOKS, LOOT_TUNING, createLoot, stepLoot, type Loot, type LootTuning } from './loot.ts'
+import { runMet } from './met.ts'
 import {
   OBJECT_TUNING,
   createStreetObjects,
@@ -328,6 +329,11 @@ export interface Run extends LevelProgress {
   jackpots: number
   /** Elite shouters gone down (events.ts `dropEliteChests` counts each one's small chest). */
   elitesDown: number
+  /**
+   * 1 at a food look's index (loot.ts `FOOD_LOOKS`) once Hagy ate one this run (loot.ts
+   * `stepLoot`), for the album (game/met.ts; the crowd it met is the pool's `spawned`).
+   */
+  readonly foodsEaten: Uint8Array
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
   /**
@@ -434,6 +440,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     spent: 0,
     jackpots: 0,
     elitesDown: 0,
+    foodsEaten: new Uint8Array(FOOD_LOOKS.length),
     stepKills: createKillsEvent(),
     stepHits: createHitsEvent(createRng((seed ^ CRIT_SEED_MIX) >>> 0), stats.critChance),
     stepXp: { type: 'xp', amount: 0 },
@@ -716,6 +723,7 @@ export function runResult(run: Run, won: boolean): RunResult {
     jackpots: run.jackpots,
     elites: run.elitesDown,
     character: run.config.character,
+    met: runMet(run),
   }
 }
 

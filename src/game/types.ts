@@ -796,6 +796,12 @@ export interface RunResult {
   readonly elites: number
   /** Who was played (`RunConfig.character`): `hagy` for the daily game. */
   readonly character: CharacterId
+  /**
+   * What the run met, for the album, as ids in a fixed order (game/met.ts `runMet`:
+   * `shouter:<place>:<kind>`, `weapon:<id>`, `evolution:<id>`, `merge:<id>`, `food:<look>`,
+   * `boss:<id>`, `character:<id>`); settling adds the new ones to the save (progress/album.ts).
+   */
+  readonly met: readonly string[]
 }
 
 // ---------- Events ----------

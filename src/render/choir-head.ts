@@ -211,6 +211,22 @@ export function createChoirDrawer(photo: () => HTMLImageElement | null) {
   }
 }
 
+/**
+ * The Choir's head on its own, still and calm (the album's picture, ui/album.ts): the glow, the
+ * crowd round its top and sides and the face (drawn, or `photo`), centred on `x`, `y` with a head
+ * of radius `R` px of `ctx`'s space; the crowd reaches about half `R` further out. Painted afresh
+ * each call: for a still picture only.
+ */
+export function paintChoirHead(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  R: number,
+  photo: HTMLImageElement | null,
+): void {
+  drawHead(ctx, x, y, R, R / CHOIR_HEAD_RADIUS, 0.5, 0, 0, true, false, x, y, photo)
+}
+
 /** The glow, the crowd round the head, then the face (drawn, or the photo). Sizes in CSS px. */
 function drawHead(
   ctx: CanvasRenderingContext2D,

@@ -172,6 +172,7 @@ describe('slotsForStep', () => {
     jackpots: 0,
     elites: 0,
     character: 'hagy',
+    met: [],
     weapons: ['card'],
   })
 

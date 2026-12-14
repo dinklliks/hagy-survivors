@@ -30,6 +30,7 @@ const RESULT: RunResult = {
   jackpots: 0,
   elites: 0,
   character: 'hagy',
+  met: [],
   weapons: [],
 }
 const CHOICE: Choice = {

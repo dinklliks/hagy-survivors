@@ -10,14 +10,15 @@
 // progress/unlocks.ts) and its level when higher than the best (which opens the next level), for extra time, the place's best time if it beat it
 // (progress/records.ts) (a daily run does neither: it only pays and counts), the achievements the
 // run (or the new totals, places and streak) earned, each opening a starting weapon, a character, a
-// hat or paying coins (progress/achievements.ts), and the characters now opened (progress/characters.ts),
-// to a save (pure); `settleRun` loads the save, records the run and writes it back through
-// `KeyValueStorage`, saying whether an extra-time run set a record and which achievements it
-// earned.
+// hat or paying coins (progress/achievements.ts), the characters now opened (progress/characters.ts),
+// and what the run met that the album hadn't seen (progress/album.ts), to a save (pure);
+// `settleRun` loads the save, records the run and writes it back through `KeyValueStorage`, saying
+// whether an extra-time run set a record and which achievements it earned.
 
 import type { PlaceId, RunResult } from '../game/types.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import { withAchievements, type AchievementId } from './achievements.ts'
+import { withSeen } from './album.ts'
 import { withCharacters } from './characters.ts'
 import { ECONOMY, coinsFor, whole, type EconomyTuning } from './pay.ts'
 import { withExtraTime, type ExtraRecord } from './records.ts'
@@ -33,9 +34,9 @@ export { ECONOMY, coinsFor, type EconomyTuning } from './pay.ts'
  * there), and for extra time, its time as the place's
  * best when it is longer; then the achievements it earned (a total, a place or the streak checked
  * with the run counted), with the coins the coin ones pay; then every character whose achievement
- * is now had (`withCharacters`).
+ * is now had (`withCharacters`); and the ids the run met that the save hasn't seen (`withSeen`, the album).
  * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
- * nor as its extra time, only in the coins, stats, runs and achievements.
+ * nor as its extra time, only in the coins, stats, runs, achievements and the album.
  */
 export function recordRun(
   save: Save,
@@ -65,7 +66,7 @@ export function recordRun(
     runs: save.runs + 1,
     openedChest: save.openedChest || result.chests > 0,
   }
-  return withCharacters(withAchievements(counted, result).save)
+  return withCharacters(withAchievements(withSeen(counted, result.met), result).save)
 }
 
 /** A run settled into the save. */

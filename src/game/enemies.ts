@@ -108,12 +108,20 @@ export interface EnemyPool {
   readonly eliteX: Float64Array
   readonly eliteY: Float64Array
   eliteFalls: number
+  /**
+   * 1 at a kind's index once any of that kind was spawned in this pool (the album's "met",
+   * game/met.ts), one entry per possible kind index (`kind` is a byte). Never cleared: a pool is one run's.
+   */
+  readonly spawned: Uint8Array
   /** Where a shouter that goes down drops its XP token; `null` drops nothing (a bare pool in tests). */
   readonly drops: XpTokens | null
   /** Empty slots, as a stack: `free[0..freeCount)`; the top is the next slot handed out. */
   readonly free: Int32Array
   freeCount: number
 }
+
+/** Kind indexes a pool can hold (`kind` is a byte), so `spawned` has one entry for each. */
+const KIND_SLOTS = 256
 
 /**
  * An empty pool with `capacity` slots. Slot 0 is handed out first. A shouter killed through
@@ -153,6 +161,7 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     eliteX: new Float64Array(ELITE_QUEUE_SIZE),
     eliteY: new Float64Array(ELITE_QUEUE_SIZE),
     eliteFalls: 0,
+    spawned: new Uint8Array(KIND_SLOTS),
     drops,
     free: new Int32Array(capacity),
     freeCount: 0,
@@ -210,6 +219,7 @@ export function spawnEnemy(
   pool.shoutDir[i] = NaN
   pool.splits[i] = stats.split?.count ?? 0
   pool.elite[i] = 0
+  pool.spawned[kind] = 1
   return i
 }
 

@@ -34,6 +34,7 @@ const FULL: Save = {
   characters: ['linesman'],
   placeLevels: { street: 2 },
   hat: 'crown',
+  seen: ['shouter:street:kid', 'shouter:street:scooter', 'weapon:card', 'weapon:whistle', 'evolution:red-card', 'food:falafel', 'boss:mini-boss', 'character:hagy'],
 }
 
 /** A code made by hand: `head` signed with the real checksum. */
@@ -60,7 +61,7 @@ describe('encodeSave / decodeSave', () => {
   it('a full save is still one short line', () => {
     const code = encodeSave(FULL)
     expect(code).not.toMatch(/\s/)
-    expect(code.length).toBeLessThan(700)
+    expect(code.length).toBeLessThan(1000)
   })
 
   it('starts with the game and the save version, and ends with a checksum', () => {

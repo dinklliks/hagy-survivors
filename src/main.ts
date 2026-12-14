@@ -44,7 +44,9 @@
 // config from game/daily.ts, no upgrades, Hagy with the weapon picked there); the run keeps that key,
 // so a run across midnight counts for the day it started. The start and result screens open the
 // shop (ui/shop.ts), which buys upgrades through the save (progress/upgrades.ts); every new run is
-// created with the bought levels folded into its config (`applyUpgrades`). Their gear chip opens the
+// created with the bought levels folded into its config (`applyUpgrades`). The start screen also
+// opens the album (ui/album.ts): everything finished runs met (settled into the save's `seen`,
+// progress/album.ts), the rest as dark silhouettes. Their gear chip opens the
 // settings (ui/settings.ts): sound, the damage numbers, and the save code (progress/savecode.ts) to copy, or to paste
 // back, which replaces the save only when the code is whole, ours and not newer. The result screen's
 // share button (share.ts) sends the score card (render/share-card.ts, drawn on a touch device as
@@ -143,6 +145,7 @@ import { createRotateOverlay } from './ui/rotate.ts'
 import { chestReelView, createChestReel, type ChestReelView } from './ui/chest-reel.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createSeller, sellerView, type SellerView } from './ui/seller.ts'
+import { albumView, createAlbum } from './ui/album.ts'
 import { charactersView, createCharacters } from './ui/characters.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createDaily, dailyView } from './ui/daily.ts'
@@ -300,6 +303,7 @@ const screens = createScreens({
   onMute: toggleMute,
   onShop: openShop,
   onSettings: openSettings,
+  onAlbum: openAlbum,
   onShare: shareRun,
   onUpdate: acceptUpdate,
   onInstall: install,
@@ -313,6 +317,10 @@ const settings = createSettings({
 })
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
 const shop = createShop({ onBuy: buy, onClose: closeShop })
+const album = createAlbum(
+  { onClose: closeAlbum },
+  { face: facePhoto, boss: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null },
+)
 const places = createPlaces(
   { onPick: pickPlace, onExtra: pickExtra, onCharacter: openCharacters, onWeapon: openWeapons, onDaily: openDaily, onClose: closePlaces },
   undefined,
@@ -340,6 +348,7 @@ app.append(
   ...(debug !== null ? [debug.el] : []),
   screens.el,
   shop.el,
+  album.el,
   settings.el,
   iosInstall.el,
   places.el,
@@ -765,6 +774,19 @@ function closeShop(): void {
   shop.show(null)
 }
 
+// ---------- Album ----------
+
+/** Over the start screen, which stops taking taps and keys until it closes. */
+function openAlbum(): void {
+  screens.el.inert = true
+  album.show(albumView(loadSave(defaultStorage())))
+}
+
+function closeAlbum(): void {
+  screens.el.inert = false
+  album.show(null)
+}
+
 // ---------- Settings ----------
 
 /** Over the start or result screen, which stops taking taps and keys until it closes. */
@@ -833,9 +855,10 @@ function syncChant(status: LoopStatus = loop.status()): void {
 document.addEventListener('visibilitychange', () => syncChant())
 window.addEventListener('pagehide', () => audio.setChant(false))
 
-/** Esc: close the shop, the settings, the install steps, the weapon or character picker, the daily panel or the places; pause a run that's going (or the cards), resume a paused one. */
+/** Esc: close the shop, the album, the settings, the install steps, the weapon or character picker, the daily panel or the places; pause a run that's going (or the cards), resume a paused one. */
 function togglePause(): void {
   if (shop.isOpen()) closeShop()
+  else if (album.isOpen()) closeAlbum()
   else if (settings.isOpen()) closeSettings()
   else if (iosInstall.isOpen()) closeIosInstall()
   else if (weapons.isOpen()) closeWeapons()

@@ -175,7 +175,7 @@ const MAGNET: GameEvent = { type: 'magnet' }
  * before the tokens move (so a magnet's tokens start flying this step). In slot order, each item
  * whose centre is within Hagy's body radius plus `radius` of his:
  * - food is eaten when at least `foodMinMissing` health is missing: he gets `foodHeal` back (capped
- *   at max health) and `heal` is sent; otherwise it stays;
+ *   at max health), `heal` is sent and its look is marked in `run.foodsEaten`; otherwise it stays;
  * - a magnet is picked up: every resting token flies to him and `magnet` is sent;
  * - a chest is opened (chest.ts `openChest`, with its reel): it always has something to give. At
  *   most one opens a step; another under him waits on the ground for a later step.
@@ -205,6 +205,7 @@ export function stepLoot(run: Run): void {
       const before = hagy.health
       hagy.health = Math.min(max, hagy.health + tuning.foodHeal)
       const look = FOOD_LOOKS[l.look[i]] ?? FOOD_LOOKS[0]
+      run.foodsEaten[FOOD_LOOKS.indexOf(look)] = 1
       run.events.push({ type: 'heal', amount: hagy.health - before, health: hagy.health, from: 'food', look })
     } else if (l.kind[i] === LOOT_MAGNET) {
       l.alive[i] = 0

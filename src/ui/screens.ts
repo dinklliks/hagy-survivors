@@ -18,7 +18,8 @@
 // Under the tiles, once main has settled the run (progress/economy.ts, `setPay`), a gold line shows
 // the coins it paid and how many are in the bank now (`payView`).
 // The start and result screens also have a smaller "חנות" button showing the coins in the bank
-// (`setBank`); it opens the shop (ui/shop.ts, its own layer over this one). On the result screen
+// (`setBank`); it opens the shop (ui/shop.ts, its own layer over this one). Beside it on the start
+// screen, "אלבום" opens the album (ui/album.ts, its own layer too). On the result screen
 // it waits out the same tap delay as "עוד פעם". Beside the mute button on those two screens, a gear
 // chip opens the settings (ui/settings.ts: sound, the save code).
 // Beside the result's "חנות", a "שתפו" button (laptops: "העתיקו את התוצאה", share.ts `shareLabel`)
@@ -238,6 +239,8 @@ export interface ScreenHandlers {
   onShop(): void
   /** The gear chip on the start and result screens: open the settings. */
   onSettings(): void
+  /** The start screen's "אלבום" button: open the album. */
+  onAlbum(): void
   /** The result screen's share button: share the run (the card image or the text line; see share.ts). */
   onShare(): void
   /** The update chip on the start and result screens: load the new version that waits. */
@@ -304,6 +307,8 @@ const WIN_ART = `
 const CONFETTI = `<div class="confetti" aria-hidden="true">${'<i></i>'.repeat(14)}</div>`
 /** The "חנות" button: a coin, the word and the bank. */
 const SHOP_BUTTON_INNER = `<span class="coin-icon" aria-hidden="true"></span><span>חנות</span><span class="shop-button-bank" dir="ltr">0</span>`
+/** An open album: two facing pages, a picture on each. */
+const ALBUM_ICON = `<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M12 6.5C9.5 4.8 6.5 4.5 3 5v13.5c3.5-.5 6.5-.2 9 1.5 2.5-1.7 5.5-2 9-1.5V5c-3.5-.5-6.5-.2-9 1.5z" /><path d="M12 6.5V20" /></g><circle cx="7.5" cy="10.5" r="1.6" fill="currentColor" /><circle cx="16.5" cy="10.5" r="1.6" fill="currentColor" /></svg>`
 const GEAR_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2.5h3.4l.5 2.6 1.7.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.7 2.6.5v3.4l-2.6.5-.8 1.7 1.5 2.2-2.4 2.4-2.2-1.5-1.7.8-.5 2.6h-3.4l-.5-2.6-1.7-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.7-2.6-.5v-3.4l2.6-.5.8-1.7-1.5-2.2 2.4-2.4 2.2 1.5 1.7-.8z" /><circle cx="12" cy="12" r="3.4" /></svg>`
 const SHARE_ICON = `<svg class="share-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /><path d="M7.5 7.5 12 3l4.5 4.5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></g></svg>`
 const UPDATE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5" /><path d="M19.4 10A8 8 0 1 0 20 14" /></g></svg>`
@@ -328,7 +333,10 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
       <h1 id="start-title" class="game-title"><span>חאגאי</span><span class="title-accent">נגד כולם</span></h1>
       <p class="screen-tagline">כל הרחוב צועק עליו. תחזיקו מעמד.</p>
       <button type="button" class="screen-button start-button">${PLAY_ICON}<span>יאללה, משחקים</span></button>
-      <button type="button" class="shop-button start-shop">${SHOP_BUTTON_INNER}</button>
+      <div class="result-actions start-actions">
+        <button type="button" class="shop-button start-shop">${SHOP_BUTTON_INNER}</button>
+        <button type="button" class="shop-button start-album">${ALBUM_ICON}<span>${CONTENT.album.title}</span></button>
+      </div>
       <p class="screen-howto start-howto"></p>
     </section>
     <section class="screen screen-pause" aria-labelledby="pause-title" hidden>
@@ -404,6 +412,7 @@ export function createScreens(handlers: ScreenHandlers, touch: () => boolean = (
     handlers.onStart()
   })
   startShop.addEventListener('click', () => handlers.onShop())
+  el.querySelector<HTMLButtonElement>('.start-album')!.addEventListener('click', () => handlers.onAlbum())
   resultShop.addEventListener('click', () => {
     if (performance.now() - resultShownAt < RESULT_TAP_DELAY) return
     handlers.onShop()
