@@ -2,23 +2,25 @@
 // picked (his face and name) on a button beside the starting weapon's, which opens this list. One
 // row per character (`CHARACTER_IDS`) in order: his drawn face (or his photo once loaded), his name,
 // what he changes ("מהירות +20% · חיים -25%") and his own weapon. An open one is a button that picks
-// him (the picked one has a gold rim and "נבחר"); a locked one is greyed, with a lock and the win
-// that opens him ("נפתח אחרי ניצחון באולם"). Picking closes the list; "חזרה" or Esc goes back to
+// him (the picked one has a gold rim and "נבחר"); a locked one is greyed, with a lock and what
+// opens him (his achievement: "נפתח אחרי ניצחון באולם" for a place won, else its words). Picking closes the list; "חזרה" or Esc goes back to
 // the places.
 //
 // The layer covers the play column over the places screen (and under the rotate overlay) and
-// takes every tap. `charactersView`, `traitsLine` and `unlockLine` are pure for tests;
+// takes every tap. `charactersView`, `traitsLine`, `unlockLine` and `lockLine` are pure for tests;
 // `createCharacters` and `paintFace` touch the DOM and are checked in the dev server. Buttons only
 // call back; main.ts saves the pick (progress/characters.ts `pickCharacter`, which may also change
 // the starting weapon).
 
-import { CONTENT, type CardText, type CharactersContent, type PlaceText } from '../content.ts'
+import { CONTENT, type AchievementText, type CardText, type CharactersContent, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import { CHARACTER_IDS, CHARACTERS, type Character, type CharacterId } from '../game/characters.ts'
 import type { PlaceId, WeaponId } from '../game/types.ts'
 import { drawHagyFace } from '../render/hagy-face.ts'
-import { CHARACTER_UNLOCKS, characterFor, characterOpen } from '../progress/characters.ts'
+import { achievementForCharacter, type Achievement, type AchievementId } from '../progress/achievements.ts'
+import { characterFor, characterOpen, type CharacterSave } from '../progress/characters.ts'
 import type { Save } from '../progress/save.ts'
+import { needsLine } from './start-weapon.ts'
 
 /** One character's row. */
 export interface CharacterRow {
@@ -30,7 +32,7 @@ export interface CharacterRow {
   readonly open: boolean
   /** Whether he is the one the next run is played as. */
   readonly chosen: boolean
-  /** For a locked character, what opens him ("נפתח אחרי ניצחון באולם"); `null` when open. */
+  /** For a locked character, what opens him ("נפתח אחרי ניצחון באולם"); `null` when open (or nothing opens him). */
   readonly lock: string | null
 }
 
@@ -70,9 +72,23 @@ export function unlockLine(place: PlaceId, words: Readonly<Record<PlaceId, Place
   return `נפתח אחרי ניצחון ${words[place].in}`
 }
 
+/**
+ * A locked character's lock line from the achievement that opens him: a place won at the base
+ * level as `unlockLine`, any other rule in the achievement's own words (`needsLine`).
+ */
+export function lockLine(
+  achievement: Achievement,
+  places: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
+  words: Readonly<Record<AchievementId, AchievementText>> = CONTENT.achievements,
+): string {
+  const rule = achievement.rule
+  if (rule.kind === 'place-won' && rule.place !== null && rule.level <= 0) return unlockLine(rule.place, places)
+  return needsLine(achievement, words)
+}
+
 /** The picker for a save: a row per character, open ones pickable, locked ones with what opens them. */
 export function charactersView(
-  save: Pick<Save, 'placesWon' | 'characters' | 'character'>,
+  save: CharacterSave & Pick<Save, 'character'>,
   names: CharactersContent = CONTENT.characters,
   places: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
   cards: Readonly<Record<WeaponId, CardText>> = CONTENT.cards.weapons,
@@ -80,14 +96,14 @@ export function charactersView(
   const chosen = characterFor(save)
   const rows = CHARACTER_IDS.map((id): CharacterRow => {
     const open = characterOpen(save, id)
-    const place = CHARACTER_UNLOCKS[id]
+    const achievement = open ? null : achievementForCharacter(id)
     return {
       id,
       name: names[id].name,
       text: traitsLine(CHARACTERS[id], cards),
       open,
       chosen: id === chosen,
-      lock: open || place === null ? null : unlockLine(place, places),
+      lock: achievement === null ? null : lockLine(achievement, places),
     }
   })
   return { rows, chosen }

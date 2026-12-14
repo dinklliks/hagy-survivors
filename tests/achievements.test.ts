@@ -3,7 +3,6 @@ import { CONTENT } from '../src/content.ts'
 import { RUN_CONFIG, createRun } from '../src/game/run.ts'
 import { ACHIEVEMENT_RUN_EVOLUTIONS, ACHIEVEMENT_TOTAL_BOSSES, ACHIEVEMENT_TOTAL_KILLS } from '../src/game/tuning.ts'
 import type { RunResult } from '../src/game/types.ts'
-import { START_WEAPON_IDS } from '../src/game/weapons.ts'
 import {
   ACHIEVEMENTS,
   ACHIEVEMENT_IDS,
@@ -14,6 +13,7 @@ import {
   pickStartWeapon,
   ruleMet,
   startWeaponFor,
+  startWeaponIds,
   startWeaponOpen,
   totalProgress,
   withAchievements,
@@ -51,6 +51,9 @@ const LOSS: RunResult = {
   daily: null,
   placeLevel: 0,
   spent: 0,
+  jackpots: 0,
+  elites: 0,
+  character: 'hagy',
   weapons: ['card', 'whistle'],
 }
 const WIN: RunResult = { ...LOSS, won: true, elapsed: 430_000, level: 24, kills: 1500, hitsTaken: 7, evolutions: 2, bossesBeaten: 3 }
@@ -61,11 +64,12 @@ function byId(id: Achievement['id']): Achievement {
 
 describe('the achievements', () => {
   it('open every weapon but the card, one each, with words for each', () => {
-    expect(ACHIEVEMENTS.map((a) => a.weapon).sort()).toEqual(START_WEAPON_IDS.filter((w) => w !== 'card').sort())
+    const weapons = ACHIEVEMENTS.flatMap((a) => ('weapon' in a.unlock ? [a.unlock.weapon] : []))
+    expect(weapons.sort()).toEqual(startWeaponIds().filter((w) => w !== 'card').sort())
     expect(new Set(ACHIEVEMENT_IDS).size).toBe(ACHIEVEMENTS.length)
     expect(Object.keys(CONTENT.achievements).sort()).toEqual([...ACHIEVEMENT_IDS].sort())
     expect(achievementFor('card')).toBeNull()
-    for (const a of ACHIEVEMENTS) expect(achievementFor(a.weapon)).toBe(a)
+    for (const a of ACHIEVEMENTS) if ('weapon' in a.unlock) expect(achievementFor(a.unlock.weapon)).toBe(a)
   })
 
   it('name their numbers from tuning.ts in their words', () => {
@@ -226,7 +230,7 @@ describe('startWeaponsView', () => {
   it('a new save: the card open and picked, the rest locked with what opens each', () => {
     const view = startWeaponsView(emptySave())
     expect(view.chosen).toBe('card')
-    expect(view.rows.map((r) => r.id)).toEqual(START_WEAPON_IDS)
+    expect(view.rows.map((r) => r.id)).toEqual(startWeaponIds())
     const [card, ...locked] = view.rows
     expect(card).toMatchObject({ open: true, chosen: true, achievement: null, needs: null, progress: null })
     expect(card.name).toBe(CONTENT.cards.weapons.card.name)

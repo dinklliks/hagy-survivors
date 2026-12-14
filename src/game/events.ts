@@ -75,14 +75,15 @@ export function makeElite(run: Run, i: number): void {
 
 /**
  * Lays a small chest where each elite gone down since the last call fell (the pool's elite queue,
- * filled by `damageEnemy`), in the order they fell, and empties the queue. Before the loot's turn,
- * so one that fell under Hagy is opened this step.
+ * filled by `damageEnemy`), in the order they fell, counts them (`run.elitesDown`) and empties the
+ * queue. Before the loot's turn, so one that fell under Hagy is opened this step.
  */
 export function dropEliteChests(run: Run): void {
   const pool = run.enemies
   for (let n = 0; n < pool.eliteFalls; n++) {
     placeLoot(run.loot, pool.eliteX[n], pool.eliteY[n], LOOT_SMALL_CHEST, 0, run.config.loot)
   }
+  run.elitesDown += pool.eliteFalls
   pool.eliteFalls = 0
 }
 

@@ -181,7 +181,10 @@ export function openChest(
     rewards.push(reward)
   }
   const jackpot = fixed === null && sizes.length > 0 && size === sizes[sizes.length - 1]
-  if (jackpot) run.coins += jackpotCoins
+  if (jackpot) {
+    run.coins += jackpotCoins
+    run.jackpots++
+  }
   if (fixed === null) run.chestsOpened++
   run.events.push({ type: 'chest', size, rewards, jackpot, x, y, reel })
   if (reel) run.chest = { size, rewards }

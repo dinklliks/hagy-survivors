@@ -18,6 +18,9 @@ const LOSS: RunResult = {
   daily: null,
   placeLevel: 0,
   spent: 0,
+  jackpots: 0,
+  elites: 0,
+  character: 'hagy',
   weapons: [],
 }
 const CHOICE: Choice = {
@@ -92,6 +95,9 @@ describe('resultView', () => {
     daily: null,
     placeLevel: 0,
     spent: 0,
+    jackpots: 0,
+    elites: 0,
+    character: 'hagy',
     weapons: ['red-card', 'final-whistle'],
   }
 

@@ -4,7 +4,8 @@
 // XP, the passives he picked, the rage meter and Hagy Mode (rage.ts), the "חגי" bubbles and their
 // calm (pickups.ts), the street objects (objects.ts) and the food and magnets they leave and the bosses' chests (loot.ts, chest.ts), the row of the crowd's table by minute (waves.ts), the bosses' schedule
 // (bosses.ts), The Choir's fight (choir.ts), the clock and how it ended, and the counts its summary
-// reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found, chests opened).
+// reports (`runResult`: kills, hits taken, evolutions, bosses beaten, coins found, chests opened,
+// jackpots, elites down).
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts), a letter of The Choir's rings and a boss's attack (boss-moves.ts). A fans' bus that goes down splits into its fans
@@ -323,6 +324,10 @@ export interface Run extends LevelProgress {
   chestsOpened: number
   /** Coins spent at the seller so far (seller.ts); the run's pay is that much less when it ends. */
   spent: number
+  /** Jackpots opened (chest.ts: a chest whose size is the biggest). */
+  jackpots: number
+  /** Elite shouters gone down (events.ts `dropEliteChests` counts each one's small chest). */
+  elitesDown: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
   /**
@@ -427,6 +432,8 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     coins: 0,
     chestsOpened: 0,
     spent: 0,
+    jackpots: 0,
+    elitesDown: 0,
     stepKills: createKillsEvent(),
     stepHits: createHitsEvent(createRng((seed ^ CRIT_SEED_MIX) >>> 0), stats.critChance),
     stepXp: { type: 'xp', amount: 0 },
@@ -706,6 +713,9 @@ export function runResult(run: Run, won: boolean): RunResult {
     daily: run.config.daily,
     placeLevel: run.config.placeLevel,
     spent: run.spent,
+    jackpots: run.jackpots,
+    elites: run.elitesDown,
+    character: run.config.character,
   }
 }
 

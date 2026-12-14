@@ -410,7 +410,7 @@ describe('emitEvents', () => {
       { type: 'hagiEnd' },
       { type: 'wave', wave: 1, arrives: null },
       { type: 'bossWarning', boss: 'choir', lead: 3000 },
-      { type: 'runOver', result: { won: false, place: 'street', extra: false, elapsed: 1000, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, chests: 0, weapons: [], daily: null, placeLevel: 0, spent: 0 } },
+      { type: 'runOver', result: { won: false, place: 'street', extra: false, elapsed: 1000, level: 1, kills: 0, hitsTaken: 1, evolutions: 0, bossesBeaten: 0, coins: 0, chests: 0, weapons: [], daily: null, placeLevel: 0, spent: 0, jackpots: 0, elites: 0, character: 'hagy' } },
     ]
     emitEvents(system, quiet, AT, FULL, half)
     emitEvents(system, [], AT, FULL, half)

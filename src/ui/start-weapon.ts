@@ -1,10 +1,10 @@
 // The starting-weapon picker: what Hagy holds when the next run starts. The places screen (the
 // step before every run) shows the weapon picked ("יוצאים עם: כרטיס צהוב") on a button that opens
-// this list. One row per starting weapon (`START_WEAPON_IDS`) in order: its drawing, name and
-// line. An open one is a button that picks it (the picked one has a gold rim and "נבחר"); a locked
-// one is greyed, with a lock, the achievement that opens it and what that takes ("לנצח בלי לחטוף
-// אף מכה"), with how far along a total is ("1240 / 3000"). Picking closes the list; "חזרה" or Esc
-// goes back to the places.
+// this list. One row per weapon a run can start with (achievements.ts `startWeaponIds`: the card
+// and each one an achievement opens) in order: its drawing, name and line. An open one is a button
+// that picks it (the picked one has a gold rim and "נבחר"); a locked one is greyed, with a lock,
+// the achievement that opens it and what that takes ("לנצח בלי לחטוף אף מכה"), with how far along a
+// total is ("1240 / 3000"). Picking closes the list; "חזרה" or Esc goes back to the places.
 //
 // The layer covers the play column over the places screen (and under the rotate overlay) and
 // takes every tap. `startWeaponsView` and `needsLine` are pure for tests; `createStartWeapons`
@@ -14,16 +14,17 @@
 import { CONTENT, type AchievementText, type CardText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { WeaponId } from '../game/types.ts'
-import { START_WEAPON_IDS } from '../game/weapons.ts'
 import {
   ACHIEVEMENTS,
   achievementFor,
   ruleCount,
   startWeaponFor,
+  startWeaponIds,
   startWeaponOpen,
   totalProgress,
   type Achievement,
   type AchievementId,
+  type AchievementSave,
 } from '../progress/achievements.ts'
 import type { Save } from '../progress/save.ts'
 import { cardIconSvg } from './level-up.ts'
@@ -60,13 +61,13 @@ export function needsLine(achievement: Achievement, words: Readonly<Record<Achie
 
 /** The picker for a save: a row per weapon, open ones pickable, locked ones with what opens them. */
 export function startWeaponsView(
-  save: Pick<Save, 'achievements' | 'stats' | 'startWeapon'>,
+  save: AchievementSave & Pick<Save, 'startWeapon'>,
   cards: Readonly<Record<WeaponId, CardText>> = CONTENT.cards.weapons,
   words: Readonly<Record<AchievementId, AchievementText>> = CONTENT.achievements,
   list: readonly Achievement[] = ACHIEVEMENTS,
 ): StartWeaponsView {
   const chosen = startWeaponFor(save, list)
-  const rows = START_WEAPON_IDS.map((id): StartWeaponRow => {
+  const rows = startWeaponIds(list).map((id): StartWeaponRow => {
     const open = startWeaponOpen(save, id, list)
     const achievement = open ? null : achievementFor(id, list)
     const progress = achievement === null ? null : totalProgress(achievement.rule, save.stats)
@@ -152,7 +153,7 @@ export function createStartWeapons(handlers: StartWeaponsHandlers, touch: () => 
   close.addEventListener('click', () => handlers.onClose())
   list.addEventListener('click', (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.sw-row')
-    const id = START_WEAPON_IDS.find((w) => w === button?.dataset.id)
+    const id = startWeaponIds().find((w) => w === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
     handlers.onPick(id)
   })

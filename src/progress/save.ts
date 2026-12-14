@@ -8,7 +8,7 @@
 
 import { CHARACTER_IDS, type CharacterId } from '../game/characters.ts'
 import type { Ms, WeaponId } from '../game/types.ts'
-import { START_WEAPON_IDS } from '../game/weapons.ts'
+import { WEAPON_IDS } from '../game/weapons.ts'
 import type { KeyValueStorage } from '../storage.ts'
 
 /** Every key this game keeps in storage starts with this. */
@@ -31,7 +31,7 @@ export const MIGRATIONS: readonly Migration[] = [
   (old) => ({ daily: EMPTY_DAILY, ...old }),
   // 3 → 4: `character` (Hagy) and `characters` (none opened yet). A save that already won a place
   // has its characters open at once all the same (progress/characters.ts `characterOpen` reads the
-  // conditions too), and the next settled run lists them.
+  // achievements too, and a place won is a lasting one), and the next settled run lists them.
   (old) => ({ character: DEFAULT_CHARACTER, characters: [], ...old }),
   // 4 → 5: `placeLevels`, no level won yet (a place won so far was won at level 0, the base, which
   // `placesWon` already records; a value already there is kept).
@@ -72,7 +72,7 @@ export interface Save {
   readonly bestExtra: Readonly<Record<string, Ms>>
   /** Ids of achievements earned, in the order they were earned. */
   readonly achievements: readonly string[]
-  /** The weapon a run starts with. */
+  /** The weapon a run starts with (progress/achievements.ts `startWeaponFor` uses it only while it is open). */
   readonly startWeapon: WeaponId
   readonly stats: LifetimeStats
   /** Finished runs. */
@@ -201,7 +201,7 @@ function isDayBefore(before: string, key: string): boolean {
 }
 
 function readWeapon(value: unknown): WeaponId {
-  return START_WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
+  return WEAPON_IDS.find((id) => id === value) ?? DEFAULT_START_WEAPON
 }
 
 function readCharacter(value: unknown): CharacterId {

@@ -1,6 +1,8 @@
 // Shared game types. Pure data, no logic. Later tasks add the run's events and results here.
 // The run itself (`Run`) lives in run.ts, Hagy's body in hagy.ts.
 
+import type { CharacterId } from './characters.ts'
+
 /** Milliseconds. Every time in the game is in ms. */
 export type Ms = number
 
@@ -738,6 +740,14 @@ export type InputAction =
 
 export type StepInput = readonly InputAction[]
 
+// ---------- Looks ----------
+
+/**
+ * A hat any character can wear: looks only, it changes no number. Each is opened by an achievement
+ * (progress/achievements.ts); the hats themselves (drawing, the pick) come with Phase 8's hats.
+ */
+export type HatId = 'cap' | 'crown' | 'party-hat' | 'beret' | 'headphones'
+
 // ---------- Results ----------
 
 /**
@@ -778,6 +788,12 @@ export interface RunResult {
   readonly placeLevel: number
   /** Coins spent at the wandering seller (game/seller.ts); the run's pay is that much less (progress/pay.ts `coinsFor`). */
   readonly spent: number
+  /** Jackpots: chests whose reel landed on the biggest size (chest.ts). */
+  readonly jackpots: number
+  /** Elite shouters that went down (events.ts; each left a small chest). */
+  readonly elites: number
+  /** Who was played (`RunConfig.character`): `hagy` for the daily game. */
+  readonly character: CharacterId
 }
 
 // ---------- Events ----------

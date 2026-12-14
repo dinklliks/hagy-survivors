@@ -74,6 +74,9 @@ const EXTRA_LOSS: RunResult = {
   daily: null,
   placeLevel: 0,
   spent: 0,
+  jackpots: 0,
+  elites: 0,
+  character: 'hagy',
   weapons: ['card'],
 }
 

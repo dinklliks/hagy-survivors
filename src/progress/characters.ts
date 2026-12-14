@@ -1,11 +1,11 @@
-// Which characters are open, and the pick. Hagy is always open; each referee opens once a place is
-// won (`CHARACTER_UNLOCKS`: the linesman by the hall, the fourth official by the base, the VAR
-// referee by the beach). A run settled into the save (progress/economy.ts `recordRun`) lists every
-// character whose condition is met in the save's `characters`, and a listed one stays open even if
-// what opens it changes later (Phase 8 moves these conditions into the achievements). A met
-// condition also counts while not yet listed (a save from before this task, or one restored from a
-// code), so a character never shows locked with his need already met. Ids the game doesn't know (a
-// newer game's character) are kept in the list and open nothing.
+// Which characters are open, and the pick. Hagy is always open; each referee is opened by an
+// achievement (progress/achievements.ts, an unlock `{ character }`: the linesman by winning the
+// hall, the fourth official by the base, the VAR referee by the beach). A run settled into the save
+// (progress/economy.ts `recordRun`) lists every character whose achievement is had in the save's
+// `characters`, and a listed one stays open whatever opens him later (Phase 5 opened them by a
+// place won; the achievements took that over, and a place won still counts for a save that never
+// listed him, since a place won is a lasting achievement). Ids the game doesn't know (a newer game's
+// character) are kept in the list and open nothing.
 //
 // Picking a character saves him as the one the next run is played as, and sets the starting weapon
 // to his own when that weapon is open (otherwise the pick keeps the starting weapon). The save's
@@ -13,48 +13,50 @@
 // `pickCharacter`.
 
 import { CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters.ts'
-import type { PlaceId } from '../game/types.ts'
 import type { KeyValueStorage } from '../storage.ts'
-import { startWeaponOpen, type PickRefusal } from './achievements.ts'
+import {
+  ACHIEVEMENTS,
+  achievementForCharacter,
+  hasAchievement,
+  startWeaponOpen,
+  type Achievement,
+  type AchievementSave,
+  type PickRefusal,
+} from './achievements.ts'
 import { DEFAULT_CHARACTER, loadSave, writeSave, type Save } from './save.ts'
-import { placeWon } from './unlocks.ts'
 
-/** The place whose win opens each character (`null`: open from the start). */
-export const CHARACTER_UNLOCKS: Readonly<Record<CharacterId, PlaceId | null>> = {
-  hagy: null,
-  linesman: 'hall',
-  fourth: 'base',
-  'var-ref': 'beach',
+/** What of the save says which characters are open: those listed, and the achievements had. */
+export type CharacterSave = Pick<Save, 'characters'> & AchievementSave
+
+/** Whether the achievement that opens `id` is had in `save` (Hagy: always), listed or not. */
+function unlockMet(save: AchievementSave, id: CharacterId, list: readonly Achievement[]): boolean {
+  if (id === DEFAULT_CHARACTER) return true
+  const achievement = achievementForCharacter(id, list)
+  return achievement !== null && hasAchievement(save, achievement)
 }
 
-/** Whether what opens `id` is met in `save` (Hagy: always), listed or not. */
-function unlockMet(save: Pick<Save, 'placesWon'>, id: CharacterId): boolean {
-  const place = CHARACTER_UNLOCKS[id]
-  return place === null || placeWon(save, place)
-}
-
-/** Whether `id` can be played: Hagy always, any other once listed in `characters` or his condition is met. */
-export function characterOpen(save: Pick<Save, 'placesWon' | 'characters'>, id: CharacterId): boolean {
-  return id === DEFAULT_CHARACTER || save.characters.includes(id) || unlockMet(save, id)
+/** Whether `id` can be played: Hagy always, any other once listed in `characters` or his achievement is had. */
+export function characterOpen(save: CharacterSave, id: CharacterId, list: readonly Achievement[] = ACHIEVEMENTS): boolean {
+  return id === DEFAULT_CHARACTER || save.characters.includes(id) || unlockMet(save, id, list)
 }
 
 /** The characters that can be played, in the picker's order (Hagy first). */
-export function openCharacters(save: Pick<Save, 'placesWon' | 'characters'>): CharacterId[] {
-  return CHARACTER_IDS.filter((id) => characterOpen(save, id))
+export function openCharacters(save: CharacterSave, list: readonly Achievement[] = ACHIEVEMENTS): CharacterId[] {
+  return CHARACTER_IDS.filter((id) => characterOpen(save, id, list))
 }
 
 /** The character the next run is played as: the one picked while he is open, else Hagy. */
-export function characterFor(save: Pick<Save, 'placesWon' | 'characters' | 'character'>): CharacterId {
-  return characterOpen(save, save.character) ? save.character : DEFAULT_CHARACTER
+export function characterFor(save: CharacterSave & Pick<Save, 'character'>, list: readonly Achievement[] = ACHIEVEMENTS): CharacterId {
+  return characterOpen(save, save.character, list) ? save.character : DEFAULT_CHARACTER
 }
 
 /**
- * `save` with every character whose condition is now met added to `characters`, after those it
+ * `save` with every character whose achievement is now had added to `characters`, after those it
  * had, in the picker's order (Hagy never). Nothing new: the same save.
  */
-export function withCharacters(save: Save): Save {
+export function withCharacters(save: Save, list: readonly Achievement[] = ACHIEVEMENTS): Save {
   const opened = CHARACTER_IDS.filter(
-    (id) => id !== DEFAULT_CHARACTER && !save.characters.includes(id) && unlockMet(save, id),
+    (id) => id !== DEFAULT_CHARACTER && !save.characters.includes(id) && unlockMet(save, id, list),
   )
   return opened.length === 0 ? save : { ...save, characters: [...save.characters, ...opened] }
 }

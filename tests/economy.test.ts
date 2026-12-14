@@ -46,6 +46,9 @@ const LOSS: RunResult = {
   daily: null,
   placeLevel: 0,
   spent: 0,
+  jackpots: 0,
+  elites: 0,
+  character: 'hagy',
   weapons: ['card', 'whistle'],
 }
 
@@ -64,6 +67,9 @@ const WIN: RunResult = {
   daily: null,
   placeLevel: 0,
   spent: 0,
+  jackpots: 0,
+  elites: 0,
+  character: 'hagy',
   weapons: ['red-card', 'final-whistle', 'steam', 'slipper'],
 }
 

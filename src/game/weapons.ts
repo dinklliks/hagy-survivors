@@ -491,12 +491,6 @@ export const WEAPONS: WeaponRegistry = {
 /** Every weapon id, in the registry's order (the level-up cards offer all of them). */
 export const WEAPON_IDS: readonly WeaponId[] = ['card', 'whistle', 'steam', 'slipper', 'var', 'flag', 'penalty', 'stopwatch', 'rulebook']
 
-/**
- * The weapons a run can start with (the starting-weapon picker, the daily panel, the save's pick):
- * the first five. The Phase 4 weapons are found in runs only, until Phase 8 opens them.
- */
-export const START_WEAPON_IDS: readonly WeaponId[] = WEAPON_IDS.slice(0, 5)
-
 /** What two evolved weapons merge into: the `first` keeps its slot, the `second` goes into it. */
 export interface MergeDef {
   readonly first: WeaponId

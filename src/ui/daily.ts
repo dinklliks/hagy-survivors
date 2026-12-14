@@ -14,8 +14,7 @@ import { isTouchDevice } from '../device.ts'
 import { dailyOf } from '../game/daily.ts'
 import { DAILY_FIRST_BONUS } from '../game/tuning.ts'
 import type { DailyTwistId, PlaceId, WeaponId } from '../game/types.ts'
-import { START_WEAPON_IDS } from '../game/weapons.ts'
-import { openStartWeapons, startWeaponFor } from '../progress/achievements.ts'
+import { openStartWeapons, startWeaponFor, startWeaponIds } from '../progress/achievements.ts'
 import { dailyStreak, type Save } from '../progress/save.ts'
 import { dailyOpen } from '../progress/unlocks.ts'
 import { placeArtHtml } from './places.ts'
@@ -172,7 +171,7 @@ export function createDaily(handlers: DailyHandlers, touch: () => boolean = () =
   play.addEventListener('click', () => handlers.onPlay(chosen))
   row.addEventListener('click', (e) => {
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.daily-weapon')
-    const id = START_WEAPON_IDS.find((w) => w === button?.dataset.id)
+    const id = startWeaponIds().find((w) => w === button?.dataset.id)
     if (id !== undefined) choose(id)
   })
 

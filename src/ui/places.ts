@@ -27,7 +27,7 @@ import { LEVEL_PAY_PERCENT, MAX_PLACE_LEVEL } from '../game/tuning.ts'
 import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
 import { characterFor } from '../progress/characters.ts'
 import { bestExtra } from '../progress/records.ts'
-import { DEFAULT_CHARACTER, type Save } from '../progress/save.ts'
+import { DEFAULT_CHARACTER, EMPTY_STATS, type Save } from '../progress/save.ts'
 import { dailyOpen, extraOpen, levelOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
 import { paintFace, type FacePhoto } from './characters.ts'
 import { formatClock } from './hud.ts'
@@ -92,7 +92,7 @@ export function extraLabel(best: Ms): string {
  * `character` the one picked while open (a save without the pick: Hagy).
  */
 export function placesView(
-  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character' | 'placeLevels'>>,
+  save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character' | 'placeLevels' | 'achievements' | 'stats'>>,
   current: PlaceId | null = null,
   order: readonly PlaceId[] = PLACE_IDS,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
@@ -123,6 +123,9 @@ export function placesView(
   const known = current !== null && rows.some((r) => r.id === current && r.open)
   const character = characterFor({
     placesWon: save.placesWon,
+    placeLevels: levelSave.placeLevels,
+    achievements: save.achievements ?? [],
+    stats: save.stats ?? EMPTY_STATS,
     characters: save.characters ?? [],
     character: save.character ?? DEFAULT_CHARACTER,
   })

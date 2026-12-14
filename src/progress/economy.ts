@@ -8,8 +8,9 @@
 // was played at, less what it spent at the wandering seller (pay.ts `coinsFor`). `recordRun` adds the pay, the run's counts, one more run,
 // whether a chest has ever been opened, for a win the place won (which opens the next place:
 // progress/unlocks.ts) and its level when higher than the best (which opens the next level), for extra time, the place's best time if it beat it
-// (progress/records.ts) (a daily run does neither: it only pays and counts), the characters now
-// opened (progress/characters.ts), and the achievements the run (or the new totals) earned, each opening a starting weapon (progress/achievements.ts),
+// (progress/records.ts) (a daily run does neither: it only pays and counts), the achievements the
+// run (or the new totals, places and streak) earned, each opening a starting weapon, a character, a
+// hat or paying coins (progress/achievements.ts), and the characters now opened (progress/characters.ts),
 // to a save (pure); `settleRun` loads the save, records the run and writes it back through
 // `KeyValueStorage`, saying whether an extra-time run set a record and which achievements it
 // earned.
@@ -30,8 +31,9 @@ export { ECONOMY, coinsFor, type EconomyTuning } from './pay.ts'
  * `save` with a finished run added: its coins, its counts in the lifetime stats, one more run, and
  * in `place` (when given) for a win, that place won (and its level, when higher than the best
  * there), and for extra time, its time as the place's
- * best when it is longer; every character whose condition is now met (`withCharacters`); then the
- * achievements it earned (a total checked with the run counted).
+ * best when it is longer; then the achievements it earned (a total, a place or the streak checked
+ * with the run counted), with the coins the coin ones pay; then every character whose achievement
+ * is now had (`withCharacters`).
  * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
  * nor as its extra time, only in the coins, stats, runs and achievements.
  */
@@ -63,12 +65,12 @@ export function recordRun(
     runs: save.runs + 1,
     openedChest: save.openedChest || result.chests > 0,
   }
-  return withAchievements(withCharacters(counted), result).save
+  return withCharacters(withAchievements(counted, result).save)
 }
 
 /** A run settled into the save. */
 export interface Settled {
-  /** What the run paid (found coins included). */
+  /** What the run paid (found coins included; the coins its achievements paid are in the save, not here). */
   readonly coins: number
   /** The save with the run in it (what was written, or would have been). */
   readonly save: Save
@@ -76,7 +78,7 @@ export interface Settled {
   readonly saved: boolean
   /** For extra time in a place: how its time stands against the place's best; otherwise `null`. */
   readonly record: ExtraRecord | null
-  /** Achievements this run earned (each opens a starting weapon), in order; usually none. */
+  /** Achievements this run earned (each opens a starting weapon, a character, a hat or pays coins), in order; usually none. */
   readonly earned: readonly AchievementId[]
 }
 

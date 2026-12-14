@@ -117,20 +117,32 @@ export interface ResultPay {
 }
 
 /**
- * The result screen's line for each achievement the run just earned, in order: its name and the
- * starting weapon it opened ("הישג חדש: בלי שריטה · אפשר לצאת עם VAR"). Unknown ids are skipped.
+ * The result screen's line for each achievement the run just earned, in order: its name and what
+ * it opened: a starting weapon ("הישג חדש: בלי שריטה · אפשר לצאת עם VAR"), a character ("· דמות
+ * חדשה: הקוון"), a hat ("· כובע חדש") or coins ("· +100 מטבעות", the number kept left to right).
+ * Unknown ids are skipped.
  */
 export function unlockLines(
   earned: readonly AchievementId[],
   words: typeof CONTENT.achievements = CONTENT.achievements,
   weapons: typeof CONTENT.cards.weapons = CONTENT.cards.weapons,
+  characters: CharactersContent = CONTENT.characters,
 ): string[] {
   const lines: string[] = []
   for (const id of earned) {
     const achievement = ACHIEVEMENTS.find((a) => a.id === id)
     const name = words[id]?.name
     if (achievement === undefined || name === undefined) continue
-    lines.push(`הישג חדש: ${name} · אפשר לצאת עם ${weapons[achievement.weapon].name}`)
+    const unlock = achievement.unlock
+    const opened =
+      'weapon' in unlock
+        ? `אפשר לצאת עם ${weapons[unlock.weapon].name}`
+        : 'character' in unlock
+          ? `דמות חדשה: ${characters[unlock.character].name}`
+          : 'hat' in unlock
+            ? 'כובע חדש'
+            : `${LTR(`+${unlock.coins}`)} מטבעות`
+    lines.push(`הישג חדש: ${name} · ${opened}`)
   }
   return lines
 }

@@ -299,7 +299,7 @@ export interface Content {
   seller: SellerWords
   /** The shop's permanent upgrades, by id (progress/upgrades.ts). */
   upgrades: Record<UpgradeId, UpgradeText>
-  /** The achievements, by id (progress/achievements.ts); each opens a starting weapon. */
+  /** The achievements, by id (progress/achievements.ts); each opens a starting weapon, a character, a hat or pays coins. */
   achievements: Record<AchievementId, AchievementText>
   /** The daily game's panel and its twists (`DailyWords`). */
   daily: DailyWords
@@ -440,7 +440,11 @@ export const CONTENT: Content = {
     'boss-hunter': { name: 'צייד בוסים', needs: 'לנצח {n} בוסים בסך הכל' },
     'triple-evolution': { name: 'אבולוציה משולשת', needs: '{n} אבולוציות בריצה אחת' },
     untouched: { name: 'בלי שריטה', needs: 'לנצח בלי לחטוף אף מכה' },
-  },  daily: {
+    'meet-linesman': { name: 'דגל למעלה', needs: 'לנצח באולם' },
+    'meet-fourth': { name: 'לוח החילופים', needs: 'לנצח בבסיס' },
+    'meet-var-ref': { name: 'בדיקה חוזרת', needs: 'לנצח בחוף' },
+  },
+  daily: {
     title: 'המשחק של היום',
     same: 'אותו משחק לכולם, רק היום',
     twist: 'הטוויסט של היום',

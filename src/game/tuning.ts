@@ -1225,8 +1225,9 @@ export const UPGRADE_REVIVE_PRICES: readonly number[] = [400]
 export const UPGRADE_REROLL_PRICES: readonly number[] = [250]
 
 // ---------- Achievements (progress/achievements.ts) ----------
-// Each opens a starting weapon. Two are totals over every run (a few runs' work), two are feats
-// in one run. Rough guide: a won street run silences about 1500 and beats 3 bosses.
+// Each opens something: a starting weapon, a character, a hat or coins. The four that open the
+// first starting weapons: two are totals over every run (a few runs' work), two are feats in one
+// run. Rough guide: a won street run silences about 1500 and beats 3 bosses.
 
 /** Shouters silenced over every run, for the whistle. */
 export const ACHIEVEMENT_TOTAL_KILLS = 3000
