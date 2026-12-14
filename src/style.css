@@ -3191,6 +3191,15 @@ body {
   color: #6ee7c5;
 }
 
+/* The row's buttons: buy on top, and under it, once a level is bought, the smaller sell one. */
+.shop-actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
 /* The buy button: the price on a yellow chip; greyed out without the coins, plain at the top. */
 .shop-buy {
   display: inline-flex;
@@ -3236,6 +3245,35 @@ body {
   background: none;
   color: var(--yellow);
   font-size: 15px;
+}
+
+/* Sell back the top level (free refunds): quiet, outlined, so it never reads as the main action. */
+.shop-sell {
+  min-width: 76px;
+  min-height: 32px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.35);
+  color: rgb(255 255 255 / 0.85);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.shop-sell:active {
+  background: rgb(255 255 255 / 0.1);
+}
+
+.shop-sell:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
 }
 
 .shop-note {

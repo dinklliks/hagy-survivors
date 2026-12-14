@@ -13,7 +13,8 @@
 // - revive: `revive.count`, the times a run may bring Hagy back at health 0 (game/revive.ts);
 // - reroll: `offers.rerolls`, the times a run may roll the level-up's cards again (game/offers.ts).
 // `buyUpgrade` is the pure purchase; `purchase` loads the save, buys and writes it back, and
-// changes nothing when it can't be written.
+// changes nothing when it can't be written. Refunds are free: `sellUpgrade` takes off the top
+// bought level and gives back its full price, and `refund` saves it the way `purchase` does.
 
 import type { RunConfig } from '../game/run.ts'
 import {
@@ -149,6 +150,47 @@ export interface Purchase {
 export function purchase(storage: KeyValueStorage | undefined, id: UpgradeId, table: UpgradeTable = UPGRADES): Purchase {
   const save = loadSave(storage)
   const result = buyUpgrade(save, id, table)
+  if (!result.ok) return { result, save }
+  if (!writeSave(storage, result.save)) return { result: { ok: false, reason: 'unsaved' }, save }
+  return { result, save: result.save }
+}
+
+/** Why a sale didn't happen: nothing bought (`none`), or the save couldn't be written (`unsaved`). */
+export type SellRefusal = 'none' | 'unsaved'
+
+export type SellResult = { readonly ok: true; readonly save: Save } | { readonly ok: false; readonly reason: SellRefusal }
+
+/** What selling back the top bought level of an upgrade gives: that level's full price, or `null` at 0. */
+export function refundPrice(id: UpgradeId, level: number, table: UpgradeTable = UPGRADES): number | null {
+  const l = clampLevel(id, level, table)
+  return l > 0 ? table[id].prices[l - 1] : null
+}
+
+/**
+ * `save` with the top bought level of `id` taken off and its full price given back. Refused with
+ * nothing bought (`none`). A level saved past the top counts as the top (as `upgradeLevels` reads
+ * it), so selling it leaves one below the top. Other fields, and unknown upgrade ids, are kept.
+ */
+export function sellUpgrade(save: Save, id: UpgradeId, table: UpgradeTable = UPGRADES): SellResult {
+  const level = upgradeLevels(save, table)[id]
+  const price = refundPrice(id, level, table)
+  if (price === null) return { ok: false, reason: 'none' }
+  return { ok: true, save: { ...save, coins: save.coins + price, upgrades: { ...save.upgrades, [id]: level - 1 } } }
+}
+
+/** A sale through storage, with the save as it stands afterwards (unchanged when refused). */
+export interface Refund {
+  readonly result: SellResult
+  readonly save: Save
+}
+
+/**
+ * Loads the save, sells back the top level of `id` and writes it back. When the save can't be
+ * written the sale is refused as `unsaved` and nothing changes: no coins for a level kept.
+ */
+export function refund(storage: KeyValueStorage | undefined, id: UpgradeId, table: UpgradeTable = UPGRADES): Refund {
+  const save = loadSave(storage)
+  const result = sellUpgrade(save, id, table)
   if (!result.ok) return { result, save }
   if (!writeSave(storage, result.save)) return { result: { ok: false, reason: 'unsaved' }, save }
   return { result, save: result.save }

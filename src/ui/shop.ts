@@ -4,11 +4,15 @@
 // goes back to the screen it came from. Each upgrade is one row: its name and level pips, what it
 // does, what it gives now and what the next level brings ("+20 חיים" → "+30 חיים"), and a buy
 // button with the next level's price, greyed out without the coins, "מקסימום" at the top. A level
-// bought pops its row; a purchase that couldn't be saved says so and changes nothing.
+// bought pops its row; a purchase that couldn't be saved says so and changes nothing. Every row
+// with a level bought also has a smaller "מכירה" button under the buy one: it sells the top level
+// back for its full price (free refunds), pops the row the same way, and says so when it can't be
+// saved.
 //
 // The layer covers the play column over the screens (and under the rotate overlay) and takes
-// every tap. `shopView`, `bonusLabel` and `refusalNote` are pure for tests; `createShop` touches
-// the DOM and is checked in the dev server. Buttons only call back; main.ts buys through the save.
+// every tap. `shopView`, `bonusLabel`, `refusalNote` and `sellRefusalNote` are pure for tests; `createShop` touches
+// the DOM and is checked in the dev server. Buttons only call back; main.ts buys and sells through
+// the save.
 
 import { CONTENT, type UpgradeText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
@@ -18,10 +22,12 @@ import {
   UPGRADES,
   isOneTime,
   nextPrice,
+  refundPrice,
   topUpgradeLevel,
   upgradeBonus,
   upgradeLevels,
   type BuyRefusal,
+  type SellRefusal,
   type UpgradeId,
   type UpgradeTable,
 } from '../progress/upgrades.ts'
@@ -41,6 +47,8 @@ export interface ShopRow {
   readonly price: number | null
   /** Whether the bank covers `price`. */
   readonly affordable: boolean
+  /** What selling the top bought level gives back (its full price), or `null` before the first. */
+  readonly refund: number | null
 }
 
 export interface ShopView {
@@ -49,7 +57,9 @@ export interface ShopView {
   readonly rows: readonly ShopRow[]
   /** The upgrade a level was just bought of (its row pops), or `null`. */
   readonly bought: UpgradeId | null
-  /** A line under the rows, such as why a purchase didn't happen, or `null`. */
+  /** The upgrade a level was just sold of (its row pops too), or `null`. */
+  readonly sold: UpgradeId | null
+  /** A line under the rows, such as why a purchase or a sale didn't happen, or `null`. */
   readonly note: string | null
 }
 
@@ -82,10 +92,28 @@ export function refusalNote(reason: BuyRefusal): string {
   }
 }
 
+/** Why a sale didn't happen, for the note under the rows. */
+export function sellRefusalNote(reason: SellRefusal): string {
+  switch (reason) {
+    case 'none':
+      return 'אין מה למכור'
+    case 'unsaved':
+      return 'לא הצלחנו לשמור. שום דבר לא נמכר'
+  }
+}
+
+/** What happened last in the shop: a level bought or sold, or why one wasn't. */
+export interface ShopOptions {
+  readonly bought?: UpgradeId | null
+  readonly refusal?: BuyRefusal | null
+  readonly sold?: UpgradeId | null
+  readonly sellRefusal?: SellRefusal | null
+}
+
 /** The shop for a save: the bank and a row per upgrade, in the shop's order. */
 export function shopView(
   save: Pick<Save, 'coins' | 'upgrades'>,
-  options: { bought?: UpgradeId | null; refusal?: BuyRefusal | null } = {},
+  options: ShopOptions = {},
   table: UpgradeTable = UPGRADES,
   words: Readonly<Record<UpgradeId, UpgradeText>> = CONTENT.upgrades,
 ): ShopView {
@@ -104,15 +132,20 @@ export function shopView(
       next: level < top ? bonusLabel(id, level + 1, table, words) : null,
       price,
       affordable: price !== null && save.coins >= price,
+      refund: refundPrice(id, level, table),
     }
   })
   const refusal = options.refusal ?? null
-  return { bank: save.coins, rows, bought: options.bought ?? null, note: refusal === null ? null : refusalNote(refusal) }
+  const sellRefusal = options.sellRefusal ?? null
+  const note = refusal !== null ? refusalNote(refusal) : sellRefusal !== null ? sellRefusalNote(sellRefusal) : null
+  return { bank: save.coins, rows, bought: options.bought ?? null, sold: options.sold ?? null, note }
 }
 
 export interface ShopHandlers {
   /** A buy button was pressed (only enabled ones: affordable, not at the top). */
   onBuy(id: UpgradeId): void
+  /** A sell button was pressed (only on rows with a level bought). */
+  onSell(id: UpgradeId): void
   /** "חזרה": back to the screen the shop came from. */
   onClose(): void
 }
@@ -143,7 +176,7 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => ESCAPES[c])
 }
 
-function rowHtml(row: ShopRow, bought: boolean): string {
+function rowHtml(row: ShopRow, popped: boolean): string {
   const pips = Array.from({ length: row.top }, (_, k) => `<span class="shop-pip${k < row.level ? ' on' : ''}"></span>`).join('')
   const change =
     row.next === null
@@ -155,15 +188,19 @@ function rowHtml(row: ShopRow, bought: boolean): string {
     row.price === null
       ? `<button type="button" class="shop-buy top" disabled>מקסימום</button>`
       : `<button type="button" class="shop-buy" data-id="${row.id}"${row.affordable ? '' : ' disabled'} aria-label="קנייה: ${escapeHtml(row.name)}, ${row.price} מטבעות"><span class="coin-icon" aria-hidden="true"></span><span dir="ltr">${row.price}</span></button>`
+  const sell =
+    row.refund === null
+      ? ''
+      : `<button type="button" class="shop-sell" data-id="${row.id}" aria-label="מכירה: ${escapeHtml(row.name)}, ${row.refund} מטבעות בחזרה">מכירה <span dir="ltr">+${row.refund}</span></button>`
   return `
-    <li class="shop-row${bought ? ' bought' : ''}${row.price === null ? ' full' : ''}" data-id="${row.id}">
+    <li class="shop-row${popped ? ' bought' : ''}${row.price === null ? ' full' : ''}" data-id="${row.id}">
       <span class="shop-icon" aria-hidden="true"><svg viewBox="0 0 48 48">${ICONS[row.id]}</svg></span>
       <span class="shop-body">
         <span class="shop-name-row"><span class="shop-name">${escapeHtml(row.name)}</span><span class="shop-pips" role="img" aria-label="רמה ${row.level} מתוך ${row.top}">${pips}</span></span>
         <span class="shop-text">${escapeHtml(row.text)}</span>
         <span class="shop-change">${change}</span>
       </span>
-      ${button}
+      <span class="shop-actions">${button}${sell}</span>
     </li>`
 }
 
@@ -188,10 +225,11 @@ export function createShop(handlers: ShopHandlers, touch: () => boolean = () => 
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   close.addEventListener('click', () => handlers.onClose())
   list.addEventListener('click', (e) => {
-    const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.shop-buy')
+    const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.shop-buy, .shop-sell')
     const id = UPGRADE_IDS.find((u) => u === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
-    handlers.onBuy(id)
+    if (button.classList.contains('shop-sell')) handlers.onSell(id)
+    else handlers.onBuy(id)
   })
 
   /** Where focus was when the shop opened, to give it back on close. */
@@ -209,10 +247,13 @@ export function createShop(handlers: ShopHandlers, touch: () => boolean = () => 
       }
       const opening = el.hidden
       if (opening) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      // A keyboard buyer keeps focus on the same row's button after the rows are redrawn.
-      const focusedId = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.shop-buy')?.dataset.id
+      // A keyboard buyer or seller keeps focus on the same row's button after the rows are redrawn
+      // (the other one of the row when it's gone: the last level sold, or the top bought).
+      const focused = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.shop-buy, .shop-sell')
+      const focusedId = focused?.dataset.id
+      const sellFocused = focused?.classList.contains('shop-sell') === true
       bank.textContent = String(view.bank)
-      list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.bought)).join('')
+      list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.bought || row.id === view.sold)).join('')
       note.hidden = view.note === null
       note.textContent = view.note ?? ''
       el.hidden = false
@@ -221,8 +262,11 @@ export function createShop(handlers: ShopHandlers, touch: () => boolean = () => 
       if (opening) {
         close.focus({ preventScroll: true })
       } else if (focusedId !== undefined) {
-        const again = list.querySelector<HTMLButtonElement>(`.shop-buy[data-id="${focusedId}"]`)
-        if (again !== null && !again.disabled) again.focus({ preventScroll: true })
+        const order = sellFocused ? ['.shop-sell', '.shop-buy'] : ['.shop-buy', '.shop-sell']
+        const again = order
+          .map((kind) => list.querySelector<HTMLButtonElement>(`${kind}[data-id="${focusedId}"]`))
+          .find((b) => b !== null && !b.disabled)
+        if (again !== undefined && again !== null) again.focus({ preventScroll: true })
         else close.focus({ preventScroll: true })
       }
     },

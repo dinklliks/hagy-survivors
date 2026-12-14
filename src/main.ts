@@ -120,7 +120,7 @@ import { cardView, drawCardFile } from './render/share-card.ts'
 import { settleRun } from './progress/economy.ts'
 import type { ExtraRecord } from './progress/records.ts'
 import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
-import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
+import { applyUpgrades, purchase, refund, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { characterFor, hatFor, pickCharacter, pickHat } from './progress/characters.ts'
 import { levelOpen } from './progress/unlocks.ts'
@@ -316,7 +316,7 @@ const settings = createSettings({
   onClose: closeSettings,
 })
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
-const shop = createShop({ onBuy: buy, onClose: closeShop })
+const shop = createShop({ onBuy: buy, onSell: sell, onClose: closeShop })
 const album = createAlbum(
   { onClose: closeAlbum },
   { face: facePhoto, boss: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null },
@@ -767,6 +767,14 @@ function buy(id: UpgradeId): void {
   const ok = bought.result.ok
   shop.show(shopView(bought.save, { bought: ok ? id : null, refusal: ok ? null : bought.result.reason }))
   screens.setBank(bought.save.coins)
+}
+
+/** The top level of `id` sold back for its full price, saved; the shop shows the new bank and levels, or why nothing changed. */
+function sell(id: UpgradeId): void {
+  const sold = refund(defaultStorage(), id)
+  const ok = sold.result.ok
+  shop.show(shopView(sold.save, { sold: ok ? id : null, sellRefusal: ok ? null : sold.result.reason }))
+  screens.setBank(sold.save.coins)
 }
 
 function closeShop(): void {
