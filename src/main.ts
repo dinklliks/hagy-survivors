@@ -81,7 +81,7 @@ import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
 import { sellerCardState, sellerMoney } from './game/seller.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
-import { PLACE_IDS, extraConfig, placeConfig } from './game/places.ts'
+import { extraConfig, placeConfig } from './game/places.ts'
 import { withLevel } from './game/levels.ts'
 import { dailyConfig, dayKey, daySeed } from './game/daily.ts'
 import { createRun, step, type Run, type RunConfig } from './game/run.ts'
@@ -123,7 +123,7 @@ import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, refund, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
 import { characterFor, hatFor, pickCharacter, pickHat } from './progress/characters.ts'
-import { levelOpen } from './progress/unlocks.ts'
+import { levelOpen, shownPlaces } from './progress/unlocks.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
 import { share, shareNote, shareResultOf, shareText, siteUrl, type ShareContent } from './share.ts'
@@ -147,7 +147,7 @@ import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
 import { createSeller, sellerView, type SellerView } from './ui/seller.ts'
 import { albumView, createAlbum } from './ui/album.ts'
 import { charactersView, createCharacters } from './ui/characters.ts'
-import { createPlaces, placesView } from './ui/places.ts'
+import { createPlaces, placesView, readStadiumSeen, writeStadiumSeen } from './ui/places.ts'
 import { createDaily, dailyView } from './ui/daily.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
 import { copyNote, copyText, createSettings, restoreNote, settingsView } from './ui/settings.ts'
@@ -641,7 +641,10 @@ function openPlaces(): void {
   screens.el.inert = true
   const save = loadSave(defaultStorage())
   places.setWeapon(startWeaponFor(save))
-  places.show(placesView(save, place, PLACE_IDS, CONTENT.places, level))
+  const view = placesView(save, place, shownPlaces(save), CONTENT.places, level, readStadiumSeen(defaultStorage()))
+  places.show(view)
+  // The stadium's banner shows once: from now on it is seen on this device.
+  if (view.banner) writeStadiumSeen(defaultStorage())
 }
 
 function closePlaces(): void {

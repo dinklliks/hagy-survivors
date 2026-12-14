@@ -7,10 +7,13 @@
 // After a win a place can be played at harder levels (game/levels.ts): level 0, the base, is
 // always open; level 1 once the place is won (at level 0, in `placesWon`), and level N once N−1 is
 // won (the save's `placeLevels` holds the highest level won per place), up to MAX_PLACE_LEVEL.
+// The secret stadium is not in that order (no place opens it, nothing says what does): it opens
+// once every place that is has been won at STADIUM_LEVEL or higher (`stadiumOpen`), and only then
+// is it listed (`shownPlaces`). Its extra time and levels then open like any place's.
 // All pure.
 
 import { PLACE_IDS } from '../game/places.ts'
-import { MAX_PLACE_LEVEL } from '../game/tuning.ts'
+import { MAX_PLACE_LEVEL, STADIUM_LEVEL } from '../game/tuning.ts'
 import type { PlaceId } from '../game/types.ts'
 import type { Save } from './save.ts'
 
@@ -45,6 +48,20 @@ export function dailyOpen(save: Pick<Save, 'placesWon'>): boolean {
 /** The open places, in order. */
 export function openPlaces(save: Pick<Save, 'placesWon'>, order: readonly PlaceId[] = PLACE_IDS): PlaceId[] {
   return order.filter((id) => placeOpen(save, id, order))
+}
+
+/**
+ * Whether the secret stadium is open: every place that opens in order (`PLACE_IDS`) won at
+ * STADIUM_LEVEL or higher (the save's `placeLevels`). A save without `placeLevels`: closed.
+ */
+export function stadiumOpen(save: Partial<Pick<Save, 'placeLevels'>>): boolean {
+  const levels = save.placeLevels ?? {}
+  return PLACE_IDS.length > 0 && PLACE_IDS.every((id) => (levels[id] ?? 0) >= STADIUM_LEVEL)
+}
+
+/** The places listed on the places screen, in order: those that open in order, then the stadium once it is open. */
+export function shownPlaces(save: Partial<Pick<Save, 'placeLevels'>>): PlaceId[] {
+  return stadiumOpen(save) ? [...PLACE_IDS, 'stadium'] : [...PLACE_IDS]
 }
 
 /** `save` with `id` won: added to `placesWon` once (already there: the same list). */

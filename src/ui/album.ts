@@ -19,7 +19,7 @@ import { isTouchDevice } from '../device.ts'
 import type { CharacterId } from '../game/characters.ts'
 import { MERGED_IDS } from '../game/weapons.ts'
 import type { BossKindId, MergedWeaponId } from '../game/types.ts'
-import { ALBUM, entrySeen, type AlbumEntry, type AlbumSectionId } from '../progress/album.ts'
+import { ALBUM, albumFor, entrySeen, type AlbumEntry, type AlbumSectionId } from '../progress/album.ts'
 import type { Save } from '../progress/save.ts'
 import { friendHead, type DrawHead } from '../render/bobblehead.ts'
 import { BOSS_LOOKS, CHARACTER_LOOKS, FIGURE_BOX, createLookDrawer, type BossLook } from '../render/boss-props.ts'
@@ -84,12 +84,12 @@ export function countLine(seen: number, total: number): string {
   return LTR(`${seen}/${total}`)
 }
 
-/** The album for a save: every page, each item seen or not, and the counts. */
-export function albumView(save: Pick<Save, 'seen'>, content: Content = CONTENT): AlbumView {
+/** The album for a save: every page (the stadium's bosses and foods once it is open), each item seen or not, and the counts. */
+export function albumView(save: Pick<Save, 'seen'> & Partial<Pick<Save, 'placeLevels'>>, content: Content = CONTENT): AlbumView {
   const words: AlbumWords = content.album
   let seen = 0
   let total = 0
-  const pages = ALBUM.map((section): AlbumPage => {
+  const pages = albumFor(save).map((section): AlbumPage => {
     const items = section.entries.map((entry): AlbumItem => {
       const isSeen = entrySeen(entry, save.seen)
       return { key: `${entry.section}:${entry.id}`, entry, name: isSeen ? entryName(entry, content) : words.unseen, seen: isSeen }

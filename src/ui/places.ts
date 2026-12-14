@@ -14,6 +14,10 @@
 // with the extra pay of the one picked ("+40% מטבעות"). A level button only picks (local to the
 // screen, starting from the level last played there); the place's own button starts the run at the
 // level picked. The extra-time button ignores it (extra time is always the base).
+// The secret stadium is not listed until it opens (progress/unlocks.ts `stadiumOpen`); then it is
+// the last row, open, with no lock line, and the first time the screen shows it a gold banner over
+// the rows says so ("מקום סודי נפתח: האצטדיון!"). That it was shown is kept on this device only
+// (`STADIUM_SEEN_KEY`, like the install chip's answer), so a save code brings it back once.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
@@ -22,13 +26,14 @@
 import { CONTENT, type LevelWords, type PlaceText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { CharacterId } from '../game/characters.ts'
-import { PLACE_IDS } from '../game/places.ts'
+import { PLACES, PLACE_IDS } from '../game/places.ts'
 import { LEVEL_PAY_PERCENT, MAX_PLACE_LEVEL } from '../game/tuning.ts'
 import type { Ms, PlaceId, WeaponId } from '../game/types.ts'
 import { characterFor } from '../progress/characters.ts'
 import { bestExtra } from '../progress/records.ts'
-import { DEFAULT_CHARACTER, EMPTY_STATS, type Save } from '../progress/save.ts'
-import { dailyOpen, extraOpen, levelOpen, placeNeeds, placeOpen, placeWon } from '../progress/unlocks.ts'
+import { DEFAULT_CHARACTER, EMPTY_STATS, SAVE_PREFIX, type Save } from '../progress/save.ts'
+import { dailyOpen, extraOpen, levelOpen, placeNeeds, placeOpen, placeWon, stadiumOpen } from '../progress/unlocks.ts'
+import type { KeyValueStorage } from '../storage.ts'
 import { paintFace, type FacePhoto } from './characters.ts'
 import { formatClock } from './hud.ts'
 import { weaponIconHtml } from './start-weapon.ts'
@@ -64,7 +69,12 @@ export interface PlacesView {
   readonly daily: boolean
   /** The character the next run is played as, on the button under the title. */
   readonly character: CharacterId
+  /** Whether the one-time banner shows: the stadium is listed and its opening hasn't been shown yet. */
+  readonly banner: boolean
 }
+
+/** Every place, the hidden stadium last: `placesView`'s default order (the stadium listed only once open). */
+const EVERY_PLACE: readonly PlaceId[] = PLACES.map((p) => p.id)
 
 /** What opens a place: winning the one before it, in that place's words. */
 export function lockLine(needs: PlaceId, words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places): string {
@@ -79,6 +89,11 @@ export function levelPayLine(level: number, words: LevelWords = CONTENT.levels):
   return level > 0 ? words.pay.replaceAll('{n}', LTR(`+${level * LEVEL_PAY_PERCENT}%`)) : ''
 }
 
+/** The one-time banner's words: "מקום סודי נפתח: האצטדיון!". */
+export function bannerLine(words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places, line: string = CONTENT.stadiumOpened): string {
+  return line.replaceAll('{name}', words.stadium.name)
+}
+
 /** The extra-time button's words: "תוספת זמן", with the place's best once it has one. */
 export function extraLabel(best: Ms): string {
   return best > 0 ? `תוספת זמן · שיא ${formatClock(best)}` : 'תוספת זמן'
@@ -89,19 +104,27 @@ export function extraLabel(best: Ms): string {
  * best (a save without `bestExtra` has none) and its levels (the best won as marks, the picker up
  * to the highest open; a save without `placeLevels` has won only the base); `current` is the place
  * last played and `level` the level it was played at (the picker starts there while it is open);
- * `character` the one picked while open (a save without the pick: Hagy).
+ * `character` the one picked while open (a save without the pick: Hagy). A hidden place in `order`
+ * (the stadium) is left out until it is open (`stadiumOpen`); then it is open, unlocked by no other
+ * place, and the banner shows unless `seen` (its opening already shown on this device).
  */
 export function placesView(
   save: Pick<Save, 'placesWon'> & Partial<Pick<Save, 'bestExtra' | 'characters' | 'character' | 'placeLevels' | 'achievements' | 'stats'>>,
   current: PlaceId | null = null,
-  order: readonly PlaceId[] = PLACE_IDS,
+  order: readonly PlaceId[] = EVERY_PLACE,
   words: Readonly<Record<PlaceId, PlaceText>> = CONTENT.places,
   level = 0,
+  seen = true,
 ): PlacesView {
   const levelSave = { placesWon: save.placesWon, placeLevels: save.placeLevels ?? {} }
-  const rows = order.map((id): PlaceRow => {
-    const open = placeOpen(save, id, order)
-    const needs = placeNeeds(id, order)
+  const secret = stadiumOpen(levelSave)
+  /** The places that open in order, each by the one before it (the hidden stadium is not one). */
+  const chain = order.filter((id) => PLACE_IDS.includes(id))
+  const shown = order.filter((id) => PLACE_IDS.includes(id) || secret)
+  const rows = shown.map((id): PlaceRow => {
+    const hidden = !chain.includes(id)
+    const open = hidden || placeOpen(save, id, chain)
+    const needs = hidden ? null : placeNeeds(id, chain)
     const won = placeWon(save, id)
     let levels = 0
     while (levels < MAX_PLACE_LEVEL && levelOpen(levelSave, id, levels + 1)) levels++
@@ -113,7 +136,7 @@ export function placesView(
       open,
       won,
       lock: open || needs === null ? null : lockLine(needs, words),
-      extra: extraOpen(save, id, order),
+      extra: extraOpen(save, id, shown),
       best: bestExtra({ bestExtra: save.bestExtra ?? {} }, id),
       bestLevel: Number.isFinite(best) ? best : 0,
       levels,
@@ -129,7 +152,30 @@ export function placesView(
     characters: save.characters ?? [],
     character: save.character ?? DEFAULT_CHARACTER,
   })
-  return { rows, current: known ? current : null, daily: dailyOpen(save), character }
+  const banner = !seen && rows.some((r) => !chain.includes(r.id))
+  return { rows, current: known ? current : null, daily: dailyOpen(save), character, banner }
+}
+
+/** Where the stadium's banner is marked as shown, on this device only (a save code doesn't carry it). */
+export const STADIUM_SEEN_KEY = `${SAVE_PREFIX}stadium-seen`
+const SEEN = 'seen'
+
+/** Whether the stadium's opening was already shown on this device. Missing or throwing storage reads as no. */
+export function readStadiumSeen(storage: KeyValueStorage | undefined): boolean {
+  try {
+    return storage?.getItem(STADIUM_SEEN_KEY) === SEEN
+  } catch {
+    return false
+  }
+}
+
+/** Keep that the banner was shown, so it doesn't come back. Never throws (unsaved, it shows again next visit). */
+export function writeStadiumSeen(storage: KeyValueStorage | undefined): void {
+  try {
+    storage?.setItem(STADIUM_SEEN_KEY, SEEN)
+  } catch {
+    // Nothing kept: shown again on the next visit.
+  }
 }
 
 export interface PlacesHandlers {
@@ -166,6 +212,7 @@ const BUTTON_FACE = 34
 const SWAP_ICON = `<svg class="places-weapon-swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5l-7 6.5 7 6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 const DAILY_ICON = `<svg class="places-daily-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2.4" /><path d="M3.5 10h17M8 2.8v4.4M16 2.8v4.4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" /><path d="M12 12.2l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.3-2.4 1.3.5-2.6-1.9-1.8 2.6-.4z" fill="currentColor" /></svg>`
 const STAR = `<path d="M12 2.8l2.8 5.8 6.3.9-4.6 4.4 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.4 6.3-.9z" />`
+const STAR_ICON = `<svg class="places-banner-star" viewBox="0 0 24 24" aria-hidden="true">${STAR}</svg>`
 const LOCK_ICON = `<svg class="place-lock-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor" /><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6" /></svg>`
 // A small picture of each place's floor: the street's road and kerbs, the hall's dance floor
 // between stone, the base's parade ground between whitewashed stones, the beach's sand and
@@ -245,6 +292,7 @@ export function createPlaces(
   el.innerHTML = `
     <section class="places-panel" role="dialog" aria-modal="true" aria-labelledby="places-title">
       <h2 id="places-title" class="places-title">לאן הולכים?</h2>
+      <p class="places-banner" role="status" hidden>${STAR_ICON}<span>${escapeHtml(bannerLine())}</span>${STAR_ICON}</p>
       <button type="button" class="places-daily" hidden>${DAILY_ICON}<span>${escapeHtml(CONTENT.daily.title)}</span></button>
       <div class="places-picks">
         <button type="button" class="places-weapon places-character"><canvas class="places-weapon-icon places-character-face" aria-hidden="true"></canvas><span class="places-weapon-name places-character-name"></span>${SWAP_ICON}</button>
@@ -260,6 +308,7 @@ export function createPlaces(
   const face = character.querySelector<HTMLCanvasElement>('.places-character-face')!
   const characterName = character.querySelector<HTMLSpanElement>('.places-character-name')!
   const daily = el.querySelector<HTMLButtonElement>('.places-daily')!
+  const banner = el.querySelector<HTMLParagraphElement>('.places-banner')!
   el.addEventListener('contextmenu', (e) => e.preventDefault())
   daily.addEventListener('click', () => handlers.onDaily())
   close.addEventListener('click', () => handlers.onClose())
@@ -274,9 +323,11 @@ export function createPlaces(
   }
   /** The level picked under each won place's row, from `show` on (the place's button starts it). */
   const picks = new Map<PlaceId, number>()
+  /** The places listed by the last `show`: a tap's place is looked up among them (the stadium too, once listed). */
+  let listed: readonly PlaceId[] = []
   list.addEventListener('click', (e) => {
     const levelButton = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-level')
-    const levelId = PLACE_IDS.find((p) => p === levelButton?.dataset.id)
+    const levelId = listed.find((p) => p === levelButton?.dataset.id)
     if (levelButton !== null && levelButton !== undefined && levelId !== undefined) {
       const n = Number(levelButton.dataset.level)
       picks.set(levelId, n)
@@ -287,13 +338,13 @@ export function createPlaces(
       return
     }
     const extra = (e.target as Element | null)?.closest<HTMLButtonElement>('.place-extra')
-    const extraId = PLACE_IDS.find((p) => p === extra?.dataset.id)
+    const extraId = listed.find((p) => p === extra?.dataset.id)
     if (extraId !== undefined) {
       handlers.onExtra(extraId)
       return
     }
     const button = (e.target as Element | null)?.closest<HTMLButtonElement>('.place')
-    const id = PLACE_IDS.find((p) => p === button?.dataset.id)
+    const id = listed.find((p) => p === button?.dataset.id)
     if (button === null || button === undefined || button.disabled || id === undefined) return
     handlers.onPick(id, picks.get(id) ?? 0)
   })
@@ -313,6 +364,8 @@ export function createPlaces(
       }
       if (el.hidden) returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       list.innerHTML = view.rows.map((row) => rowHtml(row, row.id === view.current)).join('')
+      listed = view.rows.map((row) => row.id)
+      banner.hidden = !view.banner
       picks.clear()
       for (const row of view.rows) if (row.won) picks.set(row.id, row.pick)
       daily.hidden = !view.daily

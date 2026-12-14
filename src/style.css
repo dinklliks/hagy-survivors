@@ -3899,6 +3899,46 @@ body {
   flex: none;
 }
 
+/* The one-time banner when the secret stadium opens (ui/places.ts): a dark pill with a gold rim and
+   a star each side, under the title, so it reads as news rather than as another button. */
+.places-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 2px solid var(--yellow);
+  border-radius: 16px;
+  background: rgb(255 209 61 / 0.14);
+  box-shadow: 0 0 18px rgb(255 209 61 / 0.35);
+  color: var(--yellow);
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1.2;
+  text-align: center;
+  animation: banner-in 420ms cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+.places-banner[hidden] {
+  display: none;
+}
+
+.places-banner-star {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: currentColor;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .places-banner {
+    animation: banner-fade-in 200ms ease-out;
+  }
+}
+
 /* ---------- The daily game (ui/daily.ts) ---------- */
 /* The panel's layer: over the places screen (36, never open with the weapon picker), the play
    column only, every tap its own. Sized for a 320 × 568 phone: the title, the place, the twist,

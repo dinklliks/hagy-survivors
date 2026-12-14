@@ -322,6 +322,11 @@ export interface Content {
   /** A won place's level marks and picker on the places screen (`LevelWords`). */
   levels: LevelWords
   /**
+   * The places screen's one-time banner when the secret stadium opens, `{name}` its name (places'
+   * `stadium.name`). One line on a 320 px phone: about 26 letters with the name. Nothing else hints at it.
+   */
+  stadiumOpened: string
+  /**
    * The crowd's kinds as shown in the game (the wave banner says "<name> בדרך!", the result
    * screen). Short: one line on a 320 px phone at the banner's size, about 16 letters at most.
    */
@@ -396,6 +401,7 @@ export const CONTENT: Content = {
     marks: 'ניצחתם ברמה {n}',
     pay: '{n} מטבעות',
   },
+  stadiumOpened: 'מקום סודי נפתח: {name}!',
   crowdNames: {
     kid: 'ילדים',
     scooter: 'רוכבי קורקינט',

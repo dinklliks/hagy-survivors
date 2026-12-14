@@ -696,6 +696,8 @@ export const LEVEL_FINAL_RINGS = 1.2
 export const LEVEL_CROWD_SPEED = 1.2
 /** Each level pays this many percent more than the base (level 3: +60%), found coins included (progress/economy.ts). */
 export const LEVEL_PAY_PERCENT = 20
+/** The secret stadium opens once every place that opens in order has been won at this level or higher (progress/unlocks.ts). */
+export const STADIUM_LEVEL = 3
 
 // ---------- Events during the run (events.ts) ----------
 
