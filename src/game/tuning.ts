@@ -1225,14 +1225,19 @@ export const UPGRADE_REVIVE_PRICES: readonly number[] = [400]
 /** "Reroll": once a run, the level-up's 3 cards are rolled again. */
 export const UPGRADE_REROLL_PRICES: readonly number[] = [250]
 // The second shop (opens once every item above is at its top; upgrades.ts `secondShopOpen`). Its
-// items cost more: all of it is about 13,000 coins, some 30 wins. Tune with the coins above (9.5).
+// items cost more: all of it is 13,280 coins, about 30 street wins at level 0 (a win pays ~435) or
+// 15 at level 5 (~870), the bigger levels' pay being where a player with the first shop full is.
+// Priced by how much each does: the 4th card and cooldown dearest, luck (1% crit a level) like area.
+// Its steps stay well inside the cap below: in simulated street runs at level 5 with a slow build,
+// both shops full won 2 of 3 seeds (the first shop alone 1 of 3); with the steps raised to the cap
+// (cooldown 0.12, health 20 a level) all 3 won with Hagy barely touched, so the shop decided the run.
 /**
  * "Luck": each level adds UPGRADE_LUCK_CRIT to the crit chance and UPGRADE_LUCK_CHEST steps to the
  * chest's size weights, as a level of the luck passive does (both add up in a run).
  */
 export const UPGRADE_LUCK_CRIT = 0.01
 export const UPGRADE_LUCK_CHEST = 1
-export const UPGRADE_LUCK_PRICES: readonly number[] = [200, 350, 550, 800, 1100]
+export const UPGRADE_LUCK_PRICES: readonly number[] = [150, 250, 400, 600, 850]
 /** Share of the whistle's and the steam's radius added per level of "area" (multiplies with the lungs passive). */
 export const UPGRADE_AREA_STEP = 0.05
 export const UPGRADE_AREA_PRICES: readonly number[] = [150, 250, 400, 600, 850]
@@ -1243,14 +1248,15 @@ export const UPGRADE_COOLDOWN_PRICES: readonly number[] = [250, 400, 600, 850, 1
 export const UPGRADE_MAGNET_STEP = 0.15
 export const UPGRADE_MAGNET_PRICES: readonly number[] = [100, 180, 300, 450, 650]
 /** "A 4th card" (one-time): every level-up deals one more card (OFFER_COUNT + 1). */
-export const UPGRADE_CARDS_PRICES: readonly number[] = [1200]
+export const UPGRADE_CARDS_PRICES: readonly number[] = [2000]
 /** "Blocks": one more block a run per level, on top of BLOCKS_PER_RUN. */
 export const UPGRADE_BLOCKS_PRICES: readonly number[] = [300, 600]
 /** "Rerolls": one more reroll a run per level, on top of the one-time reroll's. */
 export const UPGRADE_REROLLS_PRICES: readonly number[] = [300, 600]
 // The cap on both shops together (upgrades.ts `shopTotals`, clamped in `applyUpgrades`): the shops'
 // permanent bonuses only, not the passives picked in a run. Both full today give 1.25× effective
-// damage (cooldown 5) and 1.5× health (health 5 on HAGY_MAX_HEALTH), inside both.
+// damage (cooldown 5) and 1.5× health (health 5 on HAGY_MAX_HEALTH), inside both: the cap is a
+// ceiling for any item added later, not a target (the fairness note above the second shop).
 /** Most effective damage the shops give: the damage scale ÷ the cooldown scale (no shop item scales damage). */
 export const SHOP_DAMAGE_CAP = 2.5
 /** Most max health the shops give, as a share of the health without them. */

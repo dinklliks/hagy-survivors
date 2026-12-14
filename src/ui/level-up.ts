@@ -5,8 +5,9 @@
 // other half of an evolution he already holds, or "איחוד עם ..." on an evolution that merges with an
 // evolved weapon he holds, from offers.ts `pairHint`). A pick
 // (a tap, a click, or the keys 1 / 2 / 3, and 4) calls `onPick`; main turns it into `loop.choose`. With
-// the run's reroll left (the shop's one-time purchase), a "חלוקה מחדש" button under the cards calls
-// `onReroll`; main sends the `reroll` action (`loop.act`) and shows the new cards, without it.
+// a reroll left (the shop's one-time purchase, and the second shop's "more rerolls"), a "חלוקה מחדש"
+// button under the cards, with how many are left, calls `onReroll`; main sends the `reroll` action
+// (`loop.act`) and shows the new cards.
 // While the run has a block left, each weapon or passive card has a small block button by it (with
 // the blocks left): it calls `onBlock`, main sends the `block` action (`loop.act`) and shows the
 // cards with the new one in the blocked one's place.
@@ -68,6 +69,8 @@ export interface LevelUpView {
   readonly cards: readonly CardView[]
   /** Whether the reroll button shows (the run has a reroll left). */
   readonly reroll: boolean
+  /** The run's rerolls left (the shop's one-time reroll plus its "more rerolls"), said under the button. */
+  readonly rerolls: number
   /** The run's blocks left: the blockable cards' block buttons show while any is. */
   readonly blocks: number
 }
@@ -171,17 +174,23 @@ export function levelUpView(
     level: choice.level,
     cards: choice.offers.map((offer) => cardView(offer, config, text, pair(offer))),
     reroll: rerolls > 0,
+    rerolls: Math.max(0, rerolls),
     blocks,
   }
 }
 
+/** The line under the reroll button: how many the run has left ("נשארה אחת", "נשארו 3"). */
+export function rerollNote(rerolls: number): string {
+  return rerolls === 1 ? 'נשארה אחת' : `נשארו ${rerolls}`
+}
+
 /**
- * Equal for two views of the same cards dealt the same way (level, cards, reroll button, blocks
- * left), so showing them again changes nothing, while a reroll's or a block's new deal (even of the
- * same cards: its button is gone, or the count is down) shows afresh.
+ * Equal for two views of the same cards dealt the same way (level, cards, rerolls and blocks left),
+ * so showing them again changes nothing, while a reroll's or a block's new deal (even of the same
+ * cards: its count is down) shows afresh.
  */
 export function dealKey(view: LevelUpView): string {
-  return [view.level, view.reroll ? 'reroll' : '-', view.blocks, ...view.cards.map((c) => c.key)].join(' ')
+  return [view.level, view.rerolls, view.blocks, ...view.cards.map((c) => c.key)].join(' ')
 }
 
 /** The block button's spoken form: "חסימה, נשארו 3". */
@@ -573,12 +582,13 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
         <p id="lu-sub" class="lu-sub">בחרו קלף אחד<span class="lu-sub-keys"></span></p>
       </header>
       <div class="lu-cards"></div>
-      <button type="button" class="lu-reroll" hidden>${REROLL_ICON}<span>חלוקה מחדש</span><span class="lu-reroll-note">פעם אחת בריצה</span></button>
+      <button type="button" class="lu-reroll" hidden>${REROLL_ICON}<span>חלוקה מחדש</span><span class="lu-reroll-note"></span></button>
     </section>`
   const levelText = el.querySelector<HTMLSpanElement>('.lu-level')!
   const subKeys = el.querySelector<HTMLSpanElement>('.lu-sub-keys')!
   const list = el.querySelector<HTMLDivElement>('.lu-cards')!
   const rerollButton = el.querySelector<HTMLButtonElement>('.lu-reroll')!
+  const rerollNoteText = el.querySelector<HTMLSpanElement>('.lu-reroll-note')!
 
   /** When the cards on screen appeared (-Infinity while hidden). */
   let shownAt = -Infinity
@@ -695,6 +705,7 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
       subKeys.innerHTML = ` · מקשים ${view.cards.map((_, k) => `<kbd>${k + 1}</kbd>`).join(' ')}`
       list.innerHTML = view.cards.map((card, k) => cardHtml(card, k, view.blocks)).join('')
       rerollButton.hidden = !view.reroll
+      rerollNoteText.textContent = rerollNote(view.rerolls)
       // Read each time: a laptop with a touch screen may switch.
       const isTouch = touch()
       el.classList.toggle('touch', isTouch)
