@@ -186,8 +186,10 @@ export interface UpgradeText {
   /** What it does, at most about 40 characters. */
   readonly text: string
   /**
-   * After its bonus, such as "חיים" ("+20 חיים"); the speed and XP bonuses are shares ("+8%"). For
-   * the one-time purchases (revive, reroll) it is the whole line, such as "פעם אחת בכל ריצה".
+   * After its bonus, such as "חיים" ("+20 חיים"). Health, luck, blocks and rerolls are counts
+   * ("+2 חסימות"), speed, XP, area and magnet shares ("+8%"), cooldown a share taken off ("−8%").
+   * For the one-time purchases (revive, reroll, the 4th card) it is the whole line, such as "פעם
+   * אחת בכל ריצה".
    */
   readonly unit: string
 }
@@ -266,6 +268,21 @@ export interface AlbumWords {
   readonly unseenLabel: string
 }
 
+/**
+ * The shop's two pages (ui/shop.ts): the tabs' names, shown once the second shop opens (every
+ * first-shop item at its top), and the line on the second page while it is closed again (a
+ * first-shop level sold back), when its levels can only be sold. Short: a tab's name fits half of a
+ * 320 px phone (about 12 letters), the line two lines.
+ */
+export interface ShopWords {
+  /** The first page's tab, such as "חנות". */
+  readonly first: string
+  /** The second page's tab. */
+  readonly second: string
+  /** The second page's line while it is closed. */
+  readonly closed: string
+}
+
 export interface Content {
   /**
    * Hagy's face photo, a path under `public/` such as `'img/hagy.jpg'`, or `null` for the drawn
@@ -322,6 +339,8 @@ export interface Content {
   seller: SellerWords
   /** The shop's permanent upgrades, by id (progress/upgrades.ts). */
   upgrades: Record<UpgradeId, UpgradeText>
+  /** The shop's two pages (`ShopWords`). */
+  shop: ShopWords
   /** The achievements, by id (progress/achievements.ts); each opens a starting weapon, a character, a hat or pays coins. */
   achievements: Record<AchievementId, AchievementText>
   /** The daily game's panel and its twists (`DailyWords`). */
@@ -473,6 +492,11 @@ export const CONTENT: Content = {
     cards: { name: 'קלף רביעי', text: 'ארבעה קלפים בכל עליית רמה', unit: 'קלף נוסף בכל רמה' },
     blocks: { name: 'עוד חסימות', text: 'עוד קלפים לחסום בכל ריצה', unit: 'חסימות' },
     rerolls: { name: 'עוד חלוקות', text: 'עוד חלוקות מחדש בכל ריצה', unit: 'חלוקות' },
+  },
+  shop: {
+    first: 'החנות',
+    second: 'החנות הסודית',
+    closed: 'סגור לקניות עד שכל החנות הראשונה במקסימום. מכירה פתוחה',
   },
   achievements: {
     silencer: { name: 'שקט בשכונה', needs: 'להשתיק {n} צועקים בסך הכל' },

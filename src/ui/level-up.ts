@@ -1,9 +1,10 @@
 // The level-up cards: when Hagy reaches a level the run holds still (the loop's `choosing`) and
-// this layer shows the choice's 3 cards, stacked on a phone held upright, each one big tap target
+// this layer shows the choice's 3 cards, stacked on a phone held upright (4 with the shop's 4th
+// card: two rows of two, each card's icon over its words), each one big tap target
 // with its icon, name, what it does, its level pips and the pair hint ("אבולוציה עם ...": the
 // other half of an evolution he already holds, or "איחוד עם ..." on an evolution that merges with an
 // evolved weapon he holds, from offers.ts `pairHint`). A pick
-// (a tap, a click, or the keys 1 / 2 / 3) calls `onPick`; main turns it into `loop.choose`. With
+// (a tap, a click, or the keys 1 / 2 / 3, and 4) calls `onPick`; main turns it into `loop.choose`. With
 // the run's reroll left (the shop's one-time purchase), a "חלוקה מחדש" button under the cards calls
 // `onReroll`; main sends the `reroll` action (`loop.act`) and shows the new cards, without it.
 // While the run has a block left, each weapon or passive card has a small block button by it (with
@@ -61,7 +62,7 @@ export interface CardView {
   readonly blockable: boolean
 }
 
-/** The layer's content: the level reached and its cards, in order (the keys 1, 2, 3). */
+/** The layer's content: the level reached and its cards, in order (the keys 1, 2, 3, 4). */
 export interface LevelUpView {
   readonly level: number
   readonly cards: readonly CardView[]
@@ -529,7 +530,7 @@ const BLOCK_ICON = `<svg class="lu-block-icon" viewBox="0 0 24 24" aria-hidden="
 const LINK_ICON = `<svg class="lu-hint-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3.2-3.2a4.5 4.5 0 0 0-6.4-6.4L11.6 6" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3.2 3.2a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6" /></g></svg>`
 
 export interface LevelUpHandlers {
-  /** A card was picked (by its place, 0..2), by a press that began late enough. */
+  /** A card was picked (by its place, 0..3), by a press that began late enough. */
   onPick(index: number): void
   /** The reroll button was pressed (shown only with a reroll left), by a press that began late enough. */
   onReroll(): void
@@ -569,7 +570,7 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
     <section class="lu-panel" role="dialog" aria-labelledby="lu-title" aria-describedby="lu-sub">
       <header class="lu-head">
         <h2 id="lu-title" class="lu-title">${STAR_ICON}<span>רמה <span class="lu-level" dir="ltr">2</span>!</span></h2>
-        <p id="lu-sub" class="lu-sub">בחרו קלף אחד<span class="lu-sub-keys"> · מקשים <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span></p>
+        <p id="lu-sub" class="lu-sub">בחרו קלף אחד<span class="lu-sub-keys"></span></p>
       </header>
       <div class="lu-cards"></div>
       <button type="button" class="lu-reroll" hidden>${REROLL_ICON}<span>חלוקה מחדש</span><span class="lu-reroll-note">פעם אחת בריצה</span></button>
@@ -689,6 +690,9 @@ export function createLevelUp(handlers: LevelUpHandlers, options: LevelUpOptions
       blockPressedAt.length = 0
       rerollPressedAt = null
       levelText.textContent = String(view.level)
+      // 4 cards (the shop's 4th) sit in two rows of two (style.css `.level-up.four`).
+      el.classList.toggle('four', count === 4)
+      subKeys.innerHTML = ` · מקשים ${view.cards.map((_, k) => `<kbd>${k + 1}</kbd>`).join(' ')}`
       list.innerHTML = view.cards.map((card, k) => cardHtml(card, k, view.blocks)).join('')
       rerollButton.hidden = !view.reroll
       // Read each time: a laptop with a touch screen may switch.

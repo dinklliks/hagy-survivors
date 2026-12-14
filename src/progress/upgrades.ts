@@ -14,7 +14,8 @@
 // - reroll: `offers.rerolls`, the times a run may roll the level-up's cards again (game/offers.ts).
 // The second shop (`SECOND_SHOP_IDS`) opens once every first-shop item is at its top
 // (`secondShopOpen`). Its levels are folded whether or not it is open: a first-shop sale that closes
-// it keeps what was bought there working (and sellable).
+// it keeps what was bought there working (and sellable, but nothing more is bought there until it
+// opens again: `buyUpgrade`'s `closed`).
 // - luck: `critChance` + UPGRADE_LUCK_CRIT and `chestLuck` + UPGRADE_LUCK_CHEST per level, the base
 //   values the luck passive adds to (`statsFor`);
 // - area: `areaScale` × (1 + `step` × level) (the whistle's and the steam's radius; lungs on top);
@@ -260,19 +261,22 @@ export function applyUpgrades(base: RunConfig, levels: UpgradeLevels, table: Upg
   }
 }
 
-/** Why a purchase didn't happen. */
-export type BuyRefusal = 'top' | 'coins' | 'unsaved'
+/** Why a purchase didn't happen (`closed`: a second-shop item while `secondShopOpen` is false). */
+export type BuyRefusal = 'top' | 'coins' | 'closed' | 'unsaved'
 
 export type BuyResult = { readonly ok: true; readonly save: Save } | { readonly ok: false; readonly reason: BuyRefusal }
 
 /**
- * `save` with one more level of `id` bought and its price paid. Refused at the top level (`top`)
+ * `save` with one more level of `id` bought and its price paid. Refused at the top level (`top`),
+ * for a second-shop item while the second shop is closed (`closed`: its levels can still be sold),
  * or without the coins (`coins`). Other fields, and unknown upgrade ids, are kept.
  */
 export function buyUpgrade(save: Save, id: UpgradeId, table: UpgradeTable = UPGRADES): BuyResult {
-  const level = upgradeLevels(save, table)[id]
+  const levels = upgradeLevels(save, table)
+  const level = levels[id]
   const price = nextPrice(id, level, table)
   if (price === null) return { ok: false, reason: 'top' }
+  if (SECOND_SHOP_IDS.includes(id) && !secondShopOpen(levels, table)) return { ok: false, reason: 'closed' }
   if (save.coins < price) return { ok: false, reason: 'coins' }
   return { ok: true, save: { ...save, coins: save.coins - price, upgrades: { ...save.upgrades, [id]: level + 1 } } }
 }

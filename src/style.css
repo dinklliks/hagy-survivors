@@ -2365,6 +2365,83 @@ body {
   display: none;
 }
 
+/* The shop's 4th card (level-up.ts sets `.four`): two rows of two, each card its icon over its
+   name, badge, words and pips, centred. At 320 px a card is about 140 px wide: the name wraps
+   rather than being cut, the words keep their 2 lines. The key sits in the top inline-start
+   corner, clear of the block tag on the other one. */
+.level-up.four .lu-panel {
+  max-width: 520px;
+}
+
+.level-up.four .lu-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+}
+
+.level-up.four .lu-slot {
+  min-width: 0;
+}
+
+.level-up.four .lu-card {
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  gap: clamp(4px, 1.2cqh, 10px);
+  min-height: 0;
+  padding: 10px 8px 12px;
+  padding: clamp(8px, 2cqh, 16px) clamp(6px, 2.6cqw, 14px) clamp(10px, 2.2cqh, 16px);
+  text-align: center;
+}
+
+.level-up.four .lu-icon {
+  width: 44px;
+  width: clamp(40px, min(14cqw, 9cqh), 68px);
+  border-radius: 12px;
+}
+
+.level-up.four .lu-body {
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.level-up.four .lu-name-row {
+  justify-content: center;
+}
+
+.level-up.four .lu-name {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  font-size: clamp(15px, min(5.4cqw, 3.8cqh), 22px);
+  white-space: normal;
+}
+
+.level-up.four .lu-text {
+  font-size: 13px;
+  font-size: clamp(12px, min(4cqw, 2.9cqh), 15px);
+}
+
+.level-up.four .lu-foot {
+  justify-content: center;
+}
+
+.level-up.four .lu-hint {
+  padding: 2px 6px;
+  font-size: 11px;
+  font-size: clamp(11px, 3.4cqw, 13px);
+}
+
+.level-up.four .lu-key {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  padding: 0 6px;
+  font-size: 13px;
+}
+
 @keyframes lu-card-in {
   from {
     opacity: 0;
@@ -2996,8 +3073,8 @@ body {
 }
 
 /* The shop's layer: over the screens, the play column only, every tap its own. Sized for a
-   320 × 568 phone: the title, the bank, 3 rows of about 96 px and "חזרה" fit without scrolling;
-   a shorter screen scrolls the rows. */
+   320 × 568 phone: the title, the bank, the pages' tabs, about 3 rows (about 100 px each, with the
+   tighter rows below 620 px) and "חזרה" show; the rows scroll. */
 .shop {
   position: fixed;
   top: 0;
@@ -3072,6 +3149,67 @@ body {
   font-size: 20px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
+}
+
+/* The two pages' tabs (once the second shop opens), the page shown in yellow, like the album's. */
+.shop-tabs {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.shop-tabs[hidden] {
+  display: none;
+}
+
+.shop-tab {
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 8px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16);
+  color: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.15;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.shop-tab:active {
+  translate: 0 1px;
+}
+
+.shop-tab:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.shop-tab.selected {
+  background: var(--yellow);
+  box-shadow: none;
+  color: var(--ink);
+}
+
+/* The second page while it is closed for buying (a first-shop level sold back): sell only. */
+.shop-closed {
+  flex: none;
+  margin: 0;
+  color: #ffb37a;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.shop-closed[hidden] {
+  display: none;
 }
 
 .shop-rows {
@@ -3290,6 +3428,35 @@ body {
 
 .shop-close {
   margin-top: 2px;
+}
+
+/* A short phone (320 × 568 and the like): tighter rows, so 3 show above "חזרה" on either page
+   with the tabs. */
+@container (max-height: 620px) {
+  .shop-panel {
+    gap: 8px;
+  }
+
+  .shop-head {
+    gap: 6px;
+  }
+
+  .shop-rows {
+    gap: 8px;
+  }
+
+  .shop-row {
+    padding: 8px 10px;
+  }
+
+  .shop-text,
+  .shop-change {
+    font-size: 13px;
+  }
+
+  .shop-text {
+    line-height: 1.25;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
