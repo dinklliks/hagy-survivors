@@ -16,8 +16,9 @@
 // level picked. The extra-time button ignores it (extra time is always the base).
 // The secret stadium is not listed until it opens (progress/unlocks.ts `stadiumOpen`); then it is
 // the last row, open, with no lock line, and the first time the screen shows it a gold banner over
-// the rows says so ("מקום סודי נפתח: האצטדיון!"). That it was shown is kept on this device only
-// (`STADIUM_SEEN_KEY`, like the install chip's answer), so a save code brings it back once.
+// the rows says so ("מקום סודי נפתח: האצטדיון!"), with the list scrolled to that row. That it was
+// shown is kept on this device only (`STADIUM_SEEN_KEY`, like the install chip's answer), so a save
+// code brings it back once.
 //
 // The layer covers the play column over the screens (and under the rotate overlay), like the
 // shop's, and takes every tap. `placesView` and `lockLine` are pure for tests; `createPlaces`
@@ -371,6 +372,9 @@ export function createPlaces(
       daily.hidden = !view.daily
       setCharacter(view.character)
       el.hidden = false
+      // The banner's place is the last row: on a short phone the banner pushes it out of the list's
+      // view, so the list starts scrolled to its end (the list alone scrolls, never the screen).
+      if (view.banner) list.scrollTop = list.scrollHeight
       // Keys only: a focus ring on a phone looks like a bug. Enter plays the last place again.
       if (touch()) return
       const first = view.current ?? view.rows.find((r) => r.open)?.id

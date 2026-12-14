@@ -318,13 +318,13 @@ export const BEACH_WAVES: readonly Wave[] = [
  * minute and 2.3 in the second, so the level pace holds (tests/places.test.ts).
  */
 export const STADIUM_WAVES: readonly Wave[] = [
-  { from: 0, rates: [0.8, 0, 0, 1.0, 0], health: 1.6 },
-  { from: 60_000, rates: [0.8, 0, 0.12, 1.0, 0], health: 1.65 },
-  { from: 120_000, rates: [0.9, 0.3, 0.25, 1.1, 0.04], health: 1.75 },
-  { from: 180_000, rates: [1.0, 0.5, 0.35, 1.3, 0.06], health: 1.9 },
-  { from: 240_000, rates: [1.2, 0.6, 0.45, 1.5, 0.07], health: 2.1 },
-  { from: 300_000, rates: [1.4, 0.8, 0.55, 1.6, 0.09], health: 2.4 },
-  { from: 360_000, rates: [1.6, 1.0, 0.65, 1.8, 0.1], health: 2.7 },
+  { from: 0, rates: [0.8, 0, 0, 1.0, 0], health: 1.52 },
+  { from: 60_000, rates: [0.8, 0, 0.12, 1.0, 0], health: 1.57 },
+  { from: 120_000, rates: [0.9, 0.3, 0.25, 1.1, 0.04], health: 1.66 },
+  { from: 180_000, rates: [1.0, 0.5, 0.35, 1.3, 0.06], health: 1.81 },
+  { from: 240_000, rates: [1.2, 0.6, 0.45, 1.5, 0.07], health: 2.0 },
+  { from: 300_000, rates: [1.4, 0.8, 0.55, 1.6, 0.09], health: 2.28 },
+  { from: 360_000, rates: [1.6, 1.0, 0.65, 1.8, 0.1], health: 2.57 },
 ]
 /** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
 export const CROWD_PUSH_RATE = 8
@@ -524,7 +524,7 @@ export const MATKOT_BALL: BallMoveTuning = {
 }
 /**
  * הקאפו's twist: every 10 s, with Hagy within 6 m, he leads a 4 s chant, still walking at him;
- * Hagy within 6 m of him meanwhile walks at 55% of his speed (so the ultras catch up). Then the
+ * Hagy within 6 m of him meanwhile walks at 65% of his speed (so the ultras catch up). Then the
  * capo is hoarse, stunned and exposed, for 3 s.
  */
 export const CAPO_CHANT: ChantMoveTuning = {
@@ -533,7 +533,7 @@ export const CAPO_CHANT: ChantMoveTuning = {
   every: 10000,
   range: 6,
   duration: 4000,
-  slow: 0.55,
+  slow: 0.65,
   exposed: 3000,
 }
 /**
@@ -544,7 +544,7 @@ export const CHANT_LINGER: Ms = 250
 /**
  * הסדרן's twist: every 11 s, with Hagy within 9 m, he lights a ring of flares 3.2 m round where
  * Hagy stands, with a 70° gap on his own side; they spark for 1.2 s (step out, or stay inside),
- * then burn for 6 s: a touch costs 12 (once per protection window). Lighting it, he stands stunned
+ * then burn for 6 s: a touch costs 9 (once per protection window). Lighting it, he stands stunned
  * and exposed for 3.5 s, so the way out through the gap leads to his weak moment.
  */
 export const STEWARD_FLARES: FlareMoveTuning = {
@@ -557,7 +557,7 @@ export const STEWARD_FLARES: FlareMoveTuning = {
   gap: (70 * Math.PI) / 180,
   fuse: 1200,
   burn: 6000,
-  damage: 12,
+  damage: 9,
   exposed: 3500,
 }
 /**
