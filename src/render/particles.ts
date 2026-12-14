@@ -304,6 +304,9 @@ const BOSS_HEIGHT: Readonly<Record<BossKindId, number>> = {
   'bride-mother': 2.45,
   chief: 2.45,
   'beach-king': 2.45,
+  capo: 2.6,
+  steward: 2.6,
+  'stadium-boss': 2.45,
 }
 /** A final boss's two bursts start on The Choir's head's rim (the finals' big burst). */
 const FINAL_FROM = CHOIR_HEAD_RADIUS * 0.8

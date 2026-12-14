@@ -1,6 +1,7 @@
 // Hagy's body: walking toward the stick with quick acceleration and deceleration, a speed cap,
 // a facing direction, his health and the moment of protection after a hit (run.ts applies the
-// hits), and a pull from outside (the lifeguard's rescue ring) added to his walk. Changed in place, with plain numbers and no new objects, since it runs every frame
+// hits), a pull from outside (the lifeguard's rescue ring) added to his walk, and a slow from
+// outside (the capo's chant) on his top speed. Changed in place, with plain numbers and no new objects, since it runs every frame
 // (vec.ts returns new objects, so it isn't used here).
 
 import type { Ms } from './types.ts'
@@ -36,6 +37,10 @@ export interface Hagy {
   pullY: number
   /** ms of the pull left; 0 for none. */
   pullLeft: Ms
+  /** A slow from outside (`slowHagy`): his top speed's share while `slowLeft` is above 0 (1 for none). */
+  slow: number
+  /** ms of the slow left; 0 for none. */
+  slowLeft: Ms
 }
 
 /** Hagy's numbers, so upgrades and passives can pass changed copies without touching `tuning.ts`. */
@@ -80,6 +85,8 @@ export function createHagy(tuning: HagyTuning = HAGY_TUNING): Hagy {
     pullX: 0,
     pullY: 0,
     pullLeft: 0,
+    slow: 1,
+    slowLeft: 0,
   }
 }
 
@@ -95,11 +102,24 @@ export function pullHagy(hagy: Hagy, dx: number, dy: number, ms: Ms): void {
 }
 
 /**
+ * Slows Hagy to `scale` of his top speed for the next `ms` ms (the capo's chant), in `stepHagy`.
+ * With a slow already on, the stronger share and the longer time are kept. Nothing for `ms` of 0
+ * or less, or a `scale` that isn't below 1.
+ */
+export function slowHagy(hagy: Hagy, scale: number, ms: Ms): void {
+  if (!(ms > 0) || !(scale < 1)) return
+  const share = Math.max(0, scale)
+  hagy.slow = hagy.slowLeft > 0 ? Math.min(hagy.slow, share) : share
+  hagy.slowLeft = Math.max(hagy.slowLeft, ms)
+}
+
+/**
  * Moves `hagy` in place by `dt` ms with the stick at (`moveX`, `moveY`) (length 0..1; longer is
  * treated as 1). The velocity moves toward stick × `maxSpeed`, at `accel` while speeding up and at
  * `decel` otherwise (stopping, slowing or turning), and never exceeds `maxSpeed`. He faces the
  * stick's direction while it's held and keeps his facing when it's let go. No borders: the street
- * repeats forever.
+ * repeats forever. While a slow is on (`slowHagy`), `maxSpeed` is cut to its share for the step,
+ * then the slow counts down.
  *
  * While a pull is on (`pullHagy`), it moves him too, for as much of `dt` as it has left; his own
  * walk against it then counts only up to HAGY_PULL_HOLD of the pull's speed, so walking away
@@ -113,11 +133,16 @@ export function stepHagy(
   tuning: HagyTuning = HAGY_TUNING,
 ): void {
   const seconds = Math.max(0, dt) / 1000
+  const top = hagy.slowLeft > 0 ? tuning.maxSpeed * hagy.slow : tuning.maxSpeed
+  if (hagy.slowLeft > 0) {
+    hagy.slowLeft = Math.max(0, hagy.slowLeft - Math.max(0, dt))
+    if (hagy.slowLeft === 0) hagy.slow = 1
+  }
 
   const stick = Math.hypot(moveX, moveY)
   const k = stick > 1 ? 1 / stick : 1
-  const targetX = moveX * k * tuning.maxSpeed
-  const targetY = moveY * k * tuning.maxSpeed
+  const targetX = moveX * k * top
+  const targetY = moveY * k * top
 
   const rate =
     Math.hypot(targetX, targetY) > Math.hypot(hagy.vx, hagy.vy) ? tuning.accel : tuning.decel
@@ -133,9 +158,9 @@ export function stepHagy(
   hagy.vy += dy
 
   const speed = Math.hypot(hagy.vx, hagy.vy)
-  if (speed > tuning.maxSpeed) {
-    hagy.vx *= tuning.maxSpeed / speed
-    hagy.vy *= tuning.maxSpeed / speed
+  if (speed > top) {
+    hagy.vx *= top / speed
+    hagy.vy *= top / speed
   }
 
   let stepX = hagy.vx * seconds

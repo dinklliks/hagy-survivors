@@ -5,7 +5,7 @@ import { CHOIR_TUNING, liveLetters } from '../src/game/choir.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { FOOD_LOOKS, LOOT_FOOD } from '../src/game/loot.ts'
 import { OBJECT_TUNING, leaveDrop } from '../src/game/objects.ts'
-import { BASE, BEACH, HALL, PLACES, PLACE_IDS, STREET, placeById, placeConfig, type Place } from '../src/game/places.ts'
+import { BASE, BEACH, HALL, PLACES, PLACE_IDS, STADIUM, STREET, placeById, placeConfig, type Place } from '../src/game/places.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, step, type Run, type RunConfig } from '../src/game/run.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
@@ -57,9 +57,9 @@ function secondsToGather(place: Place, xp: number, from: number): number {
 describe('the places', () => {
   it('are the street, the wedding hall, the army base, then the beach, each with its words', () => {
     expect(PLACE_IDS).toEqual(['street', 'hall', 'base', 'beach'])
-    expect(PLACES).toEqual([STREET, HALL, BASE, BEACH])
-    expect(Object.keys(CONTENT.places)).toEqual(PLACE_IDS)
-    for (const id of PLACE_IDS) {
+    expect(PLACES).toEqual([STREET, HALL, BASE, BEACH, STADIUM])
+    expect(Object.keys(CONTENT.places)).toEqual(PLACES.map((p) => p.id))
+    for (const { id } of PLACES) {
       const words = CONTENT.places[id]
       expect(words.name.trim()).toBeTruthy()
       expect(words.in.trim()).toBeTruthy()

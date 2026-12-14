@@ -1,5 +1,5 @@
 // The places a run can be in, in the order they open: the street, the wedding hall, the army base,
-// the beach. A place is its crowd's table by minute, its bosses (its own
+// the beach; and the hidden stadium, opened by a secret, not by winning the one before. A place is its crowd's table by minute, its bosses (its own
 // two mini-bosses, then its final boss at 7:00: The Choir on the street, its own elsewhere), its
 // twist on the final's fight (its own `ChoirTuning`), the
 // floor it's drawn on and its objects (their kinds and the food they leave; same rules as the
@@ -11,7 +11,8 @@
 // `extraConfig` builds the same place's extra time: no Choir, its table rising past its last row
 // and its two mini-bosses coming round again and again. Which places are open, and which have
 // extra time (a place already won), is the save's business (progress/unlocks.ts); this file is
-// pure data.
+// pure data. `PLACES` holds every place; `PLACE_IDS` only those that open in order (not the hidden
+// one), so the places screen, the unlocks' order and the daily game's draw leave the stadium out.
 
 import { BOSS_TUNING, type BossTuning } from './bosses.ts'
 import { CHOIR_TUNING, type ChoirTuning } from './choir.ts'
@@ -56,6 +57,16 @@ import {
   HALL_FOODS,
   HALL_OBJECT_KINDS,
   HALL_WAVES,
+  STADIUM_BOSSES,
+  STADIUM_CHOIR_LETTER_SPEED,
+  STADIUM_CHOIR_RING_EVERY,
+  STADIUM_CHOIR_RING_LETTERS,
+  STADIUM_CHOIR_SPIT_EVERY,
+  STADIUM_CHOIR_SPIT_GROUP,
+  STADIUM_CHOIR_SPIT_KINDS,
+  STADIUM_FOODS,
+  STADIUM_OBJECT_KINDS,
+  STADIUM_WAVES,
   STREET_WAVES,
 } from './tuning.ts'
 import type { FloorId, PlaceId, Wave } from './types.ts'
@@ -73,6 +84,11 @@ export interface Place {
   readonly choir: ChoirTuning
   /** Its objects: their kinds, how many, and the food they leave. */
   readonly objects: ObjectTuning
+  /**
+   * A secret place (the stadium): not in `PLACE_IDS`, so it isn't opened by winning the place
+   * before it, listed on the places screen or drawn for the daily game. Unset: an ordinary place.
+   */
+  readonly hidden?: true
 }
 
 /** The street: everything as the base config has it. */
@@ -156,11 +172,36 @@ export const BEACH: Place = {
   objects: { ...OBJECT_TUNING, kinds: BEACH_OBJECT_KINDS, foods: BEACH_FOODS },
 }
 
-/** Every place, in the order they open: each is opened by winning the one before. */
-export const PLACES: readonly Place[] = [STREET, HALL, BASE, BEACH]
+/**
+ * The hidden stadium: the ultras (fans) and kids from the start, flare-holders (megaphone people)
+ * from 1:00, the ultras' buses and scooters from 2:00 (STADIUM_WAVES), the capo and the steward,
+ * its owner's stands' wave (a little thinner, quicker rings and the biggest groups, of ultras and
+ * flare-holders), the pitch, and ad boards, drums and seats that leave seeds, hot dogs and
+ * shawarma. Opened by a secret (progress/unlocks.ts), never by the beach's win.
+ */
+export const STADIUM: Place = {
+  id: 'stadium',
+  floor: 'stadium',
+  waves: STADIUM_WAVES,
+  bosses: { schedule: STADIUM_BOSSES, warning: BOSS_WARNING, moves: BOSS_MOVES },
+  choir: {
+    ...CHOIR_TUNING,
+    ringEvery: STADIUM_CHOIR_RING_EVERY,
+    ringLetters: STADIUM_CHOIR_RING_LETTERS,
+    letterSpeed: STADIUM_CHOIR_LETTER_SPEED,
+    spitEvery: STADIUM_CHOIR_SPIT_EVERY,
+    spitGroup: STADIUM_CHOIR_SPIT_GROUP,
+    spitKinds: STADIUM_CHOIR_SPIT_KINDS,
+  },
+  objects: { ...OBJECT_TUNING, kinds: STADIUM_OBJECT_KINDS, foods: STADIUM_FOODS },
+  hidden: true,
+}
 
-/** The places' ids, in the order they open. */
-export const PLACE_IDS: readonly PlaceId[] = PLACES.map((p) => p.id)
+/** Every place: those that open in order (each by winning the one before), then the hidden stadium. */
+export const PLACES: readonly Place[] = [STREET, HALL, BASE, BEACH, STADIUM]
+
+/** The ids of the places that open in order (the hidden stadium is not one), in that order. */
+export const PLACE_IDS: readonly PlaceId[] = PLACES.filter((p) => p.hidden !== true).map((p) => p.id)
 
 /** The place with `id`, or the street for an id it doesn't know (an old or foreign save). */
 export function placeById(id: string): Place {

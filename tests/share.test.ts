@@ -24,6 +24,7 @@ const WORDS: ShareWords = {
     hall: place('האולם', 'באולם', 'האולם ניצח'),
     base: place('הבסיס', 'בבסיס', 'הבסיס ניצח'),
     beach: place('החוף', 'בחוף', 'החוף ניצח'),
+    stadium: place('האצטדיון', 'באצטדיון', 'היציע ניצח'),
   } satisfies Record<PlaceId, PlaceText>,
   evolved: {
     'red-card': { name: 'אדום' },

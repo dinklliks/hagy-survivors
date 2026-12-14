@@ -1331,6 +1331,10 @@ const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   umbrella: { box: { halfWidth: 1.15, top: 2.04, bottom: 0.22 }, shadowX: 0.95, shadowY: 0.2, body: paintUmbrella },
   cooler: { box: { halfWidth: 0.52, top: 0.84, bottom: 0.14 }, shadowX: 0.5, shadowY: 0.12, body: paintCooler },
   deckchair: { box: { halfWidth: 0.66, top: 1.14, bottom: 0.14 }, shadowX: 0.6, shadowY: 0.13, body: paintDeckchair },
+  // The hidden stadium's: placeholders borrowing other places' drawings until task 10.2 draws them.
+  'ad-board': { box: { halfWidth: 0.94, top: 0.94, bottom: 0.16 }, shadowX: 0.92, shadowY: 0.14, body: paintSandbags },
+  drum: { box: { halfWidth: 0.52, top: 0.84, bottom: 0.14 }, shadowX: 0.5, shadowY: 0.12, body: paintCooler },
+  seats: { box: { halfWidth: 0.6, top: 1.42, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.13, body: paintChairs },
 }
 
 /** Each kind's main colours, for the flecks it breaks into (particles.ts). */
@@ -1347,6 +1351,10 @@ export const OBJECT_COLORS: Readonly<Record<ObjectKindId, readonly string[]>> = 
   umbrella: [UMBRELLA_RED, UMBRELLA_WHITE, UMBRELLA_POLE],
   cooler: [COOLER, COOLER_LID],
   deckchair: [DECK_YELLOW, DECK_TEAL, DECK_WOOD],
+  // Placeholders until task 10.2 (the drawings they borrow).
+  'ad-board': [SANDBAG, SANDBAG_SHADE],
+  drum: [COOLER, COOLER_LID],
+  seats: [CHAIR, CHAIR_SHADE],
 }
 
 /** Each kind's extent around its ground point, in metres (for culling and the size limit). */
@@ -1363,6 +1371,9 @@ export const OBJECT_BOXES: Readonly<Record<ObjectKindId, SpriteBox>> = {
   umbrella: OBJECT_ART.umbrella.box,
   cooler: OBJECT_ART.cooler.box,
   deckchair: OBJECT_ART.deckchair.box,
+  'ad-board': OBJECT_ART['ad-board'].box,
+  drum: OBJECT_ART.drum.box,
+  seats: OBJECT_ART.seats.box,
 }
 
 const OBJECT_KIND_IDS = Object.keys(OBJECT_ART) as ObjectKindId[]
@@ -1821,6 +1832,10 @@ const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
   corn: { glow: FOOD_GLOW, body: paintCorn },
   beigele: { glow: FOOD_GLOW, body: paintBeigele },
   limonana: { glow: FOOD_GLOW, body: paintLimonana },
+  // The hidden stadium's: placeholders borrowing other places' drawings until task 10.2 draws them.
+  seeds: { glow: FOOD_GLOW, body: paintBeigele },
+  'hot-dog': { glow: FOOD_GLOW, body: paintCorn },
+  shawarma: { glow: FOOD_GLOW, body: paintFalafel },
 }
 
 const FOOD_LOOK_IDS = Object.keys(FOOD_ART) as FoodLook[]

@@ -55,6 +55,9 @@ export const FOOD_LOOKS: readonly FoodLook[] = [
   'corn',
   'beigele',
   'limonana',
+  'seeds',
+  'hot-dog',
+  'shawarma',
 ]
 
 /** The loot's numbers a run reads (`RunConfig.loot`), so upgrades and places can pass changed copies. */

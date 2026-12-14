@@ -7,7 +7,8 @@
 // The album's pages, in order: the crowd's shouters, the weapons, their evolved and merged forms,
 // the foods, the bosses (place by place) and the characters. A shouter kind looks the same in every
 // place, so it has one entry, seen once it was met in any place (the ids keep the place, should a
-// place ever dress its crowd differently). Everything else is one entry per id. All pure.
+// place ever dress its crowd differently). Everything else is one entry per id. The hidden
+// stadium's bosses and foods are left out, so the album gives no hint of it. All pure.
 
 import { CHARACTER_IDS, type CharacterId } from '../game/characters.ts'
 import { FOOD_LOOKS } from '../game/loot.ts'
@@ -37,15 +38,19 @@ export interface AlbumSection {
 
 const SHOUTERS = ENEMY_KINDS.filter((k) => !k.boss && k.fixed !== true).map((k) => k.id as ShouterKindId)
 const EVOLVED = WEAPON_IDS.map((id) => WEAPONS[id].evolved).filter((id): id is EvolvedWeaponId => id !== null)
+/** The places the album shows: not the hidden one. */
+const SHOWN = PLACES.filter((p) => p.hidden !== true)
 /** Place by place, each one's bosses as they come (its final last), each once. */
-const BOSSES = [...new Set(PLACES.flatMap((p) => p.bosses.schedule.map((b) => b.kind)))]
+const BOSSES = [...new Set(SHOWN.flatMap((p) => p.bosses.schedule.map((b) => b.kind)))]
+/** Every food look a shown place's objects leave, in FOOD_LOOKS order. */
+const FOODS = FOOD_LOOKS.filter((look) => SHOWN.some((p) => p.objects.foods.includes(look)))
 
 /** Every page and its entries, in the album's order. */
 export const ALBUM: readonly AlbumSection[] = [
   { id: 'shouters', entries: SHOUTERS.map((id) => ({ section: 'shouters', id })) },
   { id: 'weapons', entries: WEAPON_IDS.map((id) => ({ section: 'weapons', id })) },
   { id: 'evolutions', entries: [...EVOLVED, ...MERGED_IDS].map((id) => ({ section: 'evolutions', id })) },
-  { id: 'foods', entries: FOOD_LOOKS.map((id) => ({ section: 'foods', id })) },
+  { id: 'foods', entries: FOODS.map((id) => ({ section: 'foods', id })) },
   { id: 'bosses', entries: BOSSES.map((id) => ({ section: 'bosses', id })) },
   { id: 'characters', entries: CHARACTER_IDS.map((id) => ({ section: 'characters', id })) },
 ]

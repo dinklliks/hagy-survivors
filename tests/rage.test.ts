@@ -113,6 +113,9 @@ describe('the rage tuning', () => {
       'bride-mother',
       'chief',
       'beach-king',
+      'capo',
+      'steward',
+      'stadium-boss',
     ])
   })
 })

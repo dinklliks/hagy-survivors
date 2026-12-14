@@ -772,7 +772,7 @@ export function runDigest(run: Run): string {
   const h = run.hagy
   const parts: (number | string)[] = [
     run.seed, run.elapsed, run.move.x, run.move.y, h.x, h.y, h.vx, h.vy, h.faceX, h.faceY, h.health,
-    h.protection, h.pullX, h.pullY, h.pullLeft, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
+    h.protection, h.pullX, h.pullY, h.pullLeft, h.slow, h.slowLeft, run.result === null ? 'on' : 'over', '|', ...run.spawner.owed, '|', run.wave,
     run.boss.next, run.boss.warned ? 1 : 0, run.boss.slot, run.boss.tracked, '|',
   ]
   const tracked = run.boss.arrival
@@ -785,7 +785,7 @@ export function runDigest(run: Run): string {
   for (let w = 0; w < bw.capacity; w++) {
     if (bw.alive[w] === 1) {
       parts.push(w, bw.type[w], bw.x[w], bw.y[w], bw.radius[w], bw.reach[w], bw.hit[w], bw.fuse[w])
-      parts.push(bw.vx[w], bw.vy[w], bw.owner[w], bw.travel[w], bw.count[w])
+      parts.push(bw.vx[w], bw.vy[w], bw.owner[w], bw.travel[w], bw.count[w], bw.angle[w], bw.gap[w], bw.life[w])
     }
   }
   parts.push('|')

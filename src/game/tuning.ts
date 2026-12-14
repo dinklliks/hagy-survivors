@@ -5,6 +5,8 @@ import type {
   BallMoveTuning,
   BeatMoveTuning,
   BossMoves,
+  ChantMoveTuning,
+  FlareMoveTuning,
   BossSpec,
   CardLevel,
   FlagLevel,
@@ -216,6 +218,15 @@ export const ENEMY_KINDS: readonly EnemyKindTuning[] = [
    * a 2:30 Hagy's weapons break it in several seconds.
    */
   { id: 'lifeguard-tower', radius: 0.8, speed: 0, health: 600, damage: 0, xp: 0, boss: false, fixed: true },
+  /**
+   * The hidden stadium's first mini-boss (2:30, STADIUM_BOSSES): the capo who leads the ultras'
+   * chants, a step past the lifeguard (the stadium comes after every place).
+   */
+  { id: 'capo', radius: 0.95, speed: 1.5, health: 1500, damage: 29, xp: 80, boss: true },
+  /** The stadium's second mini-boss (5:00): the steward with his flares, past the matkot champion. */
+  { id: 'steward', radius: 1.0, speed: 1.9, health: 3600, damage: 34, xp: 150, boss: true },
+  /** The stadium's final boss (7:00): the club's owner, with The Choir's numbers like the other finals. */
+  { id: 'stadium-boss', radius: 2.2, speed: 0.8, health: 6000, damage: 30, xp: 0, boss: true, final: true },
 ]
 
 // ---------- Spawning and the crowd's walk ----------
@@ -299,6 +310,22 @@ export const BEACH_WAVES: readonly Wave[] = [
   { from: 300_000, rates: [1.6, 1.6, 0.55, 1.3, 0], health: 2.2 },
   { from: 360_000, rates: [1.8, 1.8, 0.65, 1.5, 0], health: 2.5 },
 ]
+/**
+ * The hidden stadium's crowd by the minute (same kinds order): the ultras (fans, here from the
+ * table, not only out of a bus) and kids from the start, the flare-holders (megaphone people: their
+ * shout's cone is the flare's smoke) from 1:00, the ultras' buses and scooters from 2:00; tougher
+ * than the beach row by row (it comes after every place). About 1.8 XP a second in the first
+ * minute and 2.3 in the second, so the level pace holds (tests/places.test.ts).
+ */
+export const STADIUM_WAVES: readonly Wave[] = [
+  { from: 0, rates: [0.8, 0, 0, 1.0, 0], health: 1.6 },
+  { from: 60_000, rates: [0.8, 0, 0.12, 1.0, 0], health: 1.65 },
+  { from: 120_000, rates: [0.9, 0.3, 0.25, 1.1, 0.04], health: 1.75 },
+  { from: 180_000, rates: [1.0, 0.5, 0.35, 1.3, 0.06], health: 1.9 },
+  { from: 240_000, rates: [1.2, 0.6, 0.45, 1.5, 0.07], health: 2.1 },
+  { from: 300_000, rates: [1.4, 0.8, 0.55, 1.6, 0.09], health: 2.4 },
+  { from: 360_000, rates: [1.6, 1.0, 0.65, 1.8, 0.1], health: 2.7 },
+]
 /** Share of an overlap between two shouters undone per second (soft, so a crowd squeezes but doesn't stack). */
 export const CROWD_PUSH_RATE = 8
 /**
@@ -350,6 +377,12 @@ export const BEACH_BOSSES: readonly BossSpec[] = [
   { kind: 'lifeguard', at: MINI_BOSS_AT },
   { kind: 'matkot', at: MINI_BOSS_2_AT },
   { kind: 'beach-king', at: CHOIR_AT, ahead: CHOIR_AHEAD },
+]
+/** The hidden stadium's bosses: the capo and the steward, then the club's owner. */
+export const STADIUM_BOSSES: readonly BossSpec[] = [
+  { kind: 'capo', at: MINI_BOSS_AT },
+  { kind: 'steward', at: MINI_BOSS_2_AT },
+  { kind: 'stadium-boss', at: CHOIR_AT, ahead: CHOIR_AHEAD },
 ]
 /** A boss is announced this long before it arrives (a `bossWarning` event and banner). */
 export const BOSS_WARNING: Ms = 3000
@@ -490,6 +523,44 @@ export const MATKOT_BALL: BallMoveTuning = {
   stun: 2500,
 }
 /**
+ * הקאפו's twist: every 10 s, with Hagy within 6 m, he leads a 4 s chant, still walking at him;
+ * Hagy within 6 m of him meanwhile walks at 55% of his speed (so the ultras catch up). Then the
+ * capo is hoarse, stunned and exposed, for 3 s.
+ */
+export const CAPO_CHANT: ChantMoveTuning = {
+  move: 'chant',
+  first: 4000,
+  every: 10000,
+  range: 6,
+  duration: 4000,
+  slow: 0.55,
+  exposed: 3000,
+}
+/**
+ * How long the chant's slow stays on Hagy after he steps out of it (or it ends), so it fades over
+ * a few frames instead of flickering at the edge.
+ */
+export const CHANT_LINGER: Ms = 250
+/**
+ * הסדרן's twist: every 11 s, with Hagy within 9 m, he lights a ring of flares 3.2 m round where
+ * Hagy stands, with a 70° gap on his own side; they spark for 1.2 s (step out, or stay inside),
+ * then burn for 6 s: a touch costs 12 (once per protection window). Lighting it, he stands stunned
+ * and exposed for 3.5 s, so the way out through the gap leads to his weak moment.
+ */
+export const STEWARD_FLARES: FlareMoveTuning = {
+  move: 'flares',
+  first: 3000,
+  every: 11000,
+  range: 9,
+  radius: 3.2,
+  size: 0.35,
+  gap: (70 * Math.PI) / 180,
+  fuse: 1200,
+  burn: 6000,
+  damage: 12,
+  exposed: 3500,
+}
+/**
  * The lifeguard reaches his tower (LIFEGUARD_RESCUE's climb) once his body is within this many
  * metres of touching it (the crowd's pushes keep the two just apart).
  */
@@ -504,12 +575,15 @@ export const BOSS_MOVES: BossMoves = {
   commander: COMMANDER_STRIKE,
   lifeguard: LIFEGUARD_RESCUE,
   matkot: MATKOT_BALL,
+  capo: CAPO_CHANT,
+  steward: STEWARD_FLARES,
 }
 /**
  * The bosses' waves, marks and thrown things in flight at once (boss-moves.ts `BossWaves`): the
  * DJ's beat waves (two speakers, a wave each every 2.5 s, each about 1.2 s long, so 2 at once),
  * the commander's strike circles (3 at a time, each about 1.8 s long, every 8 s), the lifeguard's
- * ring or the matkot champion's ball (one each), with room to spare.
+ * ring or the matkot champion's ball (one each), the steward's flare ring (one, 7.2 s, every 11 s),
+ * with room to spare.
  */
 export const BOSS_WAVE_POOL = 8
 /**
@@ -751,6 +825,16 @@ export const BEACH_CHOIR_LETTER_LIFE: Ms = 6800
 export const BEACH_CHOIR_SPIT_EVERY: Ms = 4000
 export const BEACH_CHOIR_SPIT_GROUP = 6
 export const BEACH_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['scooter', 'fan', 'kid', 'fan']
+/**
+ * The stadium's final's twist (the stands' wave): rings a little thinner than the street's coming
+ * a little more often, a little faster, and the biggest groups, of ultras and flare-holders.
+ */
+export const STADIUM_CHOIR_RING_EVERY: Ms = 2000
+export const STADIUM_CHOIR_RING_LETTERS = 10
+export const STADIUM_CHOIR_LETTER_SPEED = 3.3
+export const STADIUM_CHOIR_SPIT_EVERY: Ms = 3200
+export const STADIUM_CHOIR_SPIT_GROUP = 8
+export const STADIUM_CHOIR_SPIT_KINDS: readonly ShouterKindId[] = ['fan', 'fan', 'megaphone', 'fan']
 /** As drawn: one beat of its chant (the mouth opening and closing, the crowd round it bobbing); calm: still. */
 export const CHOIR_CHANT_PERIOD: Ms = 640
 /** As drawn: its mouth stays wide open this long after each ring (the shout). */
@@ -1303,8 +1387,8 @@ export const ACHIEVEMENT_STREAK_LONG = 7
 export const ACHIEVEMENT_RUN_ELITES = 10
 /** An extra-time run this long, for coins. */
 export const ACHIEVEMENT_LONG_EXTRA: Ms = 10 * 60_000
-/** The coins each place's first win pays, harder places more. */
-export const ACHIEVEMENT_PLACE_COINS: Readonly<Record<PlaceId, number>> = { street: 50, hall: 100, base: 150, beach: 200 }
+/** The coins each place's first win pays, harder places more (the hidden stadium has no such achievement). */
+export const ACHIEVEMENT_PLACE_COINS: Readonly<Record<Exclude<PlaceId, 'stadium'>, number>> = { street: 50, hall: 100, base: 150, beach: 200 }
 export const ACHIEVEMENT_LEVEL_LOW_COINS = 100
 export const ACHIEVEMENT_LEVEL_HIGH_COINS = 200
 export const ACHIEVEMENT_STREAK_SHORT_COINS = 50
@@ -1438,6 +1522,18 @@ export const BEACH_OBJECT_KINDS: readonly ObjectKindTuning[] = [
   /** A wooden deckchair with a striped cloth seat. */
   { id: 'deckchair', radius: 0.55 },
 ]
+/**
+ * The hidden stadium's objects: a pitch-side ad board, the ultras' big drum and a row of folding
+ * stadium seats.
+ */
+export const STADIUM_OBJECT_KINDS: readonly ObjectKindTuning[] = [
+  /** A long, low ad board on its feet. */
+  { id: 'ad-board', radius: 0.8 },
+  /** The ultras' big bass drum on its stand. */
+  { id: 'drum', radius: 0.45 },
+  /** A short row of folding plastic seats. */
+  { id: 'seats', radius: 0.6 },
+]
 /** The food the street's objects leave, picked by the drop's draw (loot.ts FOOD_LOOKS holds every look). */
 export const STREET_FOODS: readonly FoodLook[] = ['falafel', 'watermelon', 'ice-pop']
 /** The food the wedding hall's objects leave. */
@@ -1446,6 +1542,8 @@ export const HALL_FOODS: readonly FoodLook[] = ['skewer', 'cake', 'bourekas']
 export const BASE_FOODS: readonly FoodLook[] = ['schnitzel', 'loof', 'wafer']
 /** The food the beach's objects leave. */
 export const BEACH_FOODS: readonly FoodLook[] = ['corn', 'beigele', 'limonana']
+/** The food the stadium's objects leave. */
+export const STADIUM_FOODS: readonly FoodLook[] = ['seeds', 'hot-dog', 'shawarma']
 /**
  * How many objects stand around Hagy. They appear on the crowd's spawn rectangle (off every
  * phone's screen) and, like a straggler, one left behind moves to the far side at a new spot, so a

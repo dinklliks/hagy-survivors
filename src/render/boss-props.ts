@@ -186,6 +186,10 @@ export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>
   'bride-mother': { shirt: DRESS, body: 'evening-dress', head: 'hairdo', hand: 'handkerchief', extra: null },
   chief: { shirt: '#2c3a1a', body: 'uniform', head: 'general-cap', hand: null, extra: 'ribbons' },
   'beach-king': { shirt: '#a8613a', body: 'swim-shorts', head: 'crown', hand: null, extra: 'sunglasses' },
+  // The hidden stadium's: placeholders from the kit until task 10.2 gives them their looks.
+  capo: { shirt: '#5c0f14', body: 'team-shirt', head: 'scarf', hand: 'megaphone', extra: null },
+  steward: { shirt: '#c4531a', body: null, head: 'cap', hand: null, extra: null },
+  'stadium-boss': { shirt: '#1c1f3a', body: 'suit', head: null, hand: null, extra: 'sunglasses' },
 }
 
 /** The players' shirt: yellow, the colour no shouter wears (Hagy's and every referee's alike). */

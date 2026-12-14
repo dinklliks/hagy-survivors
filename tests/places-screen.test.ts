@@ -9,6 +9,7 @@ const WORDS: Record<PlaceId, PlaceText> = {
   hall: { name: 'אולם', text: 'שורה', in: 'באולם', beats: 'ניצח' },
   base: { name: 'בסיס', text: 'שורה', in: 'בבסיס', beats: 'ניצח' },
   beach: { name: 'חוף', text: 'שורה', in: 'בחוף', beats: 'ניצח' },
+  stadium: { name: 'אצטדיון', text: 'שורה', in: 'באצטדיון', beats: 'ניצח' },
 }
 
 describe('placesView', () => {

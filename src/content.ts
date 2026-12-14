@@ -305,8 +305,9 @@ export interface Content {
   /**
    * The bosses: on the street `mini-boss` comes at 2:30, `mini-boss-2` at 5:00; in the wedding
    * hall `uncle` and `dj` at the same times, in the army base `sergeant` and `commander`, on the
-   * beach `lifeguard` and `matkot`. The final boss at 7:00: `choir` (the crowd merged into one
-   * head) on the street, `bride-mother` in the hall, `chief` in the base, `beach-king` on the beach.
+   * beach `lifeguard` and `matkot`, in the hidden stadium `capo` and `steward`. The final boss at
+   * 7:00: `choir` (the crowd merged into one head) on the street, `bride-mother` in the hall,
+   * `chief` in the base, `beach-king` on the beach, `stadium-boss` (the club's owner) in the stadium.
    */
   bosses: BossContent[]
   /** The playable characters, by id (game/characters.ts): their names, and the referees' photos and voices. */
@@ -365,6 +366,9 @@ export const CONTENT: Content = {
     { id: 'bride-mother', name: 'אמא של הכלה', photo: null },
     { id: 'chief', name: 'הרמטכ״ל', photo: null },
     { id: 'beach-king', name: 'מלך החוף', photo: null },
+    { id: 'capo', name: 'הקאפו', photo: null },
+    { id: 'steward', name: 'הסדרן', photo: null },
+    { id: 'stadium-boss', name: 'הבעלים', photo: null },
   ],
   characters: {
     hagy: { name: 'חאגאי' },
@@ -384,6 +388,7 @@ export const CONTENT: Content = {
     hall: { name: 'אולם החתונות', text: 'האורחים, הלהקה והדוד. כולם עליו', in: 'באולם', beats: 'האולם ניצח', heats: 'האולם מתחמם!', silenced: 'אמא של הכלה השתתקה.' },
     base: { name: 'הבסיס', text: 'טירונים, קצינים והרס״ר. כולם עליו', in: 'בבסיס', beats: 'הבסיס ניצח', heats: 'הבסיס מתחמם!', silenced: 'הרמטכ״ל השתתק.' },
     beach: { name: 'החוף', text: 'המציל, המטקות וכל החוף צועקים', in: 'בחוף', beats: 'החוף ניצח', heats: 'החוף מתחמם!', silenced: 'מלך החוף השתתק.' },
+    stadium: { name: 'האצטדיון', text: 'הקאפו, הסדרן ואלף אולטראס', in: 'באצטדיון', beats: 'היציע ניצח', heats: 'היציע רותח!', silenced: 'הבעלים השתתק.' },
   },
   levels: {
     label: 'רמה',
@@ -458,6 +463,9 @@ export const CONTENT: Content = {
     corn: 'תירס',
     beigele: 'בייגלה',
     limonana: 'לימונענע',
+    seeds: 'גרעינים',
+    'hot-dog': 'נקניקייה',
+    shawarma: 'שווארמה',
   },
   chest: {
     evolve: 'אבולוציה!',

@@ -26,6 +26,8 @@ describe('createHagy', () => {
       pullX: 0,
       pullY: 0,
       pullLeft: 0,
+      slow: 1,
+      slowLeft: 0,
     })
   })
 

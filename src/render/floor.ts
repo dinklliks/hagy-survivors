@@ -121,7 +121,14 @@ const FLECKS = 520
 /** A floor's painter: draws one tile, in metres (FLOOR_TILE_WIDTH by FLOOR_TILE_HEIGHT). */
 type Painter = (ctx: CanvasRenderingContext2D) => void
 
-const PAINTERS: Readonly<Record<FloorId, Painter>> = { street: paintStreet, hall: paintHall, base: paintBase, beach: paintBeach }
+// The hidden stadium borrows the street's floor until task 10.2 paints its pitch.
+const PAINTERS: Readonly<Record<FloorId, Painter>> = {
+  street: paintStreet,
+  hall: paintHall,
+  base: paintBase,
+  beach: paintBeach,
+  stadium: paintStreet,
+}
 
 function paintTile(ppm: number, floor: FloorId): HTMLCanvasElement {
   const el = document.createElement('canvas')

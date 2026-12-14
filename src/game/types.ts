@@ -26,7 +26,8 @@ export type ShouterKindId = 'kid' | 'scooter' | 'megaphone' | 'fan' | 'bus'
  * the wedding hall has its own two (`uncle`, `dj`) at the same times, the army base its own
  * (`sergeant`, `commander`) and the beach its own (`lifeguard`, `matkot`). The final boss comes at
  * 7:00 (choir.ts; each place has its own twist on its fight): `choir` (The Choir) on the street,
- * `bride-mother` in the hall, `chief` in the base and `beach-king` on the beach.
+ * `bride-mother` in the hall, `chief` in the base and `beach-king` on the beach. The hidden stadium
+ * has its own two (`capo`, `steward`) and its final `stadium-boss`.
  */
 export type BossKindId =
   | 'mini-boss'
@@ -41,6 +42,9 @@ export type BossKindId =
   | 'bride-mother'
   | 'chief'
   | 'beach-king'
+  | 'capo'
+  | 'steward'
+  | 'stadium-boss'
 
 /**
  * The static things a boss brings along (`EnemyKindTuning.fixed`): the DJ's `speaker-stack`s and
@@ -148,7 +152,7 @@ export interface BossSpec {
  * twists (tasks 2.6–2.9) give them their steps: the head shouter's wide `cone`, the fans' chairman's
  * `fan-ring`, the uncle's dance `spin`, the DJ's speakers' `beat`, the sergeant major's `march`,
  * the commander's `strike` circles, the lifeguard's `rescue` ring and his tower `climb`, and the
- * matkot champion's `ball`.
+ * matkot champion's `ball`; in the stadium the capo's `chant` and the steward's `flares`.
  */
 export type BossMoveId =
   | 'cone'
@@ -160,6 +164,8 @@ export type BossMoveId =
   | 'rescue'
   | 'climb'
   | 'ball'
+  | 'chant'
+  | 'flares'
 
 /** What every twist has: which move it makes, when the first comes and how often the next. */
 interface BossMoveBase {
@@ -367,11 +373,61 @@ export interface BallMoveTuning extends BossMoveBase {
 }
 
 /**
+ * The capo's chant (`chant`): once it is due and Hagy is within `range` m, he leads the stands in a
+ * chant for `duration` ms, still walking at Hagy; Hagy (any part of him) within `range` m of him
+ * meanwhile walks at `slow` of his speed (hagy.ts `slowHagy`, lingering CHANT_LINGER after he
+ * leaves it). As it ends the capo is hoarse: stunned and exposed for `exposed` ms. `every` counts
+ * from the chant's start.
+ */
+export interface ChantMoveTuning extends BossMoveBase {
+  readonly move: 'chant'
+  /** How near Hagy must be for a chant, and how far it slows him, in metres from his centre. */
+  readonly range: number
+  /** ms of chanting. */
+  readonly duration: Ms
+  /** Hagy's speed inside the chant, as a share of his own. */
+  readonly slow: number
+  /** ms he stands hoarse after it, taking double damage (his weak moment). */
+  readonly exposed: Ms
+}
+
+/**
+ * The steward's flare ring (`flares`): once it is due and Hagy is within `range` m, he lights a
+ * ring of flares `radius` m round where Hagy stands, open on a gap `gap` radians wide on the side
+ * toward the steward. The flares spark for `fuse` ms (the warning: they don't burn yet), then burn
+ * for `burn` ms: Hagy (any part of him) touching the ring outside its gap, within `size` m of its
+ * line, loses `damage` (a touch: once per protection window). Lighting it, he stands stunned and
+ * exposed for `exposed` ms (his weak moment, through the gap). `every` counts from the lighting.
+ */
+export interface FlareMoveTuning extends BossMoveBase {
+  readonly move: 'flares'
+  /** How near Hagy must be for a ring, in metres from his centre. */
+  readonly range: number
+  /** The ring's radius round where Hagy stood, in metres. */
+  readonly radius: number
+  /** How far from the ring's line the flames reach, in metres. */
+  readonly size: number
+  /** The gap's full angle, in radians, centred on the steward's side. */
+  readonly gap: number
+  /** ms of sparking before it burns: the warning. */
+  readonly fuse: Ms
+  /** ms it burns. */
+  readonly burn: Ms
+  /** Health Hagy loses to a touch of the burning ring. */
+  readonly damage: number
+  /** ms he stands stunned after lighting it, taking double damage (his weak moment). */
+  readonly exposed: Ms
+}
+
+/**
  * A move with no step of its own: only its timing. `climb` is the lifeguard's tower climb, part of
  * his `rescue` twist (only its `bossMove` event carries the id).
  */
 export interface PlainMoveTuning extends BossMoveBase {
-  readonly move: Exclude<BossMoveId, 'cone' | 'fan-ring' | 'spin' | 'beat' | 'march' | 'strike' | 'rescue' | 'ball'>
+  readonly move: Exclude<
+    BossMoveId,
+    'cone' | 'fan-ring' | 'spin' | 'beat' | 'march' | 'strike' | 'rescue' | 'ball' | 'chant' | 'flares'
+  >
 }
 
 /**
@@ -387,6 +443,8 @@ export type BossMoveTuning =
   | StrikeMoveTuning
   | RescueMoveTuning
   | BallMoveTuning
+  | ChantMoveTuning
+  | FlareMoveTuning
   | PlainMoveTuning
 
 /** The bosses' twists by kind; a kind left out makes no moves (boss-moves.ts `NO_MOVES` has none). */
@@ -396,13 +454,14 @@ export type BossMoves = { readonly [K in BossKindId]?: BossMoveTuning }
 
 /**
  * The places a run can be in, in the order they open (game/places.ts): each is opened by winning
- * the one before (progress/unlocks.ts). A place's id is also its key in content.ts `places` and in
- * the save (`placesWon`, `bestExtra`): don't rename one once players have saves.
+ * the one before (progress/unlocks.ts), except the hidden `stadium`, opened by a secret. A place's
+ * id is also its key in content.ts `places` and in the save (`placesWon`, `bestExtra`): don't
+ * rename one once players have saves.
  */
-export type PlaceId = 'street' | 'hall' | 'base' | 'beach'
+export type PlaceId = 'street' | 'hall' | 'base' | 'beach' | 'stadium'
 
 /** The floor a place is drawn on (render/floor.ts paints each). */
-export type FloorId = 'street' | 'hall' | 'base' | 'beach'
+export type FloorId = 'street' | 'hall' | 'base' | 'beach' | 'stadium'
 
 // ---------- The daily game ----------
 
@@ -436,7 +495,7 @@ export interface DailyRun {
  * The breakable things standing around Hagy (objects.ts). Drawn, not named. Each place has its own
  * (`ObjectTuning.kinds`): the street's bin, kiosk and chairs; the wedding hall's round table,
  * speaker and balloons; the army base's sandbags, crate and jerrycans; the beach's umbrella,
- * cooler and deckchair.
+ * cooler and deckchair; the stadium's ad board, drum and seats.
  */
 export type ObjectKindId =
   | 'bin'
@@ -451,6 +510,9 @@ export type ObjectKindId =
   | 'umbrella'
   | 'cooler'
   | 'deckchair'
+  | 'ad-board'
+  | 'drum'
+  | 'seats'
 
 /** One kind of street object's numbers (the table is `OBJECT_KINDS` in tuning.ts). */
 export interface ObjectKindTuning {
@@ -491,6 +553,9 @@ export type FoodLook =
   | 'corn'
   | 'beigele'
   | 'limonana'
+  | 'seeds'
+  | 'hot-dog'
+  | 'shawarma'
 
 /** Where a heal came from: food eaten off the street, the level-up health filler, or a chest. */
 export type HealSource = 'food' | 'filler' | 'chest'

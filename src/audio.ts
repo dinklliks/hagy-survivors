@@ -213,9 +213,9 @@ export function resolveSlot(
 
 /**
  * What each boss move sounds, reusing the bundled sounds (no file of its own): the attacks that
- * warn on the ground first (the cone, the red circles) and the big calls (the fan ring, the dance
- * spin) the boss horn; the drill's march, the lifeguard's throw and his climb a short whistle;
- * the DJ's beat and the matkot ball's paddle the `hit` thump.
+ * warn on the ground first (the cone, the red circles, the flare ring) and the big calls (the fan
+ * ring, the dance spin, the capo's chant) the boss horn; the drill's march, the lifeguard's throw
+ * and his climb a short whistle; the DJ's beat and the matkot ball's paddle the `hit` thump.
  */
 const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
   cone: 'boss-warning',
@@ -227,6 +227,8 @@ const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
   climb: 'whistle',
   beat: 'hit',
   ball: 'hit',
+  chant: 'boss-warning',
+  flares: 'boss-warning',
 }
 
 /**

@@ -54,12 +54,19 @@
 //   hurting Hagy once per pass, and comes back to him after a few bounces: then he stands stunned
 //   and exposed.
 // The ring and the ball are stepped by their boss's move (it holds their numbers) and go with him.
+//
+// The hidden stadium's two twists:
+// - הקאפו's `chant`: he leads the stands in a chant, still walking at Hagy; Hagy near him walks
+//   slowed (hagy.ts `slowHagy`) while the ultras close in. Then he is hoarse: stunned and exposed.
+// - הסדרן's `flares`: he lights a ring of flares round Hagy (a `WAVE_FLARES` in the `BossWaves`
+//   pool), open on his own side; after their sparks they burn a while, hurting Hagy at a touch, and
+//   outlive him like the marks. Lighting it, he stands stunned and exposed.
 
 import { spawnEnemy } from './enemies.ts'
-import { pullHagy } from './hagy.ts'
+import { pullHagy, slowHagy } from './hagy.ts'
 import type { Run } from './run.ts'
 import { inCone } from './shouts.ts'
-import { BOSS_CLIMB_REACH, BOSS_MARK_BLAST, BOSS_WAVE_POOL } from './tuning.ts'
+import { BOSS_CLIMB_REACH, BOSS_MARK_BLAST, BOSS_WAVE_POOL, CHANT_LINGER } from './tuning.ts'
 import type {
   BallMoveTuning,
   BeatMoveTuning,
@@ -67,8 +74,10 @@ import type {
   BossMoveId,
   BossMoves,
   BossMoveTuning,
+  ChantMoveTuning,
   ConeMoveTuning,
   FanRingMoveTuning,
+  FlareMoveTuning,
   GameEvent,
   MarchMoveTuning,
   Ms,
@@ -83,7 +92,7 @@ export const NO_MOVES: BossMoves = {}
 /** One move's turn for `ms` for the boss in pool slot `i`, of a kind whose twist is `tuning`. */
 export type MoveStep<T extends BossMoveTuning = BossMoveTuning> = (run: Run, i: number, tuning: T, ms: Ms) => void
 
-/** Each move's step. The twists (tasks 2.6–2.9) add theirs; a move without one does nothing. */
+/** Each move's step. The twists (tasks 2.6–2.9, 10.1) add theirs; a move without one does nothing. */
 const MOVE_STEPS: { readonly [K in BossMoveId]?: MoveStep<Extract<BossMoveTuning, { move: K }>> } = {
   cone: stepCone,
   'fan-ring': stepFanRing,
@@ -93,6 +102,8 @@ const MOVE_STEPS: { readonly [K in BossMoveId]?: MoveStep<Extract<BossMoveTuning
   strike: stepStrike,
   rescue: stepRescue,
   ball: stepBall,
+  chant: stepChant,
+  flares: stepFlares,
 }
 
 /**
@@ -268,6 +279,8 @@ export const WAVE_MARK = 1
 export const WAVE_RESCUE = 2
 /** A `BossWaves` slot's `type`: a bouncing ball (the matkot champion's). */
 export const WAVE_BALL = 3
+/** A `BossWaves` slot's `type`: a ring of flares with a gap (the steward's). */
+export const WAVE_FLARES = 4
 
 /** A rescue ring's `count`: flying out, holding Hagy (pulling him), coming back. */
 export const RESCUE_OUT = 0
@@ -287,7 +300,11 @@ export const RESCUE_BACK = 2
  *   `hit` 1 once it caught Hagy and `fuse` the ms it still holds him;
  * - a ball (`WAVE_BALL`, the matkot champion's): at (`x`, `y`), hit by `owner`, flying at (`vx`,
  *   `vy`) m/s; `count` its bounces so far, `radius` its touch radius, `damage` what a touch costs
- *   Hagy and `hit` 1 once it touched him this pass.
+ *   Hagy and `hit` 1 once it touched him this pass;
+ * - a flare ring (`WAVE_FLARES`, the steward's): a ring of `radius` m round (`x`, `y`), open on a
+ *   gap of `gap` radians either side of the direction `angle`; its `fuse` (of `warning` ms) counts
+ *   down its sparks, then (below 0) it burns for `life` ms, costing Hagy `damage` at every step he
+ *   touches it (within `band` m of its line, outside the gap; his protection spaces the hits).
  * The ring and the ball are stepped by their boss's move, not by `stepBossWaves`, and go with him.
  * Slot `w` is in flight while `alive[w]` is 1; a free slot's entries are stale. A fixed pool on
  * `run.boss` (BOSS_WAVE_POOL slots), so nothing is made per wave.
@@ -319,6 +336,12 @@ export interface BossWaves {
   readonly travel: Float64Array
   /** A rescue ring's stage, or a ball's bounces so far. */
   readonly count: Uint8Array
+  /** A flare ring's gap direction, in radians (from its centre). */
+  readonly angle: Float64Array
+  /** A flare ring's gap, in radians either side of `angle`. */
+  readonly gap: Float64Array
+  /** A flare ring's burning time once lit, in ms. */
+  readonly life: Float64Array
   readonly alive: Uint8Array
 }
 
@@ -342,6 +365,9 @@ export function createBossWaves(capacity: number = BOSS_WAVE_POOL): BossWaves {
     owner: new Int16Array(capacity),
     travel: new Float64Array(capacity),
     count: new Uint8Array(capacity),
+    angle: new Float64Array(capacity),
+    gap: new Float64Array(capacity),
+    life: new Float64Array(capacity),
     alive: new Uint8Array(capacity),
   }
 }
@@ -367,6 +393,9 @@ function takeWave(waves: BossWaves, type: number, x: number, y: number): number 
     waves.owner[w] = -1
     waves.travel[w] = 0
     waves.count[w] = 0
+    waves.angle[w] = 0
+    waves.gap[w] = 0
+    waves.life[w] = 0
     return w
   }
   return -1
@@ -422,8 +451,10 @@ export function startBossMark(waves: BossWaves, x: number, y: number, radius: nu
  * where its front was, less the band, to where it is now, never past its reach) catches him: its
  * damage counts toward his hurt (`hitHagyBy`), once per wave. One that reached its reach is gone.
  * Every mark's fuse burns for `ms`; the step it runs out, Hagy with any part inside it is caught
- * the same way. A mark is gone BOSS_MARK_BLAST ms after that. A rescue ring or a ball is left to
- * its boss's move, and is gone once its boss is no longer tracked (fallen).
+ * the same way. A mark is gone BOSS_MARK_BLAST ms after that. Every flare ring's fuse burns the
+ * same way; once it is out, every step Hagy touches the ring (`touchesFlares`) its damage counts
+ * toward his hurt, until it has burnt its `life`. A rescue ring or a ball is left to its boss's
+ * move, and is gone once its boss is no longer tracked (fallen).
  */
 export function stepBossWaves(run: Run, ms: Ms): void {
   const waves = run.boss.waves
@@ -451,6 +482,16 @@ export function stepBossWaves(run: Run, ms: Ms): void {
         }
       }
       if (fuse[w] <= -BOSS_MARK_BLAST) alive[w] = 0
+      continue
+    }
+    if (waves.type[w] === WAVE_FLARES) {
+      fuse[w] -= ms
+      if (fuse[w] <= -waves.life[w]) {
+        alive[w] = 0
+      } else if (fuse[w] <= 0 && touchesFlares(x[w], y[w], radius[w], band[w], waves.angle[w], waves.gap[w], hx, hy, hr)) {
+        hit[w] = 1
+        hitHagyBy(run, waves.damage[w])
+      }
       continue
     }
     const from = radius[w] - band[w]
@@ -951,4 +992,109 @@ function stepBall(run: Run, i: number, tuning: BallMoveTuning, ms: Ms): void {
 function bounceBall(waves: BossWaves, w: number): void {
   if (waves.count[w] < 255) waves.count[w]++
   waves.hit[w] = 0
+}
+
+// ---------- The stadium's twists ----------
+
+/**
+ * Whether a body of radius `r` at (`px`, `py`) touches a flare ring of `radius` m round (`cx`,
+ * `cy`) whose flames reach `band` m from its line, open on a gap of `gap` radians either side of
+ * the direction `angle`: within `band` + `r` of the ring's nearest burning point (on the ring
+ * beside him, or the gap's nearer end when he stands in line with the gap). Pure.
+ */
+export function touchesFlares(
+  cx: number,
+  cy: number,
+  radius: number,
+  band: number,
+  angle: number,
+  gap: number,
+  px: number,
+  py: number,
+  r: number,
+): boolean {
+  const dx = px - cx
+  const dy = py - cy
+  const reach = band + r
+  let off = Math.atan2(dy, dx) - angle
+  off -= 2 * Math.PI * Math.round(off / (2 * Math.PI))
+  if (Math.abs(off) >= gap) {
+    const d = Math.sqrt(dx * dx + dy * dy)
+    return Math.abs(d - radius) < reach
+  }
+  const end = angle + (off < 0 ? -gap : gap)
+  const ex = cx + Math.cos(end) * radius - px
+  const ey = cy + Math.sin(end) * radius - py
+  return ex * ex + ey * ey < reach * reach
+}
+
+/**
+ * הקאפו's chant. Between chants (`move` 0) his timer counts down; once it is out and Hagy (any part
+ * of him) is within `range`, he starts one (`move` 1, a `bossMove` event where he stands) for
+ * `duration` ms, walking at Hagy as usual: every step of it Hagy within `range` of him is slowed to
+ * `slow` of his top speed for CHANT_LINGER (so it fades just after he steps out). As it ends the
+ * capo is stunned and exposed for `exposed` ms; the next chant is `every` from this one's start.
+ */
+function stepChant(run: Run, i: number, tuning: ChantMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  const hagy = run.hagy
+  const dx = hagy.x - pool.x[i]
+  const dy = hagy.y - pool.y[i]
+  const reach = tuning.range + run.stats.hagy.radius
+  const near = dx * dx + dy * dy <= reach * reach
+  if (state.move[i] === 0) {
+    state.timer[i] = Math.max(0, state.timer[i] - ms)
+    if (state.timer[i] > 0 || !near) return
+    state.move[i] = 1
+    state.timer[i] = tuning.duration
+    announceMove(run, i, 'chant', pool.x[i], pool.y[i])
+  } else {
+    state.timer[i] = Math.max(0, state.timer[i] - ms)
+  }
+  if (near) slowHagy(hagy, tuning.slow, CHANT_LINGER)
+  if (state.timer[i] > 0) return
+  stunBoss(run, i, tuning.exposed)
+  exposeBoss(run, i, tuning.exposed)
+  state.move[i] = 0
+  state.timer[i] = Math.max(0, tuning.every - tuning.duration)
+}
+
+/**
+ * הסדרן's flare ring. Between rings his timer counts down; once it is out and Hagy (any part of
+ * him) is within `range`, he lights one (a `WAVE_FLARES` in the boss waves; with every slot in
+ * flight he tries again next step) of `radius` m round where Hagy stands, its gap of `gap` facing
+ * the steward, sparking for `fuse` ms and then burning for `burn` ms (`stepBossWaves`); a
+ * `bossMove` event at Hagy. He stands stunned and exposed for `exposed` ms; the next is `every`
+ * away.
+ */
+function stepFlares(run: Run, i: number, tuning: FlareMoveTuning, ms: Ms): void {
+  const state = run.boss
+  const pool = run.enemies
+  state.timer[i] = Math.max(0, state.timer[i] - ms)
+  if (state.timer[i] > 0) return
+  const hx = run.hagy.x
+  const hy = run.hagy.y
+  const dx = pool.x[i] - hx
+  const dy = pool.y[i] - hy
+  const near = tuning.range + run.stats.hagy.radius
+  if (dx * dx + dy * dy > near * near) return
+  const waves = state.waves
+  const w = takeWave(waves, WAVE_FLARES, hx, hy)
+  if (w < 0) return
+  waves.radius[w] = tuning.radius
+  waves.reach[w] = tuning.radius
+  waves.band[w] = tuning.size
+  waves.damage[w] = tuning.damage
+  waves.fuse[w] = tuning.fuse
+  waves.warning[w] = tuning.fuse
+  waves.life[w] = tuning.burn
+  waves.angle[w] = dx * dx + dy * dy > 1e-18 ? Math.atan2(dy, dx) : -Math.PI / 2
+  waves.gap[w] = tuning.gap / 2
+  state.timer[i] = tuning.every
+  state.tx[i] = hx
+  state.ty[i] = hy
+  announceMove(run, i, 'flares', hx, hy)
+  stunBoss(run, i, tuning.exposed)
+  exposeBoss(run, i, tuning.exposed)
 }
