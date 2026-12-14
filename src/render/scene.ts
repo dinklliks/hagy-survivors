@@ -40,6 +40,12 @@
 // is stamped with the crowd (sprites.ts); his thrown ring flies over the ground on its rope from
 // his hand (his hand is empty meanwhile), its shadow under it; the matkot ball flies with its
 // shadow under it and a short trail behind it (calm: shorter). Both are drawn over the bosses.
+// The stadium's: הקאפו's chant washes the ground within its reach rose, with a bold rim and rings
+// running out from him on the chant's beat (a faint rim at its reach brightens as one comes), and
+// Hagy, slowed by it, has two rose notes circling his head; הסדרן's flare ring is a ring of flare
+// sticks round where Hagy stood, open toward the steward: sparking first (white sparks, a faint red
+// band where the fire will be, growing stronger), then burning (a flickering flame on every stick
+// over a red-orange band as wide as the fire reaches), fading at its end.
 //
 // The shouters are stamped from their kinds' sprite sheets (sprites.ts) in slot order: nothing is
 // sorted per frame, and one off the view is skipped. Each stamp lands on whole device pixels, at
@@ -111,8 +117,9 @@
 // a faint warning-red cone with a stronger rim, filling in from its point as the shout comes, then
 // a white-hot flash over it as it goes off.
 //
-// `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob`, `bossStomp`, `shoutWindup` and `shoutBlast` are pure and tested; drawing touches the canvas and is checked in
-// the dev server.
+// `hagiTint`, `hagiRipple`, `bubbleAlpha`, `bubbleBob`, `bossStomp`, `shoutWindup`, `shoutBlast`,
+// `flareCount`, `flareAngle` and `flareGlow` are pure and tested; drawing touches the canvas and is
+// checked in the dev server.
 
 import {
   PROJECTILE_CARD,
@@ -128,6 +135,7 @@ import {
   BOSS_MARK_BLAST,
   BOSS_STEP_PERIOD,
   CARD_SPIN_PERIOD,
+  CHANT_LINGER,
   FACING_DEAD_BAND,
   HAGI_BLINK,
   HAGI_BLINK_PERIOD,
@@ -147,7 +155,7 @@ import {
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
 import type { BossKindId, EnemyKindTuning, FixedKindId, HatId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
-import { RESCUE_HOLD, WAVE_BALL, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
+import { RESCUE_HOLD, WAVE_BALL, WAVE_FLARES, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD, LOOT_SMALL_CHEST } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
@@ -788,6 +796,8 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawShouts(ctx, camera, run)
       drawBeats(ctx, camera, run, still)
       drawStrikes(ctx, camera, run)
+      drawChants(ctx, camera, run, still)
+      drawFlares(ctx, camera, run, still)
       drawGathering(ctx, camera, run, dpr, still)
       drawSpinTrails(ctx, camera, run, still)
       drawBosses(ctx, camera, run, dpr, still)
@@ -806,6 +816,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawHagiRipple(ctx, camera, run, still)
       drawLetters(ctx, camera, run, dpr)
       drawHagy(ctx, camera, run, dpr)
+      drawSlowNotes(ctx, camera, run, still)
       drawHagiTint(ctx, camera, run, still)
       drawRageEdges(ctx, camera, run, still)
     },
@@ -2068,6 +2079,290 @@ function drawStrikes(ctx: CanvasRenderingContext2D, camera: Camera, run: Run): v
     ctx.stroke()
   }
   if (saved) ctx.restore()
+}
+
+// ---------- The stadium's twists ----------
+
+/** One flare every this many metres along a flare ring's burning arc (about 30 on the steward's). */
+export const FLARE_SPACING = 0.55
+/** A flare's stick, its flame (height and width) and its sparks, in metres. */
+const FLARE_STICK_HEIGHT = 0.22
+const FLARE_FLAME_HEIGHT = 0.42
+const FLARE_FLAME_WIDTH = 0.16
+const FLARE_SPARK = 0.05
+/** The flames flicker over this period (ms); the sparks jump to new places this often. */
+const FLARE_FLICKER_PERIOD: Ms = 260
+const FLARE_SPARK_EVERY: Ms = 90
+/** A burning ring fades out over its last this many ms. */
+const FLARE_FADE: Ms = 400
+/** The fire's colours: red-orange on the ground (as the cones: red means "step out"), a hot core. */
+const FLARE_FIRE = '255, 92, 36'
+const FLARE_CORE = '255, 226, 150'
+const FLARE_EDGE = 'rgba(40, 8, 4, 0.5)'
+const FLARE_STICK_COLOUR = '#c0262f'
+const FLARE_SPARK_COLOUR = '#fff3c4'
+
+/**
+ * How many flares stand along a flare ring of `radius` m open on a gap of `gap` radians either
+ * side: one about every `spacing` m of its burning arc, one at each end of the gap (at least 2);
+ * none for a ring with no arc. Pure.
+ */
+export function flareCount(radius: number, gap: number, spacing: number = FLARE_SPACING): number {
+  const arc = Math.max(0, 2 * Math.PI - 2 * Math.max(0, gap)) * Math.max(0, radius)
+  if (!(spacing > 0) || !(arc > 0)) return 0
+  return Math.max(2, Math.round(arc / spacing) + 1)
+}
+
+/**
+ * Flare `k` of `count`'s direction from the ring's centre, for a ring open on `gap` radians either
+ * side of `angle`: the first at one end of the gap, the last at the other, evenly between. Pure.
+ */
+export function flareAngle(angle: number, gap: number, count: number, k: number): number {
+  if (count <= 1) return angle + Math.PI
+  const g = Math.max(0, gap)
+  return angle + g + (k * (2 * Math.PI - 2 * g)) / (count - 1)
+}
+
+/**
+ * How bright a flare ring is: while it sparks, its warning grows from 0 to 1 toward the fire
+ * (`shoutWindup`'s pace); burning, 1, fading to 0 over its last FLARE_FADE ms. `fuse` is the
+ * ring's (below 0 while burning), `warning` its whole fuse, `life` how long it burns. Pure.
+ */
+export function flareGlow(fuse: Ms, warning: Ms, life: Ms, fade: Ms = FLARE_FADE): number {
+  if (fuse > 0) return shoutWindup(fuse, warning)
+  const left = life + fuse
+  if (!(left > 0)) return 0
+  return fade > 0 ? Math.min(1, left / fade) : 1
+}
+
+/**
+ * הסדרן's flare rings (boss-moves.ts `flares`, the `WAVE_FLARES` in `run.boss.waves`), true to their
+ * size (no squash), open on their gap. Sparking: a faint red band where the fire will be with a
+ * thin rim, both growing stronger toward the fire, and a ring of flare sticks round it spitting
+ * white sparks; burning: the band as wide as the fire reaches (`band` each side of the line),
+ * red-orange over a dark edge with a hot core line, and a flickering flame on every stick, all
+ * fading out at its end. Calm (reduced motion): no flicker, the sparks still.
+ */
+function drawFlares(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const waves = run.boss.waves
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  let saved = false
+  for (let w = 0; w < waves.capacity; w++) {
+    if (waves.alive[w] === 0 || waves.type[w] !== WAVE_FLARES) continue
+    const wx = waves.x[w]
+    const wy = waves.y[w]
+    const r = waves.radius[w] + waves.band[w]
+    if (wx + r < view.minX || wx - r > view.maxX || wy + r < view.minY || wy - r - 1 > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      ctx.lineCap = 'round'
+      saved = true
+    }
+    const fuse = waves.fuse[w]
+    const burning = fuse <= 0
+    const glow = flareGlow(fuse, waves.warning[w], waves.life[w])
+    const sx = ox + wx * scale
+    const sy = oy + wy * scale
+    const rp = waves.radius[w] * scale
+    const angle = waves.angle[w]
+    const gap = waves.gap[w]
+    const from = angle + gap
+    const to = angle + 2 * Math.PI - gap
+    const band = Math.max(3, 2 * waves.band[w] * scale)
+    const line = Math.max(1.5, 0.05 * scale)
+    // The band on the ground.
+    ctx.beginPath()
+    ctx.arc(sx, sy, rp, from, to)
+    ctx.lineWidth = band + 2
+    ctx.strokeStyle = burning ? FLARE_EDGE : 'rgba(40, 8, 4, 0.2)'
+    ctx.globalAlpha = burning ? glow : 1
+    ctx.stroke()
+    ctx.lineWidth = band
+    ctx.strokeStyle = `rgba(${FLARE_FIRE}, ${burning ? 0.5 * glow : 0.1 + 0.2 * glow})`
+    ctx.globalAlpha = 1
+    ctx.stroke()
+    ctx.lineWidth = burning ? line * 1.4 : line
+    ctx.strokeStyle = burning ? `rgba(${FLARE_CORE}, ${0.9 * glow})` : `rgba(${FLARE_FIRE}, ${0.35 + 0.5 * glow})`
+    ctx.stroke()
+    // The flares standing round it.
+    const count = flareCount(waves.radius[w], gap)
+    const stick = FLARE_STICK_HEIGHT * scale
+    const tick = Math.floor(run.elapsed / FLARE_SPARK_EVERY)
+    ctx.globalAlpha = burning ? glow : 1
+    for (let k = 0; k < count; k++) {
+      const a = flareAngle(angle, gap, count, k)
+      const fx = sx + Math.cos(a) * rp
+      const fy = sy + Math.sin(a) * rp
+      ctx.beginPath()
+      ctx.moveTo(fx, fy)
+      ctx.lineTo(fx, fy - stick)
+      ctx.strokeStyle = FLARE_EDGE
+      ctx.lineWidth = Math.max(2.5, 0.09 * scale)
+      ctx.stroke()
+      ctx.strokeStyle = FLARE_STICK_COLOUR
+      ctx.lineWidth = Math.max(1.5, 0.06 * scale)
+      ctx.stroke()
+      const tipY = fy - stick
+      if (burning) {
+        const flicker = calm ? 1 : 0.85 + 0.15 * Math.sin((run.elapsed / FLARE_FLICKER_PERIOD) * Math.PI * 2 + k * 1.7)
+        flame(ctx, fx, tipY, FLARE_FLAME_WIDTH * scale, FLARE_FLAME_HEIGHT * scale * flicker, `rgb(${FLARE_FIRE})`)
+        flame(ctx, fx, tipY, FLARE_FLAME_WIDTH * scale * 0.5, FLARE_FLAME_HEIGHT * scale * flicker * 0.55, `rgb(${FLARE_CORE})`)
+      } else {
+        // Two sparks jumping about the tip (still, calm).
+        ctx.fillStyle = FLARE_SPARK_COLOUR
+        const spark = Math.max(1.5, FLARE_SPARK * scale)
+        for (let j = 0; j < 2; j++) {
+          const seed = calm ? k * 7 + j * 3 : (k * 7 + j * 3 + tick * 13) % 29
+          const dx = (((seed * 37) % 11) / 10 - 0.5) * 0.3 * scale
+          const dy = -(((seed * 53) % 7) / 6) * 0.25 * scale
+          ctx.fillRect(fx + dx - spark / 2, tipY + dy - spark / 2, spark, spark)
+        }
+      }
+    }
+    ctx.globalAlpha = 1
+  }
+  if (saved) ctx.restore()
+}
+
+/** A flame's path and fill: a teardrop `w` px wide standing `h` px tall on (`x`, `y`). */
+function flame(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, fill: string): void {
+  ctx.beginPath()
+  ctx.moveTo(x - w / 2, y)
+  ctx.quadraticCurveTo(x - w / 2, y - h * 0.55, x, y - h)
+  ctx.quadraticCurveTo(x + w / 2, y - h * 0.55, x + w / 2, y)
+  ctx.closePath()
+  ctx.fillStyle = fill
+  ctx.fill()
+}
+
+/** The chant's colour: a loud rose, apart from the fire's red-orange and the weak moment's gold. */
+const CHANT = '255, 92, 160'
+const CHANT_EDGE = 'rgba(50, 10, 30, 0.45)'
+/** The chant's beat: a ring runs out from the capo to its reach once a beat (ms). */
+const CHANT_BEAT: Ms = 600
+/** Before a chant is due, its reach shows faintly over this many ms, brightening toward it. */
+const CHANT_WARN: Ms = 1500
+
+/**
+ * הקאפו's chant (boss-moves.ts `chant`): while he leads one, the ground within its reach (where it
+ * slows Hagy) is washed rose with a bold rim over a dark edge, and rings run out from him to it on
+ * the chant's beat (calm: no rings). In the last CHANT_WARN ms before one is due (and while he
+ * waits for Hagy to come near), a faint rim at its reach brightens toward it. True to the reach
+ * (no squash).
+ */
+function drawChants(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const moves = run.config.bosses.moves
+  if (moves === undefined || run.boss.tracked === 0) return
+  const pool = run.enemies
+  const kinds = run.config.crowd.kinds
+  const view = viewRect(camera)
+  const scale = camera.scale
+  const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
+  const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
+  const { alive, kind, x, y } = pool
+  let saved = false
+  for (let i = 0; i < pool.capacity; i++) {
+    if (alive[i] === 0) continue
+    const stats = kinds[kind[i]]
+    if (!stats.boss) continue
+    const move = moves[stats.id as BossKindId]
+    if (move?.move !== 'chant') continue
+    const chanting = run.boss.move[i] === 1
+    const coming = chanting ? 1 : Math.max(0, 1 - run.boss.timer[i] / CHANT_WARN)
+    if (coming <= 0) continue
+    const reach = move.range
+    if (x[i] + reach < view.minX || x[i] - reach > view.maxX || y[i] + reach < view.minY || y[i] - reach > view.maxY) continue
+    if (!saved) {
+      ctx.save()
+      saved = true
+    }
+    const sx = ox + x[i] * scale
+    const sy = oy + y[i] * scale
+    const rp = reach * scale
+    const line = Math.max(1.5, 0.06 * scale)
+    ctx.beginPath()
+    ctx.arc(sx, sy, rp, 0, Math.PI * 2)
+    if (!chanting) {
+      ctx.lineWidth = line
+      ctx.strokeStyle = `rgba(${CHANT}, ${0.2 + 0.35 * coming * coming})`
+      ctx.stroke()
+      continue
+    }
+    ctx.fillStyle = `rgba(${CHANT}, 0.16)`
+    ctx.fill()
+    ctx.lineWidth = line + 2
+    ctx.strokeStyle = CHANT_EDGE
+    ctx.stroke()
+    ctx.lineWidth = line
+    ctx.strokeStyle = `rgba(${CHANT}, 0.85)`
+    ctx.stroke()
+    if (calm) continue
+    ctx.lineWidth = Math.max(1.5, 0.05 * scale)
+    for (let j = 0; j < 2; j++) {
+      const t = (run.elapsed / CHANT_BEAT + j / 2) % 1
+      ctx.beginPath()
+      ctx.arc(sx, sy, rp * t, 0, Math.PI * 2)
+      ctx.strokeStyle = `rgba(${CHANT}, ${0.6 * (1 - t)})`
+      ctx.stroke()
+    }
+  }
+  if (saved) ctx.restore()
+}
+
+/** The notes circling Hagy's head: one turn, in ms. */
+const NOTE_PERIOD: Ms = 1400
+
+/**
+ * Hagy slowed (the capo's chant, `slowHagy`): two rose notes circle over his head, like a stunned
+ * boss's stars, fading as the slow wears off (CHANT_LINGER after he steps out). Calm: still.
+ */
+function drawSlowNotes(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const h = run.hagy
+  if (!(h.slowLeft > 0)) return
+  const scale = camera.scale
+  const p = worldToScreen(camera, h)
+  const layout = bobbleLayout({ x: p.x, y: p.y + HAGY_FEET_DROP * scale }, scale)
+  const r = layout.headRadius
+  const cx = layout.head.x
+  const cy = layout.head.y - r * 1.55
+  const turn = calm ? 0 : (run.elapsed / NOTE_PERIOD) * Math.PI * 2
+  ctx.save()
+  ctx.globalAlpha = Math.min(1, h.slowLeft / CHANT_LINGER)
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  for (let k = 0; k < 2; k++) {
+    const a = turn + k * Math.PI
+    note(ctx, cx + Math.cos(a) * r * 0.9, cy + Math.sin(a) * r * 0.25, r * 0.7)
+  }
+  ctx.restore()
+}
+
+/** A musical note `size` px tall, its head's centre at (`x`, `y`): rose with a dark outline. */
+function note(ctx: CanvasRenderingContext2D, x: number, y: number, size: number): void {
+  const rx = size * 0.3
+  const ry = size * 0.22
+  const stemX = x + rx * 0.85
+  const ink = Math.max(1.5, size * 0.12)
+  ctx.beginPath()
+  ctx.moveTo(stemX, y)
+  ctx.lineTo(stemX, y - size)
+  ctx.quadraticCurveTo(stemX + size * 0.45, y - size * 0.75, stemX + size * 0.3, y - size * 0.4)
+  ctx.strokeStyle = STUN_STAR_INK
+  ctx.lineWidth = ink * 2
+  ctx.stroke()
+  ctx.strokeStyle = `rgb(${CHANT})`
+  ctx.lineWidth = ink
+  ctx.stroke()
+  ctx.beginPath()
+  ctx.ellipse(x, y, rx, ry, -0.4, 0, Math.PI * 2)
+  ctx.fillStyle = `rgb(${CHANT})`
+  ctx.fill()
+  ctx.strokeStyle = STUN_STAR_INK
+  ctx.lineWidth = ink * 0.8
+  ctx.stroke()
 }
 
 /** A cone's path from (`sx`, `sy`), `r` px long, along `dir`, `half` radians to either side. */

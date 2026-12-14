@@ -1318,6 +1318,104 @@ function paintDeckchair(ctx: Ctx): void {
   capsule(ctx, -0.54, -0.46, 0.54, -0.46, 0.06, DECK_WOOD)
 }
 
+// The stadium's pitch-side ad board: a long, low board in a dark frame on slanted feet, a blue
+// panel with a gold slash, a made-up white wordmark and a ball for a logo (no real brand).
+const AD_FRAME = '#24252e'
+const AD_PANEL = '#1f5fbf'
+const AD_SLASH = '#f2c14e'
+const AD_WORD = '#f4f2ea'
+const AD_FOOT = '#5a5d69'
+
+function paintAdBoard(ctx: Ctx): void {
+  // The feet behind the board, out to the ground.
+  capsule(ctx, -0.6, -0.4, -0.74, -0.04, 0.07, AD_FOOT)
+  capsule(ctx, 0.6, -0.4, 0.74, -0.04, 0.07, AD_FOOT)
+  capsule(ctx, -0.52, -0.3, -0.48, -0.04, 0.07, AD_FOOT)
+  capsule(ctx, 0.52, -0.3, 0.48, -0.04, 0.07, AD_FOOT)
+  box(ctx, -0.9, -0.88, 1.8, 0.62, 0.05, AD_FRAME)
+  box(ctx, -0.83, -0.81, 1.66, 0.48, 0.02, AD_PANEL, false)
+  ctx.fillStyle = AD_SLASH
+  ctx.beginPath()
+  ctx.moveTo(0.3, -0.81)
+  ctx.lineTo(0.5, -0.81)
+  ctx.lineTo(0.38, -0.33)
+  ctx.lineTo(0.18, -0.33)
+  ctx.closePath()
+  ctx.fill()
+  for (let k = 0; k < 5; k++) box(ctx, -0.74 + k * 0.17, -0.68, 0.12, 0.22, 0.025, AD_WORD, false)
+  disc(ctx, 0.66, -0.57, 0.13, AD_WORD)
+  disc(ctx, 0.66, -0.57, 0.045, AD_FRAME, false)
+}
+
+// The ultras' big bass drum, standing on its rim in a low cradle, its head toward us: a red shell
+// behind a cream head in a red hoop with silver lugs, the head painted with a black-and-orange
+// band, and a white-tipped mallet leaning on it.
+const DRUM_SHELL = '#b8312f'
+const DRUM_SHELL_DARK = '#8a2220'
+const DRUM_HEAD = '#efe6cf'
+const DRUM_BAND = '#f77f00'
+const DRUM_LUG = '#c9ced8'
+const DRUM_CRADLE = '#3a3b45'
+/** The head's centre above the ground and its radius, in metres. */
+const DRUM_Y = -0.56
+const DRUM_R = 0.4
+
+function paintDrum(ctx: Ctx): void {
+  capsule(ctx, -0.18, -0.24, -0.36, -0.03, 0.06, DRUM_CRADLE)
+  capsule(ctx, 0.18, -0.24, 0.36, -0.03, 0.06, DRUM_CRADLE)
+  // The shell, seen a little from the side, behind the head.
+  oval(ctx, -0.07, DRUM_Y, DRUM_R + 0.02, DRUM_R + 0.02, DRUM_SHELL_DARK)
+  box(ctx, -0.07, DRUM_Y - DRUM_R - 0.02, 0.08, 2 * DRUM_R + 0.04, 0, DRUM_SHELL, false)
+  disc(ctx, 0.02, DRUM_Y, DRUM_R, DRUM_SHELL)
+  disc(ctx, 0.02, DRUM_Y, DRUM_R - 0.06, DRUM_HEAD)
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(0.02, DRUM_Y, DRUM_R - 0.06, 0, Math.PI * 2)
+  ctx.clip()
+  ctx.fillStyle = DRUM_BAND
+  ctx.fillRect(-0.4, DRUM_Y - 0.08, 0.8, 0.16)
+  ctx.fillStyle = INK
+  ctx.fillRect(-0.4, DRUM_Y - 0.08, 0.8, 0.035)
+  ctx.fillRect(-0.4, DRUM_Y + 0.045, 0.8, 0.035)
+  ctx.restore()
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2 + Math.PI / 8
+    disc(ctx, 0.02 + Math.cos(a) * (DRUM_R - 0.03), DRUM_Y + Math.sin(a) * (DRUM_R - 0.03), 0.028, DRUM_LUG, false)
+  }
+  // The mallet, leaning on the rim.
+  capsule(ctx, 0.2, -0.3, 0.38, -0.92, 0.045, AD_WORD)
+  disc(ctx, 0.39, -0.95, 0.085, DRUM_HEAD)
+}
+
+// A short row of folding stadium seats: three blue plastic seats on a grey beam on two posts, the
+// middle one folded up.
+const STAND_SEAT = '#2f6fd0'
+const STAND_SEAT_SHADE = '#24579f'
+const SEAT_BEAM = '#5a5d69'
+
+function paintSeats(ctx: Ctx): void {
+  capsule(ctx, -0.45, -0.3, -0.45, -0.03, 0.08, SEAT_BEAM)
+  capsule(ctx, 0.45, -0.3, 0.45, -0.03, 0.08, SEAT_BEAM)
+  capsule(ctx, -0.6, -0.32, 0.6, -0.32, 0.08, SEAT_BEAM)
+  for (const cx of [-0.41, 0, 0.41]) {
+    const up = cx === 0
+    // The back: a rounded top, a little narrower at the bottom.
+    ctx.beginPath()
+    ctx.moveTo(cx - 0.16, -0.46)
+    ctx.lineTo(cx - 0.18, -0.86)
+    ctx.quadraticCurveTo(cx, -1.0, cx + 0.18, -0.86)
+    ctx.lineTo(cx + 0.16, -0.46)
+    ctx.closePath()
+    finish(ctx, up ? STAND_SEAT_SHADE : STAND_SEAT)
+    if (up) {
+      // Folded up: the pan stands against the back, its edge showing.
+      box(ctx, cx - 0.15, -0.78, 0.3, 0.36, 0.05, STAND_SEAT)
+    } else {
+      box(ctx, cx - 0.18, -0.5, 0.36, 0.14, 0.05, STAND_SEAT_SHADE)
+    }
+  }
+}
+
 const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   bin: { box: { halfWidth: 0.5, top: 1.16, bottom: 0.14 }, shadowX: 0.44, shadowY: 0.13, body: paintBin },
   kiosk: { box: { halfWidth: 1.06, top: 2.04, bottom: 0.2 }, shadowX: 0.95, shadowY: 0.18, body: paintKiosk },
@@ -1331,10 +1429,9 @@ const OBJECT_ART: Readonly<Record<ObjectKindId, ObjectArt>> = {
   umbrella: { box: { halfWidth: 1.15, top: 2.04, bottom: 0.22 }, shadowX: 0.95, shadowY: 0.2, body: paintUmbrella },
   cooler: { box: { halfWidth: 0.52, top: 0.84, bottom: 0.14 }, shadowX: 0.5, shadowY: 0.12, body: paintCooler },
   deckchair: { box: { halfWidth: 0.66, top: 1.14, bottom: 0.14 }, shadowX: 0.6, shadowY: 0.13, body: paintDeckchair },
-  // The hidden stadium's: placeholders borrowing other places' drawings until task 10.2 draws them.
-  'ad-board': { box: { halfWidth: 0.94, top: 0.94, bottom: 0.16 }, shadowX: 0.92, shadowY: 0.14, body: paintSandbags },
-  drum: { box: { halfWidth: 0.52, top: 0.84, bottom: 0.14 }, shadowX: 0.5, shadowY: 0.12, body: paintCooler },
-  seats: { box: { halfWidth: 0.6, top: 1.42, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.13, body: paintChairs },
+  'ad-board': { box: { halfWidth: 0.96, top: 0.92, bottom: 0.14 }, shadowX: 0.92, shadowY: 0.13, body: paintAdBoard },
+  drum: { box: { halfWidth: 0.52, top: 1.08, bottom: 0.14 }, shadowX: 0.48, shadowY: 0.12, body: paintDrum },
+  seats: { box: { halfWidth: 0.68, top: 1.02, bottom: 0.14 }, shadowX: 0.64, shadowY: 0.12, body: paintSeats },
 }
 
 /** Each kind's main colours, for the flecks it breaks into (particles.ts). */
@@ -1351,10 +1448,9 @@ export const OBJECT_COLORS: Readonly<Record<ObjectKindId, readonly string[]>> = 
   umbrella: [UMBRELLA_RED, UMBRELLA_WHITE, UMBRELLA_POLE],
   cooler: [COOLER, COOLER_LID],
   deckchair: [DECK_YELLOW, DECK_TEAL, DECK_WOOD],
-  // Placeholders until task 10.2 (the drawings they borrow).
-  'ad-board': [SANDBAG, SANDBAG_SHADE],
-  drum: [COOLER, COOLER_LID],
-  seats: [CHAIR, CHAIR_SHADE],
+  'ad-board': [AD_PANEL, AD_SLASH, AD_WORD],
+  drum: [DRUM_SHELL, DRUM_HEAD, DRUM_BAND],
+  seats: [STAND_SEAT, STAND_SEAT_SHADE],
 }
 
 /** Each kind's extent around its ground point, in metres (for culling and the size limit). */
@@ -1796,6 +1892,104 @@ function paintLimonana(ctx: Ctx): void {
   disc(ctx, -0.2, cy - 0.27, 0.07, LEMON_PITH, false)
 }
 
+// Seeds (גרעינים): a white paper cone heaped with black-and-white sunflower seeds, two spilled.
+const PAPER = '#f4f1e8'
+const PAPER_FOLD = '#d8d2c2'
+const SUNFLOWER = '#2a2622'
+const SUNFLOWER_STRIPE = '#e8e2d4'
+
+function paintSeeds(ctx: Ctx): void {
+  const cy = -LOOT_LIFT
+  const seed = (x: number, y: number, tilt: number): void => {
+    ctx.save()
+    ctx.translate(x, y)
+    ctx.rotate(tilt)
+    oval(ctx, 0, 0, 0.09, 0.05, SUNFLOWER)
+    ctx.fillStyle = SUNFLOWER_STRIPE
+    ctx.fillRect(-0.06, -0.01, 0.12, 0.02)
+    ctx.restore()
+  }
+  // The heap first, so the cone's rim lies over its bottom.
+  seed(-0.17, cy - 0.33, -0.5)
+  seed(0.02, cy - 0.39, 0.3)
+  seed(0.17, cy - 0.33, 0.9)
+  seed(-0.07, cy - 0.33, -1.2)
+  seed(0.09, cy - 0.31, 0.1)
+  ctx.beginPath()
+  ctx.moveTo(-0.3, cy - 0.24)
+  ctx.lineTo(0.3, cy - 0.24)
+  ctx.lineTo(0.02, cy + 0.4)
+  ctx.closePath()
+  finish(ctx, PAPER)
+  stroke(ctx, 0.02, PAPER_FOLD, () => {
+    ctx.moveTo(-0.1, cy - 0.2)
+    ctx.lineTo(0.02, cy + 0.3)
+  })
+  box(ctx, -0.32, cy - 0.28, 0.64, 0.08, 0.03, PAPER)
+  seed(0.3, cy + 0.2, 0.6)
+  seed(0.22, cy + 0.33, -0.3)
+}
+
+// A hot dog: a long sausage in a golden bun, a zigzag of mustard along it, at a slight tilt.
+const BUN = '#e3a857'
+const BUN_LIGHT = '#f2c27b'
+const SAUSAGE = '#b5452a'
+const MUSTARD = '#ffd23f'
+
+function paintHotDog(ctx: Ctx): void {
+  ctx.save()
+  ctx.translate(0, -LOOT_LIFT)
+  ctx.rotate(-0.25)
+  oval(ctx, 0, 0.06, 0.4, 0.15, BUN)
+  capsule(ctx, -0.46, -0.03, 0.46, -0.03, 0.16, SAUSAGE)
+  stroke(ctx, 0.03, MUSTARD, () => {
+    ctx.moveTo(-0.34, -0.03)
+    for (let k = 0; k < 7; k++) ctx.lineTo(-0.28 + k * 0.1, k % 2 === 0 ? -0.08 : 0.02)
+  })
+  // The bun's front half, over the sausage's bottom.
+  ctx.beginPath()
+  ctx.ellipse(0, 0.06, 0.4, 0.15, 0, 0, Math.PI)
+  ctx.closePath()
+  finish(ctx, BUN)
+  stroke(ctx, 0.025, BUN_LIGHT, () => {
+    ctx.moveTo(-0.24, 0.12)
+    ctx.quadraticCurveTo(0, 0.17, 0.24, 0.12)
+  })
+  ctx.restore()
+}
+
+// Shawarma in a laffa: a fat roll wrapped in paper at the bottom, its open top showing the meat,
+// tomato, pickles and a drip of tahini, leaning.
+const LAFFA = '#ecd3a0'
+const LAFFA_SPOT = '#c99a5a'
+const SHAWARMA_MEAT = '#9a4f22'
+const PICKLE = '#7cb342'
+const TAHINI = '#f6efdc'
+
+function paintShawarma(ctx: Ctx): void {
+  ctx.save()
+  ctx.translate(0, -LOOT_LIFT)
+  ctx.rotate(-0.6)
+  capsule(ctx, -0.38, 0, 0.28, 0, 0.32, LAFFA)
+  disc(ctx, -0.02, -0.06, 0.025, LAFFA_SPOT, false)
+  disc(ctx, 0.12, 0.07, 0.02, LAFFA_SPOT, false)
+  // The filling at the open end.
+  oval(ctx, 0.36, 0, 0.09, 0.15, SHAWARMA_MEAT)
+  disc(ctx, 0.4, -0.08, 0.05, TOMATO)
+  oval(ctx, 0.42, 0.07, 0.05, 0.03, PICKLE)
+  stroke(ctx, 0.03, TAHINI, () => {
+    ctx.moveTo(0.34, -0.04)
+    ctx.quadraticCurveTo(0.3, 0.06, 0.24, 0.16)
+  })
+  // The paper round its bottom half, folded at the end.
+  box(ctx, -0.48, -0.19, 0.4, 0.38, 0.08, PAPER)
+  stroke(ctx, 0.02, PAPER_FOLD, () => {
+    ctx.moveTo(-0.38, -0.14)
+    ctx.lineTo(-0.38, 0.14)
+  })
+  ctx.restore()
+}
+
 // The magnet: a thick red horseshoe, open side up, with silver tips.
 const MAGNET_RED = '#e5332a'
 const MAGNET_TIP = '#d9dde6'
@@ -1832,10 +2026,9 @@ const FOOD_ART: Readonly<Record<FoodLook, LootArt>> = {
   corn: { glow: FOOD_GLOW, body: paintCorn },
   beigele: { glow: FOOD_GLOW, body: paintBeigele },
   limonana: { glow: FOOD_GLOW, body: paintLimonana },
-  // The hidden stadium's: placeholders borrowing other places' drawings until task 10.2 draws them.
-  seeds: { glow: FOOD_GLOW, body: paintBeigele },
-  'hot-dog': { glow: FOOD_GLOW, body: paintCorn },
-  shawarma: { glow: FOOD_GLOW, body: paintFalafel },
+  seeds: { glow: FOOD_GLOW, body: paintSeeds },
+  'hot-dog': { glow: FOOD_GLOW, body: paintHotDog },
+  shawarma: { glow: FOOD_GLOW, body: paintShawarma },
 }
 
 const FOOD_LOOK_IDS = Object.keys(FOOD_ART) as FoodLook[]

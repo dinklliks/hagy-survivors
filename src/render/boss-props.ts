@@ -21,6 +21,9 @@
 // the VAR referee's headset (a band, one ear cup and a mic at his mouth) and tablet (a replay with
 // its offside line).
 //
+// The stadium's kit: the ultras' bucket hat, a steward's hi-vis vest, a burning flare and a gold
+// cup.
+//
 // `BOSS_LOOKS` dresses the eight mini-bosses (the master plan's table): ראש הצועקים a scarf and a
 // giant megaphone; יו"ר האוהדים a team shirt and a flag; הדוד a suit and a tie on his head; הדי-ג׳יי
 // headphones and his turntable in front of him; הרס״ר a beret and a clipboard; המג״ד a uniform and
@@ -28,6 +31,9 @@
 // task 2.9); אלוף המטקות a cap and a paddle. It dresses the three new finals too: אמא של הכלה in an
 // evening dress with a big hairdo, a handkerchief raised for the hora; הרמטכ״ל in a uniform with a
 // general's cap and ribbons; מלך החוף bare-chested in royal swim shorts, a crown and sunglasses.
+// The hidden stadium's: הקאפו in black with an orange bucket hat, a scarf and a megaphone; הסדרן in
+// a hi-vis vest and a cap with a burning flare; הבעלים in a suit, sunglasses and a scarf, holding a
+// gold cup.
 //
 // `CHARACTER_LOOKS` dresses the playable characters (game/characters.ts) in the player's yellow
 // shirt: Hagy bare, the linesman with his flag, the fourth official with his board, the VAR referee
@@ -77,6 +83,10 @@ export type PropId =
   | 'number-board'
   | 'headset'
   | 'tablet'
+  | 'bucket-hat'
+  | 'hi-vis'
+  | 'flare'
+  | 'trophy'
 
 /** Where on the bobblehead a prop is held: the head's centre, the torso's top, the right hand, the torso's bottom. */
 export type PropAnchor = 'head' | 'neck' | 'hand' | 'hips'
@@ -186,10 +196,12 @@ export const BOSS_LOOKS: Readonly<Record<Exclude<BossKindId, 'choir'>, BossLook>
   'bride-mother': { shirt: DRESS, body: 'evening-dress', head: 'hairdo', hand: 'handkerchief', extra: null },
   chief: { shirt: '#2c3a1a', body: 'uniform', head: 'general-cap', hand: null, extra: 'ribbons' },
   'beach-king': { shirt: '#a8613a', body: 'swim-shorts', head: 'crown', hand: null, extra: 'sunglasses' },
-  // The hidden stadium's: placeholders from the kit until task 10.2 gives them their looks.
-  capo: { shirt: '#5c0f14', body: 'team-shirt', head: 'scarf', hand: 'megaphone', extra: null },
-  steward: { shirt: '#c4531a', body: null, head: 'cap', hand: null, extra: null },
-  'stadium-boss': { shirt: '#1c1f3a', body: 'suit', head: null, hand: null, extra: 'sunglasses' },
+  // The hidden stadium's: the capo in the ultras' black under their orange bucket hat, a scarf and
+  // the chant's megaphone; the steward in a hi-vis vest over navy, his cap and a burning flare;
+  // the club's owner in a midnight suit and sunglasses, the club's scarf and a gold cup held up.
+  capo: { shirt: '#1f1d26', body: null, head: 'bucket-hat', hand: 'megaphone', extra: 'scarf' },
+  steward: { shirt: '#1f2a3d', body: 'hi-vis', head: 'cap', hand: 'flare', extra: null },
+  'stadium-boss': { shirt: '#1c1f3a', body: 'suit', head: 'sunglasses', hand: 'trophy', extra: 'scarf' },
 }
 
 /** The players' shirt: yellow, the colour no shouter wears (Hagy's and every referee's alike). */
@@ -998,6 +1010,112 @@ function paintTablet(ctx: Ctx): void {
   ctx.fillRect(0.4, -0.41, 0.025, 0.32)
 }
 
+// The stadium's kit.
+
+const BUCKET = '#f77f00'
+const BUCKET_BAND = '#1f1d26'
+
+function paintBucketHat(ctx: Ctx): void {
+  // A soft crown, a black band and a wide brim sloping down.
+  ctx.beginPath()
+  ctx.moveTo(-0.5, -0.5)
+  ctx.quadraticCurveTo(-0.48, -0.92, 0, -0.92)
+  ctx.quadraticCurveTo(0.48, -0.92, 0.5, -0.5)
+  ctx.closePath()
+  finish(ctx, BUCKET)
+  box(ctx, -0.5, -0.62, 1.0, 0.12, 0.02, BUCKET_BAND, false)
+  ctx.beginPath()
+  ctx.moveTo(-0.5, -0.52)
+  ctx.lineTo(0.5, -0.52)
+  ctx.quadraticCurveTo(0.74, -0.48, 0.78, -0.36)
+  ctx.quadraticCurveTo(0, -0.46, -0.78, -0.36)
+  ctx.quadraticCurveTo(-0.74, -0.48, -0.5, -0.52)
+  ctx.closePath()
+  finish(ctx, BUCKET)
+}
+
+const HI_VIS = '#ff7a1a'
+const REFLECTOR = '#dfe3ea'
+
+function paintHiVis(ctx: Ctx): void {
+  // A vest over the shirt: open down the middle, two silver reflective bands across.
+  ctx.save()
+  clipTorso(ctx)
+  ctx.fillStyle = HI_VIS
+  ctx.fillRect(-TORSO_W / 2, -TORSO_H, TORSO_W / 2 - 0.035, TORSO_H)
+  ctx.fillRect(0.035, -TORSO_H, TORSO_W / 2 - 0.035, TORSO_H)
+  ctx.fillStyle = REFLECTOR
+  ctx.fillRect(-TORSO_W / 2, -0.25, TORSO_W / 2 - 0.035, 0.05)
+  ctx.fillRect(0.035, -0.25, TORSO_W / 2 - 0.035, 0.05)
+  ctx.fillRect(-TORSO_W / 2, -0.13, TORSO_W / 2 - 0.035, 0.05)
+  ctx.fillRect(0.035, -0.13, TORSO_W / 2 - 0.035, 0.05)
+  ctx.restore()
+}
+
+const FLARE_STICK = '#d62839'
+const FLARE_GRIP = '#26262e'
+const FLARE_GLOW = 'rgba(255, 70, 50, 0.4)'
+const FLARE_FIRE = '#ff5a2a'
+const FLARE_CORE = '#fff1c2'
+const FLARE_SMOKE = 'rgba(214, 214, 222, 0.85)'
+
+function paintFlare(ctx: Ctx): void {
+  // A red stick held up and out (past his head), burning bright at its tip, smoke rising from it.
+  capsule(ctx, 0, 0.04, 0.3, -0.52, 0.1, FLARE_STICK)
+  capsule(ctx, 0, 0.04, 0.06, -0.12, 0.11, FLARE_GRIP)
+  disc(ctx, 0.42, -0.96, 0.1, FLARE_SMOKE, false)
+  disc(ctx, 0.52, -0.86, 0.08, FLARE_SMOKE, false)
+  disc(ctx, 0.32, -1.02, 0.07, FLARE_SMOKE, false)
+  disc(ctx, 0.33, -0.64, 0.24, FLARE_GLOW, false)
+  ctx.beginPath()
+  ctx.moveTo(0.24, -0.54)
+  ctx.quadraticCurveTo(0.22, -0.7, 0.37, -0.86)
+  ctx.quadraticCurveTo(0.46, -0.68, 0.4, -0.54)
+  ctx.closePath()
+  finish(ctx, FLARE_FIRE)
+  ctx.beginPath()
+  ctx.moveTo(0.28, -0.56)
+  ctx.quadraticCurveTo(0.28, -0.66, 0.35, -0.75)
+  ctx.quadraticCurveTo(0.39, -0.65, 0.36, -0.56)
+  ctx.closePath()
+  finish(ctx, FLARE_CORE, false)
+}
+
+const CUP_GOLD = '#f2c230'
+const CUP_GOLD_DARK = '#c99412'
+const CUP_PLINTH = '#3a2a1c'
+
+function paintTrophy(ctx: Ctx): void {
+  // Held up by its plinth: a black-wood plinth, a gold stem and a deep cup with two handles.
+  box(ctx, 0.06, -0.14, 0.32, 0.14, 0.02, CUP_PLINTH)
+  capsule(ctx, 0.22, -0.16, 0.22, -0.36, 0.08, CUP_GOLD_DARK)
+  ctx.lineCap = 'round'
+  for (const side of [-1, 1]) {
+    ctx.beginPath()
+    ctx.arc(0.22 + side * 0.2, -0.6, 0.1, side > 0 ? -Math.PI / 2 : Math.PI / 2, side > 0 ? Math.PI / 2 : (Math.PI * 3) / 2)
+    ctx.strokeStyle = INK
+    ctx.lineWidth = 0.05 + OUT
+    ctx.stroke()
+    ctx.strokeStyle = CUP_GOLD
+    ctx.lineWidth = 0.05
+    ctx.stroke()
+  }
+  ctx.beginPath()
+  ctx.moveTo(-0.02, -0.76)
+  ctx.lineTo(0.46, -0.76)
+  ctx.quadraticCurveTo(0.44, -0.4, 0.22, -0.36)
+  ctx.quadraticCurveTo(0.0, -0.4, -0.02, -0.76)
+  ctx.closePath()
+  finish(ctx, CUP_GOLD)
+  ctx.beginPath()
+  ctx.moveTo(0.06, -0.7)
+  ctx.quadraticCurveTo(0.08, -0.5, 0.16, -0.45)
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'
+  ctx.lineWidth = 0.035
+  ctx.stroke()
+  box(ctx, 0.12, -0.2, 0.2, 0.05, 0.01, CUP_GOLD_DARK, false)
+}
+
 /** Each prop's anchor, layer, reach (its art plus its outline) and painter. */
 export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   beret: { anchor: 'head', under: false, box: { left: 0.5, right: 0.74, up: 0.92, down: 0 }, paint: paintBeret },
@@ -1029,6 +1147,10 @@ export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   'number-board': { anchor: 'hand', under: false, box: { left: 0.08, right: 0.86, up: 0.7, down: 0.1 }, paint: paintNumberBoard },
   headset: { anchor: 'head', under: false, box: { left: 0.8, right: 0.76, up: 0.8, down: 0.48 }, paint: paintHeadset },
   tablet: { anchor: 'hand', under: false, box: { left: 0.02, right: 0.7, up: 0.5, down: 0.02 }, paint: paintTablet },
+  'bucket-hat': { anchor: 'head', under: false, box: { left: 0.81, right: 0.81, up: 0.95, down: 0 }, paint: paintBucketHat },
+  'hi-vis': { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintHiVis },
+  flare: { anchor: 'hand', under: false, box: { left: 0.09, right: 0.62, up: 1.14, down: 0.13 }, paint: paintFlare },
+  trophy: { anchor: 'hand', under: false, box: { left: 0.13, right: 0.58, up: 0.8, down: 0.03 }, paint: paintTrophy },
 }
 
 // ---------- Painting and stamping ----------

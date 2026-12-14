@@ -3,11 +3,14 @@
 // (game/places.ts): the street (asphalt, lane marks, kerbs, pavements), the wedding hall (a
 // parquet dance floor between stone-tiled sides), the army base (a concrete parade ground lined
 // with whitewashed stones, packed earth either side) or the beach (sand with a wooden boardwalk
-// down the middle). The tile is repainted only when the floor, the
+// down the middle) or the hidden stadium (a mowed pitch with its touchlines, halfway line and centre
+// circle, a running track, a low wall and rows of seats rising at either edge). The tile is
+// repainted only when the floor, the
 // scale or the pixel ratio changes (a new place, a rotation, a laptop window resized), never per
 // frame; the iOS address bar changes only the height, which keeps the scale.
 //
-// `tileOrigins` is pure and tested; painting touches the DOM and is checked in the dev server.
+// `tileOrigins` and `stadiumStrips` are pure and tested; painting touches the DOM and is checked in
+// the dev server.
 
 import { createRng } from '../game/rng.ts'
 import { FLOOR_TILE_HEIGHT, FLOOR_TILE_WIDTH } from '../game/tuning.ts'
@@ -42,6 +45,53 @@ export function tileOrigins(view: WorldRect, size: TileSize, anchor: Vec = { x: 
     for (let c = 0; c < cols; c++) {
       out.push({ x: anchor.x + (col0 + c) * size.width, y: anchor.y + (row0 + r) * size.height })
     }
+  }
+  return out
+}
+
+/** A strip of the stadium's tile across: the stands, the wall in front of them, the track, the pitch. */
+export type StadiumStripKind = 'stand' | 'wall' | 'track' | 'pitch'
+
+export interface StadiumStrip {
+  readonly kind: StadiumStripKind
+  /** Its edges, in metres from the tile's left edge. */
+  readonly left: number
+  readonly right: number
+}
+
+/** The stadium's side strips, from the tile's edge in: the stand's rows, the wall, the track (metres). */
+const STADIUM_STAND = 2.4
+const STADIUM_WALL = 0.3
+const STADIUM_TRACK = 0.8
+
+/**
+ * The stadium's tile across, left to right, for a tile `width` m wide: a stand, the wall, the
+ * track, the pitch in the middle, then the same mirrored, every strip touching the next and the
+ * whole covering 0 to `width`. Two tiles side by side put two stands back to back. A tile too
+ * narrow for the sides shrinks them evenly and leaves the pitch out; no width gives none.
+ */
+export function stadiumStrips(width: number = FLOOR_TILE_WIDTH): StadiumStrip[] {
+  if (!(width > 0)) return []
+  const sides: readonly [StadiumStripKind, number][] = [
+    ['stand', STADIUM_STAND],
+    ['wall', STADIUM_WALL],
+    ['track', STADIUM_TRACK],
+  ]
+  const side = STADIUM_STAND + STADIUM_WALL + STADIUM_TRACK
+  const shrink = Math.min(1, width / (2 * side))
+  const out: StadiumStrip[] = []
+  let at = 0
+  for (const [kind, w] of sides) {
+    out.push({ kind, left: at, right: at + w * shrink })
+    at += w * shrink
+  }
+  const pitchRight = width - at
+  if (pitchRight > at) out.push({ kind: 'pitch', left: at, right: pitchRight })
+  at = Math.max(at, pitchRight)
+  for (let k = sides.length - 1; k >= 0; k--) {
+    const right = k === 0 ? width : at + sides[k][1] * shrink
+    out.push({ kind: sides[k][0], left: at, right })
+    at = right
   }
   return out
 }
@@ -121,13 +171,12 @@ const FLECKS = 520
 /** A floor's painter: draws one tile, in metres (FLOOR_TILE_WIDTH by FLOOR_TILE_HEIGHT). */
 type Painter = (ctx: CanvasRenderingContext2D) => void
 
-// The hidden stadium borrows the street's floor until task 10.2 paints its pitch.
 const PAINTERS: Readonly<Record<FloorId, Painter>> = {
   street: paintStreet,
   hall: paintHall,
   base: paintBase,
   beach: paintBeach,
-  stadium: paintStreet,
+  stadium: paintStadium,
 }
 
 function paintTile(ppm: number, floor: FloorId): HTMLCanvasElement {
@@ -425,4 +474,103 @@ function paintBeach(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = BOARD_GAP
   ctx.fillRect(BOARDWALK_LEFT, 0, 0.1, H)
   ctx.fillRect(BOARDWALK_RIGHT - 0.1, 0, 0.1, H)
+}
+
+// ---------- The stadium's floor ----------
+
+// Across the tile: `stadiumStrips`. The stands' rows of seats run along the tile, the back row at
+// its edge; the pitch is mowed in bands across, with its touchlines, and a halfway line and centre
+// circle once a tile (every 8 m). Muted, like every floor: the crowd's orange and the white
+// tokens stay the brightest things on it.
+/** The stand's rows, each one step higher than the one in front (the tile's height holds 16 seats a row). */
+const STAND_ROWS = 4
+const SEAT_EVERY = 0.5
+/** The mowed bands across the pitch, this deep along (the tile's height holds four). */
+const MOW_BAND = 2
+/** The touchline's distance in from the pitch's edge, the lines' width and the centre circle's radius. */
+const TOUCHLINE_IN = 0.35
+const PITCH_LINE_WIDTH = 0.12
+const CENTRE_CIRCLE = 1.8
+
+const GRASS = ['#4b7340', '#537b47'] as const
+const GRASS_FLECKS = ['#456b3b', '#5a834d'] as const
+const PITCH_LINE = 'rgba(226, 230, 214, 0.8)'
+const TRACK = '#7d4b3c'
+const TRACK_LINE = 'rgba(226, 214, 200, 0.35)'
+const STADIUM_WALL_FILL = '#3c3f48'
+const STADIUM_WALL_TOP = '#5b5f6b'
+const TREAD = '#6c6c70'
+const TREAD_LIP = '#7d7d82'
+const RISER = 'rgba(0, 0, 0, 0.28)'
+const SEATS = ['#4d6384', '#56698a'] as const
+const SEAT_ODD = '#6e5a5a'
+const SEAT_BACK = 'rgba(0, 0, 0, 0.3)'
+
+/** Fixed, so the stadium looks the same every time. */
+const STADIUM_SEED = 0x57ad
+
+function paintStadium(ctx: CanvasRenderingContext2D): void {
+  const H = FLOOR_TILE_HEIGHT
+  const rng = createRng(STADIUM_SEED)
+  for (const strip of stadiumStrips(FLOOR_TILE_WIDTH)) {
+    const w = strip.right - strip.left
+    if (strip.kind === 'pitch') {
+      for (let k = 0; k * MOW_BAND < H; k++) {
+        ctx.fillStyle = GRASS[k % GRASS.length]
+        ctx.fillRect(strip.left, k * MOW_BAND, w, MOW_BAND)
+      }
+      for (let i = 0; i < 240; i++) {
+        const s = rng.range(0.03, 0.07)
+        ctx.fillStyle = rng.pick(GRASS_FLECKS)
+        ctx.fillRect(rng.range(strip.left, strip.right - s), rng.range(0, H - s), s, s)
+      }
+      // The touchlines, the halfway line across, the centre circle and its spot.
+      const left = strip.left + TOUCHLINE_IN
+      const right = strip.right - TOUCHLINE_IN
+      const mid = (strip.left + strip.right) / 2
+      ctx.fillStyle = PITCH_LINE
+      ctx.fillRect(left - PITCH_LINE_WIDTH / 2, 0, PITCH_LINE_WIDTH, H)
+      ctx.fillRect(right - PITCH_LINE_WIDTH / 2, 0, PITCH_LINE_WIDTH, H)
+      ctx.fillRect(left, H / 2 - PITCH_LINE_WIDTH / 2, right - left, PITCH_LINE_WIDTH)
+      ctx.strokeStyle = PITCH_LINE
+      ctx.lineWidth = PITCH_LINE_WIDTH
+      ctx.beginPath()
+      ctx.arc(mid, H / 2, CENTRE_CIRCLE, 0, Math.PI * 2)
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(mid, H / 2, 0.14, 0, Math.PI * 2)
+      ctx.fill()
+    } else if (strip.kind === 'track') {
+      ctx.fillStyle = TRACK
+      ctx.fillRect(strip.left, 0, w, H)
+      ctx.fillStyle = TRACK_LINE
+      ctx.fillRect(strip.left + w / 2 - 0.025, 0, 0.05, H)
+    } else if (strip.kind === 'wall') {
+      ctx.fillStyle = STADIUM_WALL_FILL
+      ctx.fillRect(strip.left, 0, w, H)
+      ctx.fillStyle = STADIUM_WALL_TOP
+      ctx.fillRect(strip.left + w * 0.3, 0, w * 0.4, H)
+    } else {
+      // The rows, the back one at the tile's edge: a concrete tread, its lip and the riser's
+      // shadow on its pitch side, and the seats along it (their backs away from the pitch).
+      const toPitch = strip.left === 0 ? 1 : -1
+      const edge = toPitch > 0 ? strip.left : strip.right
+      const row = w / STAND_ROWS
+      for (let r = 0; r < STAND_ROWS; r++) {
+        const back = edge + toPitch * r * row
+        // A rect from `d0` to `d1` metres in from the row's back edge, toward the pitch.
+        const fill = (colour: string, d0: number, d1: number, y: number, h: number) => {
+          ctx.fillStyle = colour
+          ctx.fillRect(toPitch > 0 ? back + d0 : back - d1, y, d1 - d0, h)
+        }
+        fill(TREAD, 0, row, 0, H)
+        fill(TREAD_LIP, row - 0.18, row - 0.08, 0, H)
+        fill(RISER, row - 0.08, row, 0, H)
+        for (let y = SEAT_EVERY / 2; y < H; y += SEAT_EVERY) {
+          fill(rng.next() < 0.08 ? SEAT_ODD : SEATS[r % SEATS.length], row * 0.12, row * 0.62, y - 0.18, 0.36)
+          fill(SEAT_BACK, row * 0.12, row * 0.12 + 0.08, y - 0.18, 0.36)
+        }
+      }
+    }
+  }
 }
