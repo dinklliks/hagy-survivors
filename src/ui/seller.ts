@@ -89,8 +89,8 @@ export interface SellerStall {
    * starts); shown already, its cards and coins change in place.
    */
   show(view: SellerView | null): void
-  /** A digit key went down: buys that card (1 is the first), under the same delay as a press. */
-  key(digit: 1 | 2 | 3): void
+  /** A digit key went down: buys that card (1 is the first; 4, past the 3 cards, does nothing), under the same delay as a press. */
+  key(digit: 1 | 2 | 3 | 4): void
 }
 
 export interface SellerOptions {

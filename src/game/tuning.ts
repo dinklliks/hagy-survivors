@@ -1170,7 +1170,7 @@ export const XP_TOKEN_BOB_PERIOD: Ms = 1400
 
 // ---------- Offers and the choice ----------
 
-/** Cards a level-up shows. */
+/** Cards a level-up shows (`OfferTuning.count`; the shop's 4th card adds one). */
 export const OFFER_COUNT = 3
 /** Most weapons Hagy holds; past it no new weapon is offered (an evolved one keeps its slot). */
 export const MAX_WEAPONS = 4
@@ -1224,6 +1224,30 @@ export const UPGRADE_XP_PRICES: readonly number[] = [100, 180, 300, 450, 650]
 export const UPGRADE_REVIVE_PRICES: readonly number[] = [400]
 /** "Reroll": once a run, the level-up's 3 cards are rolled again. */
 export const UPGRADE_REROLL_PRICES: readonly number[] = [250]
+// The second shop (opens once every item above is at its top; upgrades.ts `secondShopOpen`). Its
+// items cost more: all of it is about 13,000 coins, some 30 wins. Tune with the coins above (9.5).
+/**
+ * "Luck": each level adds UPGRADE_LUCK_CRIT to the crit chance and UPGRADE_LUCK_CHEST steps to the
+ * chest's size weights, as a level of the luck passive does (both add up in a run).
+ */
+export const UPGRADE_LUCK_CRIT = 0.01
+export const UPGRADE_LUCK_CHEST = 1
+export const UPGRADE_LUCK_PRICES: readonly number[] = [200, 350, 550, 800, 1100]
+/** Share of the whistle's and the steam's radius added per level of "area" (multiplies with the lungs passive). */
+export const UPGRADE_AREA_STEP = 0.05
+export const UPGRADE_AREA_PRICES: readonly number[] = [150, 250, 400, 600, 850]
+/** Share of every weapon's cooldown taken off per level of "cooldown" (multiplies with hot blood). */
+export const UPGRADE_COOLDOWN_STEP = 0.04
+export const UPGRADE_COOLDOWN_PRICES: readonly number[] = [250, 400, 600, 850, 1200]
+/** Share of the "שקט" tokens' pickup radius added per level of "magnet" (the quiet magnet multiplies on top). */
+export const UPGRADE_MAGNET_STEP = 0.15
+export const UPGRADE_MAGNET_PRICES: readonly number[] = [100, 180, 300, 450, 650]
+/** "A 4th card" (one-time): every level-up deals one more card (OFFER_COUNT + 1). */
+export const UPGRADE_CARDS_PRICES: readonly number[] = [1200]
+/** "Blocks": one more block a run per level, on top of BLOCKS_PER_RUN. */
+export const UPGRADE_BLOCKS_PRICES: readonly number[] = [300, 600]
+/** "Rerolls": one more reroll a run per level, on top of the one-time reroll's. */
+export const UPGRADE_REROLLS_PRICES: readonly number[] = [300, 600]
 
 // ---------- Achievements (progress/achievements.ts) ----------
 // Each opens something: a starting weapon, a character, a hat or coins. The four that open the

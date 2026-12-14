@@ -547,7 +547,7 @@ export interface LevelUp {
    */
   show(view: LevelUpView | null): void
   /** A digit key went down: picks that card (1 is the first), under the same delay as a tap. */
-  key(digit: 1 | 2 | 3): void
+  key(digit: 1 | 2 | 3 | 4): void
 }
 
 export interface LevelUpOptions {

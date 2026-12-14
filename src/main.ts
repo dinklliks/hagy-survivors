@@ -543,13 +543,13 @@ function reroll(): void {
 
 /** A card's block button (late enough): the run blocks that card and deals another, staying on them. */
 function block(index: number): void {
-  if (index !== 0 && index !== 1 && index !== 2) return
+  if (index !== 0 && index !== 1 && index !== 2 && index !== 3) return
   loop.act({ type: 'block', index })
 }
 
-/** A card was picked (a tap or 1 / 2 / 3, late enough): the run goes on at once with it. */
+/** A card was picked (a tap or 1 / 2 / 3 / 4, late enough): the run goes on at once with it. */
 function pick(index: number): void {
-  if (index !== 0 && index !== 1 && index !== 2) return
+  if (index !== 0 && index !== 1 && index !== 2 && index !== 3) return
   loop.choose({ type: 'choose', index })
 }
 

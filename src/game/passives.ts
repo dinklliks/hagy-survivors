@@ -26,7 +26,9 @@
 //   penalty traps, the stopwatch's freeze and the rulebook's orbit) (and the stopwatch's partner:
 //   "זמן פציעות").
 //
-// Permanent upgrades (task 34) and places come in through the config, so they fold in here too.
+// Permanent upgrades (task 34) and places come in through the config, so they fold in here too:
+// the second shop's luck, area and cooldown are the config's `critChance`/`chestLuck`,
+// `areaScale` and `cooldownScale`, the base values the passives add to or multiply.
 
 import type { HagyTuning } from './hagy.ts'
 import type { RunConfig } from './run.ts'
@@ -150,7 +152,7 @@ export function passiveValue(table: readonly number[], level: number, none: numb
 export interface RunStats {
   /** Extra cards per yellow-card throw (pocket), 0 without it. */
   readonly extraCards: number
-  /** The whistle's and the steam's radius scale (lungs), 1 without it. */
+  /** The whistle's and the steam's radius scale (lungs, on top of the config's `areaScale`), 1 without either. */
   readonly areaScale: number
   /** Hagy's top-speed scale (legs), 1 without it. */
   readonly speedScale: number
@@ -158,13 +160,13 @@ export interface RunStats {
   readonly regen: number
   /** Every weapon's damage scale (sharp eye, on top of the config's `damageScale`), 1 without either. */
   readonly damageScale: number
-  /** Every weapon's cooldown scale (hot blood), 1 without it. */
+  /** Every weapon's cooldown scale (hot blood, on top of the config's `cooldownScale`), 1 without either. */
   readonly cooldownScale: number
   /** The "שקט" tokens' pickup-radius scale (the quiet magnet), 1 without it. */
   readonly pickupScale: number
   /** The chance a weapon hit is critical (hits.ts): the config's plus luck's. */
   readonly critChance: number
-  /** Steps the chest's size weights move toward the bigger sizes (luck), 0 without it (chest.ts). */
+  /** Steps the chest's size weights move toward the bigger sizes (the config's `chestLuck` plus luck's) (chest.ts). */
   readonly chestLuck: number
   /** Taken off every hit on Hagy (armour), 0 without it; a hit never goes below 1 (run.ts `hurtHagy`). */
   readonly armour: number
@@ -202,15 +204,15 @@ export function statsFor(run: {
   const { config, passives } = run
   const tuning = config.passives
   const extraCards = passiveValue(tuning.pocketCards, passiveLevel(passives, 'pocket'), 0)
-  const areaScale = passiveValue(tuning.lungsRadius, passiveLevel(passives, 'lungs'), 1)
+  const areaScale = config.areaScale * passiveValue(tuning.lungsRadius, passiveLevel(passives, 'lungs'), 1)
   const speedScale = passiveValue(tuning.legsSpeed, passiveLevel(passives, 'legs'), 1)
   const regen = passiveValue(tuning.secondWindRegen, passiveLevel(passives, 'second-wind'), 0)
   const ds = config.damageScale * passiveValue(tuning.sharpEyeDamage, passiveLevel(passives, 'sharp-eye'), 1)
-  const cs = passiveValue(tuning.hotBloodCooldown, passiveLevel(passives, 'hot-blood'), 1)
+  const cs = config.cooldownScale * passiveValue(tuning.hotBloodCooldown, passiveLevel(passives, 'hot-blood'), 1)
   const pickupScale = passiveValue(tuning.quietReachPickup, passiveLevel(passives, 'quiet-reach'), 1)
   const luck = passiveLevel(passives, 'luck')
   const critChance = config.critChance + passiveValue(tuning.luckCrit, luck, 0)
-  const chestLuck = passiveValue(tuning.luckChest, luck, 0)
+  const chestLuck = config.chestLuck + passiveValue(tuning.luckChest, luck, 0)
   const armour = passiveValue(tuning.armour, passiveLevel(passives, 'armour'), 0)
   const extra = passiveValue(tuning.amountExtra, passiveLevel(passives, 'amount'), 0)
   const durationScale = passiveValue(tuning.durationScale, passiveLevel(passives, 'duration'), 1)

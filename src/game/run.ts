@@ -196,6 +196,15 @@ export interface RunConfig {
   readonly critChance: number
   /** Every weapon's damage times this, before the passives (`statsFor`): 1, or a daily twist's. */
   readonly damageScale: number
+  /**
+   * Steps the chest's size weights move toward the bigger sizes before the luck passive's
+   * (`statsFor` adds them): 0, or the shop's luck (which adds to `critChance` too).
+   */
+  readonly chestLuck: number
+  /** The whistle's and the steam's radius times this, before the lungs passive (`statsFor`): 1, or the shop's area. */
+  readonly areaScale: number
+  /** Every weapon's cooldown times this, before the hot blood passive (`statsFor`): 1, or the shop's cooldown. */
+  readonly cooldownScale: number
   /** The rage meter when the run starts, 0..1 (`run.rage`): 0, or a daily twist's nearly full meter. */
   readonly startRage: number
   /** A daily run's day and first try (game/daily.ts `dailyConfig`); the result carries it. `null`: not a daily run. */
@@ -238,6 +247,9 @@ export const RUN_CONFIG: RunConfig = {
   revive: REVIVE_TUNING,
   critChance: CRIT_CHANCE,
   damageScale: 1,
+  chestLuck: 0,
+  areaScale: 1,
+  cooldownScale: 1,
   startRage: 0,
   daily: null,
   character: 'hagy',

@@ -1,4 +1,5 @@
-// The level-up: which 3 cards a level offers, opening the choice, and applying the card picked.
+// The level-up: which cards a level offers (3, or 4 with the shop's 4th card: `offers.count`),
+// opening the choice, and applying the card picked.
 //
 // The cards are drawn with the run's seeded generator, so a seed and the same picks replay. A
 // ready evolution (a weapon at its top level whose partner passive he holds) always gets a slot,
@@ -6,14 +7,16 @@
 // first into the merged weapon and takes the second off the list, so its slot is free.
 // The other slots go, at random, to real choices: a new weapon (under the weapon cap), a new
 // passive (under the passive cap), or the next level of something he holds (below its top level).
-// When fewer than 3 real choices are left, small rewards (fillers) fill the rest, so the cards are
-// always 3 and never repeat. While a choice is open the run advances nothing; after a pick, XP that
-// already covers the next level opens the next choice in the same step, before any time passes.
-// With a reroll left (the shop's one-time purchase: once a run), the open choice's 3 cards can be
-// rolled again by the same rules and the same generator (`rerollChoice`); the choice stays open.
-// With a block left (BLOCKS_PER_RUN a run), a weapon or passive card can be blocked (`blockOffer`):
-// that item (`weapon:<id>` / `passive:<id>`, `run.blocked`) is never offered again in the run, and
-// the card is dealt again in its place by the same rules and generator; the choice stays open.
+// When too few real choices are left, small rewards (fillers) fill the rest, so the cards are
+// always `offers.count` (FILLER_IDS has 4) and never repeat. While a choice is open the run
+// advances nothing; after a pick, XP that already covers the next level opens the next choice in
+// the same step, before any time passes.
+// With a reroll left (the shop's reroll and rerolls: that many a run), the open choice's cards can
+// be rolled again by the same rules and the same generator (`rerollChoice`); the choice stays open.
+// With a block left (BLOCKS_PER_RUN a run, plus the shop's blocks), a weapon or passive card can be
+// blocked (`blockOffer`): that item (`weapon:<id>` / `passive:<id>`, `run.blocked`) is never
+// offered again in the run, and the card is dealt again in its place by the same rules and
+// generator; the choice stays open.
 //
 // Before a pair is complete, a card whose other half he already holds says so (`pairHint`): a
 // weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
@@ -38,6 +41,8 @@ import { levelUp, vacuumXp } from './xp.ts'
 
 /** The offer numbers a run reads (`RunConfig.offers`), so places and upgrades can pass changed copies. */
 export interface OfferTuning {
+  /** Cards a level-up deals: OFFER_COUNT, one more with the shop's 4th card. */
+  readonly count: number
   /** Most weapons he holds; at it, no new weapon is offered. */
   readonly maxWeapons: number
   /** Most passives he holds; at it, no new passive is offered. */
@@ -50,13 +55,14 @@ export interface OfferTuning {
   readonly fillerRage: number
   /** Coins the coins filler adds to the run's coins (and a chest with nothing else to give). */
   readonly fillerCoins: number
-  /** Rerolls of the cards a run starts with: 0 until the shop's reroll is bought, then 1. */
+  /** Rerolls of the cards a run starts with: 0, plus the shop's reroll and rerolls. */
   readonly rerolls: number
-  /** Blocks a run starts with (`blockOffer`): each takes a weapon or passive card off for the rest of the run. */
+  /** Blocks a run starts with (`blockOffer`), plus the shop's: each takes a weapon or passive card off for the rest of the run. */
   readonly blocks: number
 }
 
 export const OFFER_TUNING: OfferTuning = {
+  count: OFFER_COUNT,
   maxWeapons: MAX_WEAPONS,
   maxPassives: MAX_PASSIVES,
   passiveLevels: PASSIVE_LEVELS,
@@ -166,15 +172,16 @@ function drawInto(run: Run, from: Offer[], to: Offer[], count: number): void {
 }
 
 /**
- * The 3 cards for a level-up, all different: ready evolutions and merges first (each gets a slot),
- * then real choices drawn at random, then fillers drawn at random for what's left. Uses the run's
- * generator.
+ * The cards for a level-up (`config.offers.count`: 3, or 4 with the shop's 4th card), all
+ * different: ready evolutions and merges first (each gets a slot), then real choices drawn at
+ * random, then fillers drawn at random for what's left. Uses the run's generator.
  */
 export function rollOffers(run: Run): Offer[] {
-  const offers = readyCards(run).slice(0, OFFER_COUNT)
-  drawInto(run, realOffers(run), offers, OFFER_COUNT - offers.length)
+  const count = run.config.offers.count
+  const offers = readyCards(run).slice(0, count)
+  drawInto(run, realOffers(run), offers, count - offers.length)
   const fillers: Offer[] = FILLER_IDS.map((id) => ({ kind: 'filler', id }))
-  drawInto(run, fillers, offers, OFFER_COUNT - offers.length)
+  drawInto(run, fillers, offers, count - offers.length)
   return offers
 }
 
@@ -327,7 +334,7 @@ export function openChoice(run: Run): boolean {
 }
 
 /**
- * Rolls the open choice's 3 cards again (`rollOffers`, the run's generator: seeded), for the same
+ * Rolls the open choice's cards again (`rollOffers`, the run's generator: seeded), for the same
  * level, uses up one of the run's rerolls and sends `reroll`. The cards may come out the same (a
  * ready evolution always keeps its slot). Returns false (and changes nothing) when no choice is
  * open or no reroll is left.

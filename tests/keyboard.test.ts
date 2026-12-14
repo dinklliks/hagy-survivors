@@ -66,10 +66,10 @@ describe('keyCommand', () => {
     expect(keyCommand('Numpad3')).toEqual({ kind: 'digit', digit: 3 })
   })
 
-  it('other keys, move keys and 4 are not commands', () => {
-    expect(keyCommand('Digit4')).toBeNull()
+  it('other keys, move keys and 5 are not commands', () => {
+    expect(keyCommand('Digit5')).toBeNull()
     expect(keyCommand('Digit0')).toBeNull()
-    expect(keyCommand('Numpad4')).toBeNull()
+    expect(keyCommand('Numpad5')).toBeNull()
     expect(keyCommand('KeyW')).toBeNull()
     expect(keyCommand('Enter')).toBeNull()
     expect(keyCommand('toString')).toBeNull()
@@ -171,12 +171,14 @@ describe('createKeyboard', () => {
       'Numpad1',
       'Numpad2',
       'Numpad3',
+      'Digit4',
+      'Numpad4',
     ]) {
       expect(isGameKey(code)).toBe(true)
     }
     expect(isGameKey('Enter')).toBe(false)
     expect(isGameKey('Space')).toBe(false)
-    expect(isGameKey('Digit4')).toBe(false)
+    expect(isGameKey('Digit5')).toBe(false)
     // Not an own property lookup trap.
     expect(isGameKey('toString')).toBe(false)
   })
@@ -259,7 +261,7 @@ describe('bindKeyboard', () => {
     expect(b.sent).toEqual([])
   })
 
-  it('1 / 2 / 3 on the top row or the numpad call onDigit; repeats are ignored', () => {
+  it('1 / 2 / 3 / 4 on the top row or the numpad call onDigit; repeats are ignored', () => {
     const b = bound()
     b.fire('keydown', 'Digit1')
     b.fire('keydown', 'Digit1', { repeat: true })
@@ -267,7 +269,7 @@ describe('bindKeyboard', () => {
     b.fire('keydown', 'Numpad3')
     b.fire('keydown', 'Digit2')
     b.fire('keydown', 'Numpad2', { repeat: true })
-    b.fire('keydown', 'Digit4')
+    b.fire('keydown', 'Digit5')
     expect(b.digits).toEqual([1, 3, 2])
     expect(b.sent).toEqual([])
   })

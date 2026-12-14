@@ -12,15 +12,38 @@
 //   as each token giving that much more, without touching the sim;
 // - revive: `revive.count`, the times a run may bring Hagy back at health 0 (game/revive.ts);
 // - reroll: `offers.rerolls`, the times a run may roll the level-up's cards again (game/offers.ts).
+// The second shop (`SECOND_SHOP_IDS`) opens once every first-shop item is at its top
+// (`secondShopOpen`). Its levels are folded whether or not it is open: a first-shop sale that closes
+// it keeps what was bought there working (and sellable).
+// - luck: `critChance` + UPGRADE_LUCK_CRIT and `chestLuck` + UPGRADE_LUCK_CHEST per level, the base
+//   values the luck passive adds to (`statsFor`);
+// - area: `areaScale` × (1 + `step` × level) (the whistle's and the steam's radius; lungs on top);
+// - cooldown: `cooldownScale` × (1 − `step` × level) (every weapon's cooldown; hot blood on top);
+// - magnet: `xp.pickupRadius` × (1 + `step` × level) (the quiet magnet on top);
+// - cards (one-time): `offers.count` + 1, a 4th level-up card;
+// - blocks, rerolls (levelled, apart from the one-time reroll): `offers.blocks` / `offers.rerolls`
+//   + 1 per level.
 // `buyUpgrade` is the pure purchase; `purchase` loads the save, buys and writes it back, and
 // changes nothing when it can't be written. Refunds are free: `sellUpgrade` takes off the top
 // bought level and gives back its full price, and `refund` saves it the way `purchase` does.
 
 import type { RunConfig } from '../game/run.ts'
 import {
+  UPGRADE_AREA_PRICES,
+  UPGRADE_AREA_STEP,
+  UPGRADE_BLOCKS_PRICES,
+  UPGRADE_CARDS_PRICES,
+  UPGRADE_COOLDOWN_PRICES,
+  UPGRADE_COOLDOWN_STEP,
   UPGRADE_HEALTH_PRICES,
   UPGRADE_HEALTH_STEP,
+  UPGRADE_LUCK_CHEST,
+  UPGRADE_LUCK_CRIT,
+  UPGRADE_LUCK_PRICES,
+  UPGRADE_MAGNET_PRICES,
+  UPGRADE_MAGNET_STEP,
   UPGRADE_REROLL_PRICES,
+  UPGRADE_REROLLS_PRICES,
   UPGRADE_REVIVE_PRICES,
   UPGRADE_SPEED_PRICES,
   UPGRADE_SPEED_STEP,
@@ -31,15 +54,33 @@ import type { KeyValueStorage } from '../storage.ts'
 import { loadSave, writeSave, type Save } from './save.ts'
 
 /** A stable key the save uses (never shown; don't rename once players have saves). */
-export type UpgradeId = 'health' | 'speed' | 'xp' | 'revive' | 'reroll'
+export type UpgradeId =
+  | 'health'
+  | 'speed'
+  | 'xp'
+  | 'revive'
+  | 'reroll'
+  | 'luck'
+  | 'area'
+  | 'cooldown'
+  | 'magnet'
+  | 'cards'
+  | 'blocks'
+  | 'rerolls'
 
-/** In the shop's order. */
-export const UPGRADE_IDS: readonly UpgradeId[] = ['health', 'speed', 'xp', 'revive', 'reroll']
+/** The first shop's items, in its order. */
+export const FIRST_SHOP_IDS: readonly UpgradeId[] = ['health', 'speed', 'xp', 'revive', 'reroll']
+
+/** The second shop's items, in its order (opened by `secondShopOpen`). */
+export const SECOND_SHOP_IDS: readonly UpgradeId[] = ['luck', 'area', 'cooldown', 'magnet', 'cards', 'blocks', 'rerolls']
+
+/** Every upgrade: the first shop's, then the second's. */
+export const UPGRADE_IDS: readonly UpgradeId[] = [...FIRST_SHOP_IDS, ...SECOND_SHOP_IDS]
 
 /** The one-time purchases: a single level, each giving a run that many uses (`step` 1 each). */
-export const ONE_TIME_UPGRADES: readonly UpgradeId[] = ['revive', 'reroll']
+export const ONE_TIME_UPGRADES: readonly UpgradeId[] = ['revive', 'reroll', 'cards']
 
-/** Whether `id` is a one-time purchase (revive, reroll) rather than a levelled upgrade. */
+/** Whether `id` is a one-time purchase (revive, reroll, the 4th card) rather than a levelled upgrade. */
 export function isOneTime(id: UpgradeId): boolean {
   return ONE_TIME_UPGRADES.includes(id)
 }
@@ -47,7 +88,11 @@ export function isOneTime(id: UpgradeId): boolean {
 export interface UpgradeDef {
   /** The price of each level, from the first; its length is the top level. */
   readonly prices: readonly number[]
-  /** What one level adds: health points (`health`), a share (`speed`, `xp`), or uses a run (`revive`, `reroll`). */
+  /**
+   * What one level adds: health points (`health`), a share (`speed`, `xp`, `area`, `magnet`; taken
+   * off for `cooldown`), luck levels (`luck`), or uses a run (`revive`, `reroll`, `blocks`,
+   * `rerolls`; one more card for `cards`).
+   */
   readonly step: number
 }
 
@@ -59,12 +104,32 @@ export const UPGRADES: UpgradeTable = {
   xp: { prices: UPGRADE_XP_PRICES, step: UPGRADE_XP_STEP },
   revive: { prices: UPGRADE_REVIVE_PRICES, step: 1 },
   reroll: { prices: UPGRADE_REROLL_PRICES, step: 1 },
+  luck: { prices: UPGRADE_LUCK_PRICES, step: 1 },
+  area: { prices: UPGRADE_AREA_PRICES, step: UPGRADE_AREA_STEP },
+  cooldown: { prices: UPGRADE_COOLDOWN_PRICES, step: UPGRADE_COOLDOWN_STEP },
+  magnet: { prices: UPGRADE_MAGNET_PRICES, step: UPGRADE_MAGNET_STEP },
+  cards: { prices: UPGRADE_CARDS_PRICES, step: 1 },
+  blocks: { prices: UPGRADE_BLOCKS_PRICES, step: 1 },
+  rerolls: { prices: UPGRADE_REROLLS_PRICES, step: 1 },
 }
 
 /** Bought levels by upgrade, 0 for none. */
 export type UpgradeLevels = Readonly<Record<UpgradeId, number>>
 
-export const NO_UPGRADES: UpgradeLevels = { health: 0, speed: 0, xp: 0, revive: 0, reroll: 0 }
+export const NO_UPGRADES: UpgradeLevels = {
+  health: 0,
+  speed: 0,
+  xp: 0,
+  revive: 0,
+  reroll: 0,
+  luck: 0,
+  area: 0,
+  cooldown: 0,
+  magnet: 0,
+  cards: 0,
+  blocks: 0,
+  rerolls: 0,
+}
 
 /** An upgrade's top level. */
 export function topUpgradeLevel(id: UpgradeId, table: UpgradeTable = UPGRADES): number {
@@ -82,7 +147,28 @@ export function upgradeLevels(save: Pick<Save, 'upgrades'>, table: UpgradeTable 
   const saved = save.upgrades
   const has = (id: UpgradeId) => Object.prototype.hasOwnProperty.call(saved, id)
   const level = (id: UpgradeId) => clampLevel(id, has(id) ? saved[id] : 0, table)
-  return { health: level('health'), speed: level('speed'), xp: level('xp'), revive: level('revive'), reroll: level('reroll') }
+  return {
+    health: level('health'),
+    speed: level('speed'),
+    xp: level('xp'),
+    revive: level('revive'),
+    reroll: level('reroll'),
+    luck: level('luck'),
+    area: level('area'),
+    cooldown: level('cooldown'),
+    magnet: level('magnet'),
+    cards: level('cards'),
+    blocks: level('blocks'),
+    rerolls: level('rerolls'),
+  }
+}
+
+/**
+ * Whether the second shop is open: every first-shop item at its top level. Selling one below its
+ * top closes it again (the second shop's levels already bought keep working: `applyUpgrades`).
+ */
+export function secondShopOpen(levels: UpgradeLevels, table: UpgradeTable = UPGRADES): boolean {
+  return FIRST_SHOP_IDS.every((id) => levels[id] >= topUpgradeLevel(id, table))
 }
 
 /** The price of the level after `level`, or `null` at the top. */
@@ -97,25 +183,47 @@ export function upgradeBonus(id: UpgradeId, level: number, table: UpgradeTable =
   return table[id].step * clampLevel(id, level, table)
 }
 
-/** `base` with the bought levels folded in (a new object; `base` is untouched). */
+/**
+ * `base` with the bought levels folded in (a new object; `base` is untouched), both shops' (the
+ * second's whether or not it is open). `base` itself when nothing is bought.
+ */
 export function applyUpgrades(base: RunConfig, levels: UpgradeLevels, table: UpgradeTable = UPGRADES): RunConfig {
+  if (UPGRADE_IDS.every((id) => upgradeBonus(id, levels[id], table) === 0)) return base
   const health = upgradeBonus('health', levels.health, table)
   const speed = 1 + upgradeBonus('speed', levels.speed, table)
   const gain = 1 + upgradeBonus('xp', levels.xp, table)
   const revives = Math.round(upgradeBonus('revive', levels.revive, table))
-  const rerolls = Math.round(upgradeBonus('reroll', levels.reroll, table))
-  if (health === 0 && speed === 1 && gain === 1 && revives === 0 && rerolls === 0) return base
+  const luck = upgradeBonus('luck', levels.luck, table)
+  const area = 1 + upgradeBonus('area', levels.area, table)
+  const cooldown = 1 - upgradeBonus('cooldown', levels.cooldown, table)
+  const magnet = 1 + upgradeBonus('magnet', levels.magnet, table)
+  const cards = Math.round(upgradeBonus('cards', levels.cards, table))
+  const blocks = Math.round(upgradeBonus('blocks', levels.blocks, table))
+  const rerolls = Math.round(upgradeBonus('reroll', levels.reroll, table) + upgradeBonus('rerolls', levels.rerolls, table))
   return {
     ...base,
     revive: revives === 0 ? base.revive : { ...base.revive, count: base.revive.count + revives },
-    offers: rerolls === 0 ? base.offers : { ...base.offers, rerolls: base.offers.rerolls + rerolls },
+    offers:
+      cards === 0 && rerolls === 0 && blocks === 0
+        ? base.offers
+        : {
+            ...base.offers,
+            count: base.offers.count + cards,
+            rerolls: base.offers.rerolls + rerolls,
+            blocks: base.offers.blocks + blocks,
+          },
     hagy: { ...base.hagy, maxHealth: base.hagy.maxHealth + health, maxSpeed: base.hagy.maxSpeed * speed },
     xp: {
       ...base.xp,
       first: base.xp.first / gain,
       earlyStep: base.xp.earlyStep / gain,
       lateStep: base.xp.lateStep / gain,
+      pickupRadius: base.xp.pickupRadius * magnet,
     },
+    critChance: base.critChance + luck * UPGRADE_LUCK_CRIT,
+    chestLuck: base.chestLuck + luck * UPGRADE_LUCK_CHEST,
+    areaScale: base.areaScale * area,
+    cooldownScale: base.cooldownScale * cooldown,
   }
 }
 

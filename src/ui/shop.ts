@@ -18,6 +18,7 @@ import { CONTENT, type UpgradeText } from '../content.ts'
 import { isTouchDevice } from '../device.ts'
 import type { Save } from '../progress/save.ts'
 import {
+  FIRST_SHOP_IDS,
   UPGRADE_IDS,
   UPGRADES,
   isOneTime,
@@ -110,7 +111,7 @@ export interface ShopOptions {
   readonly sellRefusal?: SellRefusal | null
 }
 
-/** The shop for a save: the bank and a row per upgrade, in the shop's order. */
+/** The shop for a save: the bank and a row per first-shop upgrade, in the shop's order (the second shop's page is 9.4's). */
 export function shopView(
   save: Pick<Save, 'coins' | 'upgrades'>,
   options: ShopOptions = {},
@@ -118,7 +119,7 @@ export function shopView(
   words: Readonly<Record<UpgradeId, UpgradeText>> = CONTENT.upgrades,
 ): ShopView {
   const levels = upgradeLevels(save, table)
-  const rows = UPGRADE_IDS.map((id): ShopRow => {
+  const rows = FIRST_SHOP_IDS.map((id): ShopRow => {
     const level = levels[id]
     const top = topUpgradeLevel(id, table)
     const price = nextPrice(id, level, table)
@@ -160,8 +161,8 @@ export interface Shop {
 
 const BACK_ICON = `<svg class="button-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 5.5l7 6.5-7 6.5" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" /></svg>`
 // A heart, a running shoe's wing, an open mind's spark, a heart coming back round its arrow and
-// three cards dealt again: one drawing per upgrade.
-const ICONS: Record<UpgradeId, string> = {
+// three cards dealt again: one drawing per first-shop upgrade (the second shop's come with its page).
+const ICONS: Partial<Record<UpgradeId, string>> = {
   health: `<path d="M24 40C12 31 6 25 6 17.5 6 12 10 8 15 8c4 0 7 2.4 9 5.6C26 10.4 29 8 33 8c5 0 9 4 9 9.5C42 25 36 31 24 40z" fill="#ff5a5f" stroke="#1d1d27" stroke-width="3" stroke-linejoin="round" /><path d="M13 15a4 4 0 0 1 4-3" fill="none" stroke="#fff" stroke-opacity="0.7" stroke-width="2.6" stroke-linecap="round" />`,
   speed: `<path d="M8 33h22l8-6c3-2 4 4 1 6l-4 4H10c-3 0-4-4-2-4z" fill="#ffd23f" stroke="#1d1d27" stroke-width="3" stroke-linejoin="round" /><path d="M14 20h12M10 26h10M18 14h12" stroke="#fff" stroke-width="3" stroke-linecap="round" />`,
   xp: `<circle cx="24" cy="24" r="15" fill="#6ee7c5" stroke="#1d1d27" stroke-width="3" /><path d="M24 14v20M14 24h20" stroke="#1d1d27" stroke-width="3.4" stroke-linecap="round" /><circle cx="35" cy="12" r="3" fill="#fff" />`,
@@ -194,7 +195,7 @@ function rowHtml(row: ShopRow, popped: boolean): string {
       : `<button type="button" class="shop-sell" data-id="${row.id}" aria-label="מכירה: ${escapeHtml(row.name)}, ${row.refund} מטבעות בחזרה">מכירה <span dir="ltr">+${row.refund}</span></button>`
   return `
     <li class="shop-row${popped ? ' bought' : ''}${row.price === null ? ' full' : ''}" data-id="${row.id}">
-      <span class="shop-icon" aria-hidden="true"><svg viewBox="0 0 48 48">${ICONS[row.id]}</svg></span>
+      <span class="shop-icon" aria-hidden="true"><svg viewBox="0 0 48 48">${ICONS[row.id] ?? ''}</svg></span>
       <span class="shop-body">
         <span class="shop-name-row"><span class="shop-name">${escapeHtml(row.name)}</span><span class="shop-pips" role="img" aria-label="רמה ${row.level} מתוך ${row.top}">${pips}</span></span>
         <span class="shop-text">${escapeHtml(row.text)}</span>

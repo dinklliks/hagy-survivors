@@ -17,8 +17,10 @@ import {
 import { XP_TUNING, xpToNext } from '../src/game/xp.ts'
 import { SAVE_KEY, SAVE_VERSION, emptySave, loadSave, type Save } from '../src/progress/save.ts'
 import {
+  FIRST_SHOP_IDS,
   NO_UPGRADES,
   ONE_TIME_UPGRADES,
+  SECOND_SHOP_IDS,
   UPGRADES,
   UPGRADE_IDS,
   applyUpgrades,
@@ -51,16 +53,18 @@ function stored(save: Partial<Save>): Record<string, string> {
   return { [SAVE_KEY]: JSON.stringify({ ...emptySave(), ...save }) }
 }
 
-const ALL_TOP: UpgradeLevels = { health: 5, speed: 5, xp: 5, revive: 1, reroll: 1 }
-/** The levelled upgrades (not the one-time purchases). */
-const LEVELLED = UPGRADE_IDS.filter((id) => !isOneTime(id))
+/** The first shop at its top (the second shop's items at 0). */
+const ALL_TOP: UpgradeLevels = { ...NO_UPGRADES, health: 5, speed: 5, xp: 5, revive: 1, reroll: 1 }
+/** The first shop's levelled upgrades (not the one-time purchases). */
+const LEVELLED = FIRST_SHOP_IDS.filter((id) => !isOneTime(id))
 
 describe('the upgrade table', () => {
   it('is max health, speed and XP gain, then revive and reroll, in that order, numbers from tuning.ts', () => {
-    expect(UPGRADE_IDS).toEqual(['health', 'speed', 'xp', 'revive', 'reroll'])
-    expect(ONE_TIME_UPGRADES).toEqual(['revive', 'reroll'])
+    expect(FIRST_SHOP_IDS).toEqual(['health', 'speed', 'xp', 'revive', 'reroll'])
+    expect(UPGRADE_IDS).toEqual([...FIRST_SHOP_IDS, ...SECOND_SHOP_IDS])
+    expect(ONE_TIME_UPGRADES).toEqual(['revive', 'reroll', 'cards'])
     expect(LEVELLED).toEqual(['health', 'speed', 'xp'])
-    expect(UPGRADES).toEqual({
+    expect(UPGRADES).toMatchObject({
       health: { prices: UPGRADE_HEALTH_PRICES, step: UPGRADE_HEALTH_STEP },
       speed: { prices: UPGRADE_SPEED_PRICES, step: UPGRADE_SPEED_STEP },
       xp: { prices: UPGRADE_XP_PRICES, step: UPGRADE_XP_STEP },
@@ -110,12 +114,12 @@ describe('upgradeLevels', () => {
 
   it('reads the bought levels, ignores unknown ids and caps at the top', () => {
     const save = { ...emptySave(), upgrades: { health: 2, xp: 9, revive: 1, reroll: 4, magnet: 2, toString: 3 } }
-    expect(upgradeLevels(save)).toEqual({ health: 2, speed: 0, xp: 5, revive: 1, reroll: 1 })
+    expect(upgradeLevels(save)).toEqual({ ...NO_UPGRADES, health: 2, speed: 0, xp: 5, revive: 1, reroll: 1, magnet: 2 })
   })
 
   it('a bad level reads as 0, a fractional one rounds down', () => {
     const upgrades = { health: -1, speed: Number.NaN, xp: 2.7, revive: 0.5 } as Record<string, number>
-    expect(upgradeLevels({ upgrades })).toEqual({ health: 0, speed: 0, xp: 2, revive: 0, reroll: 0 })
+    expect(upgradeLevels({ upgrades })).toEqual({ ...NO_UPGRADES, health: 0, speed: 0, xp: 2, revive: 0, reroll: 0 })
   })
 
   it('reads a save as loaded (a broken field is no levels)', () => {

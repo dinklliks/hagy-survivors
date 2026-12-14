@@ -719,15 +719,15 @@ export type InputAction =
   | { type: 'move'; vector: Vec }
   /** Let go of everything (pause, level-up cards): stop moving. */
   | { type: 'releaseAll' }
-  /** Pick one of the 3 level-up cards, by its place (0, 1 or 2). */
-  | { type: 'choose'; index: 0 | 1 | 2 }
-  /** Roll the open level-up's 3 cards again (only with a reroll left this run; offers.ts `rerollChoice`). */
+  /** Pick one of the level-up cards, by its place (0 to 2, or 3 with the shop's 4th card). */
+  | { type: 'choose'; index: 0 | 1 | 2 | 3 }
+  /** Roll the open level-up's cards again (only with a reroll left this run; offers.ts `rerollChoice`). */
   | { type: 'reroll' }
   /**
    * Block card `index` of the open level-up (a weapon or passive card, with a block left this run;
    * offers.ts `blockOffer`): its item is never offered again and a new card takes its place.
    */
-  | { type: 'block'; index: 0 | 1 | 2 }
+  | { type: 'block'; index: 0 | 1 | 2 | 3 }
   /** Close the open chest's reel (chest.ts `closeChest`): the run goes on, or a level-up reached meanwhile opens. */
   | { type: 'closeChest' }
   /**

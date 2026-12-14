@@ -9,7 +9,7 @@ import {
   UPGRADE_XP_PRICES,
 } from '../src/game/tuning.ts'
 import { emptySave } from '../src/progress/save.ts'
-import { UPGRADE_IDS, type UpgradeTable } from '../src/progress/upgrades.ts'
+import { FIRST_SHOP_IDS, UPGRADE_IDS, type UpgradeTable } from '../src/progress/upgrades.ts'
 import { bonusLabel, refusalNote, shopView } from '../src/ui/shop.ts'
 
 /** Strips the LTR isolates around the number, for readable expectations. */
@@ -23,6 +23,13 @@ const TABLE: UpgradeTable = {
   xp: { prices: [50], step: 0.06 },
   revive: { prices: [40], step: 1 },
   reroll: { prices: [30, 60], step: 1 },
+  luck: { prices: [70], step: 1 },
+  area: { prices: [70], step: 0.05 },
+  cooldown: { prices: [70], step: 0.04 },
+  magnet: { prices: [70], step: 0.15 },
+  cards: { prices: [70], step: 1 },
+  blocks: { prices: [70], step: 1 },
+  rerolls: { prices: [70], step: 1 },
 }
 
 describe('the upgrade words', () => {
@@ -58,7 +65,7 @@ describe('shopView', () => {
     expect(view.bank).toBe(70)
     expect(view.bought).toBeNull()
     expect(view.note).toBeNull()
-    expect(view.rows.map((r) => r.id)).toEqual(UPGRADE_IDS)
+    expect(view.rows.map((r) => r.id)).toEqual(FIRST_SHOP_IDS)
     const [health, speed, xp, revive, reroll] = view.rows
     expect(health).toMatchObject({ level: 0, top: 5, now: null, price: UPGRADE_HEALTH_PRICES[0] })
     expect(plain(health.next)).toBe(`+${UPGRADE_HEALTH_STEP} ${CONTENT.upgrades.health.unit}`)

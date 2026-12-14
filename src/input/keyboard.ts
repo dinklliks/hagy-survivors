@@ -1,5 +1,5 @@
 // Keyboard input for laptops: WASD or arrows to walk (the only sim input), Esc to pause, and
-// 1 / 2 / 3 (top row or numpad) to pick a level-up card. Esc and the digits aren't sim input:
+// 1 / 2 / 3 / 4 (top row or numpad) to pick a level-up card. Esc and the digits aren't sim input:
 // `bindKeyboard` hands them to main through `onPause` and `onDigit`.
 // Keys are read by `code` (the physical key), so a Hebrew layout works the same.
 // `createKeyboard` turns move-key events into actions (no DOM); `bindKeyboard` feeds it from the window.
@@ -21,14 +21,19 @@ const MOVE_KEYS: Readonly<Record<string, Vec>> = {
 
 const PAUSE_KEY = 'Escape'
 
-/** The card keys: the top row's and the numpad's 1, 2 and 3. */
-const DIGIT_KEYS: Readonly<Record<string, 1 | 2 | 3>> = {
+/** A card key's number (1 is the first card; 4 only picks with the shop's 4th card). */
+export type CardDigit = 1 | 2 | 3 | 4
+
+/** The card keys: the top row's and the numpad's 1, 2, 3 and 4 (the shop's 4th card). */
+const DIGIT_KEYS: Readonly<Record<string, CardDigit>> = {
   Digit1: 1,
   Digit2: 2,
   Digit3: 3,
+  Digit4: 4,
   Numpad1: 1,
   Numpad2: 2,
   Numpad3: 3,
+  Numpad4: 4,
 }
 
 /** The parts of a keyboard event this module reads. */
@@ -54,7 +59,7 @@ function isMoveKey(code: string): boolean {
 }
 
 /** A key main handles itself (not sim input): Esc pauses, a digit picks a card. */
-export type KeyCommand = { kind: 'pause' } | { kind: 'digit'; digit: 1 | 2 | 3 }
+export type KeyCommand = { kind: 'pause' } | { kind: 'digit'; digit: CardDigit }
 
 /** The command for a key, or `null` for a move key or a key that isn't the game's. */
 export function keyCommand(code: string): KeyCommand | null {
@@ -140,7 +145,7 @@ export interface KeyHandlers {
   /** Esc went down (main pauses, or resumes from the pause screen). */
   onPause?: () => void
   /** 1, 2 or 3 went down, top row or numpad (main picks that card, if the cards are up). */
-  onDigit?: (digit: 1 | 2 | 3) => void
+  onDigit?: (digit: CardDigit) => void
 }
 
 export interface BoundKeyboard {
