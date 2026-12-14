@@ -23,12 +23,19 @@
 // - cards (one-time): `offers.count` + 1, a 4th level-up card;
 // - blocks, rerolls (levelled, apart from the one-time reroll): `offers.blocks` / `offers.rerolls`
 //   + 1 per level.
+// Both shops together are capped (`shopTotals`): `applyUpgrades` keeps the effective damage (the
+// damage scale ÷ the cooldown scale; no item scales damage, so it is 1 ÷ the cooldown scale) within
+// SHOP_DAMAGE_CAP and the max health within SHOP_HEALTH_CAP times the base's, by clamping the
+// cooldown scale and the health added. The real tables stay inside both; the clamp guards retuning.
 // `buyUpgrade` is the pure purchase; `purchase` loads the save, buys and writes it back, and
 // changes nothing when it can't be written. Refunds are free: `sellUpgrade` takes off the top
 // bought level and gives back its full price, and `refund` saves it the way `purchase` does.
 
 import type { RunConfig } from '../game/run.ts'
 import {
+  HAGY_MAX_HEALTH,
+  SHOP_DAMAGE_CAP,
+  SHOP_HEALTH_CAP,
   UPGRADE_AREA_PRICES,
   UPGRADE_AREA_STEP,
   UPGRADE_BLOCKS_PRICES,
@@ -183,19 +190,45 @@ export function upgradeBonus(id: UpgradeId, level: number, table: UpgradeTable =
   return table[id].step * clampLevel(id, level, table)
 }
 
+/** What both shops' levels give in all, before the cap (1 for none). */
+export interface ShopTotals {
+  /** Effective damage: the shops' damage scale (1: no item scales damage) ÷ their cooldown scale. */
+  readonly damage: number
+  /** Max health with the shops' health added, as a share of the health without it. */
+  readonly health: number
+}
+
+/**
+ * Both shops' damage and health totals for `levels`, uncapped (`applyUpgrades` clamps them to
+ * SHOP_DAMAGE_CAP and SHOP_HEALTH_CAP). The health share is taken on `baseHealth`.
+ */
+export function shopTotals(
+  levels: UpgradeLevels,
+  table: UpgradeTable = UPGRADES,
+  baseHealth: number = HAGY_MAX_HEALTH,
+): ShopTotals {
+  const cooldown = 1 - upgradeBonus('cooldown', levels.cooldown, table)
+  return {
+    damage: cooldown > 0 ? 1 / cooldown : Infinity,
+    health: (baseHealth + upgradeBonus('health', levels.health, table)) / baseHealth,
+  }
+}
+
 /**
  * `base` with the bought levels folded in (a new object; `base` is untouched), both shops' (the
- * second's whether or not it is open). `base` itself when nothing is bought.
+ * second's whether or not it is open). `base` itself when nothing is bought. The cooldown scale is
+ * clamped so the effective damage stays within SHOP_DAMAGE_CAP, and the health added so the max
+ * health stays within SHOP_HEALTH_CAP times `base`'s (`shopTotals`).
  */
 export function applyUpgrades(base: RunConfig, levels: UpgradeLevels, table: UpgradeTable = UPGRADES): RunConfig {
   if (UPGRADE_IDS.every((id) => upgradeBonus(id, levels[id], table) === 0)) return base
-  const health = upgradeBonus('health', levels.health, table)
+  const health = Math.min(upgradeBonus('health', levels.health, table), (SHOP_HEALTH_CAP - 1) * base.hagy.maxHealth)
   const speed = 1 + upgradeBonus('speed', levels.speed, table)
   const gain = 1 + upgradeBonus('xp', levels.xp, table)
   const revives = Math.round(upgradeBonus('revive', levels.revive, table))
   const luck = upgradeBonus('luck', levels.luck, table)
   const area = 1 + upgradeBonus('area', levels.area, table)
-  const cooldown = 1 - upgradeBonus('cooldown', levels.cooldown, table)
+  const cooldown = Math.max(1 - upgradeBonus('cooldown', levels.cooldown, table), 1 / SHOP_DAMAGE_CAP)
   const magnet = 1 + upgradeBonus('magnet', levels.magnet, table)
   const cards = Math.round(upgradeBonus('cards', levels.cards, table))
   const blocks = Math.round(upgradeBonus('blocks', levels.blocks, table))

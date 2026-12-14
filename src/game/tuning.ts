@@ -1248,6 +1248,13 @@ export const UPGRADE_CARDS_PRICES: readonly number[] = [1200]
 export const UPGRADE_BLOCKS_PRICES: readonly number[] = [300, 600]
 /** "Rerolls": one more reroll a run per level, on top of the one-time reroll's. */
 export const UPGRADE_REROLLS_PRICES: readonly number[] = [300, 600]
+// The cap on both shops together (upgrades.ts `shopTotals`, clamped in `applyUpgrades`): the shops'
+// permanent bonuses only, not the passives picked in a run. Both full today give 1.25× effective
+// damage (cooldown 5) and 1.5× health (health 5 on HAGY_MAX_HEALTH), inside both.
+/** Most effective damage the shops give: the damage scale ÷ the cooldown scale (no shop item scales damage). */
+export const SHOP_DAMAGE_CAP = 2.5
+/** Most max health the shops give, as a share of the health without them. */
+export const SHOP_HEALTH_CAP = 2
 
 // ---------- Achievements (progress/achievements.ts) ----------
 // Each opens something: a starting weapon, a character, a hat or coins. The four that open the
