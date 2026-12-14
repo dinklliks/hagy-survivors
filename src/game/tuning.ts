@@ -654,6 +654,23 @@ export const SHRINE_DISTANCE = 6
 /** Hagy touches it once his centre is within his body's radius plus this of its foot, in metres. */
 export const SHRINE_REACH = 0.6
 
+// ---------- The wandering seller ----------
+// Once a run, at about 4:00 (right after a boss fight going on then), a seller stands near Hagy
+// (seller.ts). Walking into him holds the run: he sells cards for the coins the run has earned.
+
+/** He appears from this run time on, as soon as no boss is up or announced, in ms. */
+export const SELLER_AT: Ms = 240_000
+/** He leaves after standing this long (run time), in ms, or at once when a boss fight starts. */
+export const SELLER_STAY: Ms = 40_000
+/** He appears this far from Hagy, in metres. */
+export const SELLER_DISTANCE = 6
+/** Hagy walks into him once his centre is within his body's radius plus this of the seller's feet, in metres. */
+export const SELLER_REACH = 0.6
+/** Cards on his stall: drawn from the real level-up choices, the health card filling what's left. */
+export const SELLER_CARDS = 3
+/** His prices, in coins: a new weapon or passive, the next level of one Hagy holds, the health card. */
+export const SELLER_PRICES = { new: 40, level: 25, health: 15 } as const
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.
@@ -1635,6 +1652,7 @@ export const SOUND_LIMITS = {
   chest: 1,
   reel: 1,
   jackpot: 1,
+  seller: 1,
 } as const satisfies Readonly<Record<string, number>>
 /**
  * A sound asked for while its clip is still loading plays late, but only this late; after that

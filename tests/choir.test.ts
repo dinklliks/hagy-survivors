@@ -15,6 +15,7 @@ import { kindIndex, liveCount, spawnEnemy } from '../src/game/enemies.ts'
 import { HAGY_TUNING } from '../src/game/hagy.ts'
 import { placeHagi } from '../src/game/pickups.ts'
 import { FULL_LIMITS, RUN_CONFIG, createRun, runDigest, step, type Run, type RunConfig } from '../src/game/run.ts'
+import { NO_SELLER } from '../src/game/seller.ts'
 import { CROWD_TUNING } from '../src/game/spawner.ts'
 import {
   BOSS_WARNING,
@@ -66,6 +67,8 @@ function config(over: Partial<RunConfig> = {}): RunConfig {
     crowd: { ...CROWD_TUNING, waves: [] },
     bosses: soon(),
     startWeapons: [],
+    // No wandering seller: these tests jump the clock past 4:00 and count every event.
+    seller: NO_SELLER,
     ...over,
   }
 }

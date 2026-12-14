@@ -1,9 +1,9 @@
 // The screens over the street: start, pause, the 3-2-1 countdown before a paused run goes on, and
 // the result when a run is over. One layer holds them all and shows the one the loop's status (and
 // the run's result) calls for (`screenFor`, pure for tests). Buttons only call back; main.ts wires
-// them to the loop. `screenFor` also says when the level-up cards or a chest's reel show, but they
-// are their own layers (ui/level-up.ts, ui/chest-reel.ts, under the HUD); here those screens show
-// nothing. The result has two forms:
+// them to the loop. `screenFor` also says when the level-up cards, a chest's reel or the seller's
+// stall show, but they are their own layers (ui/level-up.ts, ui/chest-reel.ts, ui/seller.ts, under
+// the HUD); here those screens show nothing. The result has two forms:
 // a loss (a red card, the place's "הרחוב ניצח") and a win over the place's final boss (a golden card in a burst
 // of rays, confetti, "חאגאי ניצח!" or the played character's name), with the same time / level /
 // silenced tiles and "עוד פעם" (`resultView`, in the words of the place the run was in; the
@@ -42,6 +42,7 @@ import { CONTENT, type CharactersContent, type LevelWords, type PlaceText } from
 import { isTouchDevice } from '../device.ts'
 import type { CharacterId } from '../game/characters.ts'
 import { DAILY_FIRST_BONUS, RESULT_TAP_DELAY } from '../game/tuning.ts'
+import type { SellerState } from '../game/seller.ts'
 import type { Choice, OpenChest, PlaceId, RunResult } from '../game/types.ts'
 import type { LoopStatus } from '../loop.ts'
 import { ACHIEVEMENTS, type AchievementId } from '../progress/achievements.ts'
@@ -63,20 +64,24 @@ export type Screen =
   | { kind: 'levelUp'; choice: Choice }
   /** The open chest's reel (drawn by ui/chest-reel.ts, not by this layer). */
   | { kind: 'chest'; chest: OpenChest }
+  /** The wandering seller's open stall (drawn by ui/seller.ts, not by this layer). */
+  | { kind: 'seller'; seller: SellerState }
   | { kind: 'none' }
 
 /**
- * The screen to show for the loop's status, the run's result, its open choice and its open chest:
- * stopped → the result if the run is over, otherwise start (before the first run); paused → pause
- * (also when the pause came from the cards or the reel; resuming brings them back); the countdown →
- * its number; choosing → the open chest's reel, or else the level-up cards for the open choice
- * (the run never has both: the cards wait for the chest); running → nothing.
+ * The screen to show for the loop's status, the run's result, its open choice, its open chest and
+ * the seller (game/seller.ts): stopped → the result if the run is over, otherwise start (before
+ * the first run); paused → pause (also when the pause came from the cards, the reel or the stall;
+ * resuming brings them back); the countdown → its number; choosing → the open chest's reel, or else
+ * the seller's stall while it is open, or else the level-up cards for the open choice (the run
+ * never has two: the cards wait for the chest and the stall); running → nothing.
  */
 export function screenFor(
   status: LoopStatus,
   result: RunResult | null = null,
   choice: Choice | null = null,
   chest: OpenChest | null = null,
+  seller: SellerState | null = null,
 ): Screen {
   switch (status.kind) {
     case 'stopped':
@@ -87,6 +92,7 @@ export function screenFor(
       return { kind: 'countdown', count: status.count }
     case 'choosing':
       if (chest !== null) return { kind: 'chest', chest }
+      if (seller !== null && seller.phase === 'open') return { kind: 'seller', seller }
       return choice !== null ? { kind: 'levelUp', choice } : { kind: 'none' }
     case 'running':
       return { kind: 'none' }

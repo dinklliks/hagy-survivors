@@ -699,6 +699,16 @@ export interface OpenChest {
   readonly rewards: readonly ChestReward[]
 }
 
+/**
+ * A card on the wandering seller's stall (game/seller.ts): a level-up card (a weapon or passive,
+ * new or its next level, or the health filler) and its price in coins; `bought` once Hagy bought it.
+ */
+export interface SellerCard {
+  readonly offer: Offer
+  readonly price: number
+  bought: boolean
+}
+
 // ---------- Input ----------
 
 /** What the player did since the last step, in order. */
@@ -718,6 +728,13 @@ export type InputAction =
   | { type: 'block'; index: 0 | 1 | 2 }
   /** Close the open chest's reel (chest.ts `closeChest`): the run goes on, or a level-up reached meanwhile opens. */
   | { type: 'closeChest' }
+  /**
+   * Buy card `index` of the wandering seller's open stall (game/seller.ts `buyFromSeller`): only
+   * with the coins for it, and while it is still offered; the stall stays open.
+   */
+  | { type: 'buy'; index: 0 | 1 | 2 }
+  /** Walk on from the seller's stall (game/seller.ts `leaveSeller`): he leaves, and the run goes on (or a level-up reached meanwhile opens). */
+  | { type: 'leaveSeller' }
 
 export type StepInput = readonly InputAction[]
 
@@ -759,6 +776,8 @@ export interface RunResult {
   readonly daily: DailyRun | null
   /** The place's level it was played at (`RunConfig.placeLevel`): 0, the base, for extra time and the daily. */
   readonly placeLevel: number
+  /** Coins spent at the wandering seller (game/seller.ts); the run's pay is that much less (progress/pay.ts `coinsFor`). */
+  readonly spent: number
 }
 
 // ---------- Events ----------
@@ -913,6 +932,20 @@ export type GameEvent =
    * pays (with its reel, opened where he stands). A loss meanwhile sends none.
    */
   | { type: 'shrineEnd'; x: number; y: number }
+  /**
+   * The wandering seller (game/seller.ts) appeared at (`x`, `y`): he stands there for `stay` ms of
+   * run time. Once a run at most.
+   */
+  | { type: 'sellerArrive'; x: number; y: number; stay: Ms }
+  /**
+   * Hagy walked into the seller: the run holds on his stall (`run.seller`, phase `open`, the same
+   * `cards`) until a `leaveSeller`.
+   */
+  | { type: 'sellerOpen'; cards: readonly SellerCard[] }
+  /** Card `index` of the seller's stall was bought for `price` coins (given at once); the stall stays open. */
+  | { type: 'sellerBuy'; index: number; offer: Offer; price: number }
+  /** The seller left from (`x`, `y`): Hagy walked on from his stall, his time ran out, or a boss fight began. */
+  | { type: 'sellerLeave'; x: number; y: number }
   /**
    * Hagy opened a chest that lay at (`x`, `y`): it held `size` rewards, all already given, in
    * order (`rewards`); `jackpot` for the biggest size (its coins are added too). Sent after what

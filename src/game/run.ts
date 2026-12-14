@@ -11,13 +11,16 @@
 // (bus.ts). From 1:00 a few new shouters are elite (events.ts, its own stream): tougher, and each
 // leaves a small chest (1 reward, no hold) where it falls. Once a run, between 3:00 and 6:00, the
 // VAR shrine appears near him (events.ts): touched, it doubles the crowd's spawns for 30 s, and
-// surviving that opens a chest with its reel where he stands. At health 0
+// surviving that opens a chest with its reel where he stands. At about 4:00 the wandering seller
+// stands near him for 40 s (seller.ts): walking into him holds the run on his stall, where cards
+// are bought with the coins the run has earned (`run.spent`, taken off its pay). At health 0
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
 // Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
 // advances nothing; a `reroll` (once a run, bought in the shop) rolls the 3 cards again, and a
 // `block` (BLOCKS_PER_RUN a run) takes a weapon or passive card off for the run and deals another. A chest
-// opened with its reel holds the run the same way (chest.ts) until a `closeChest`. With
+// opened with its reel holds the run the same way (chest.ts) until a `closeChest`, and the
+// seller's stall until a `leaveSeller` (a `buy` keeps it open). With
 // "נשימה שנייה" his health creeps back as run time advances (`stats.regen`), never past max health
 // and with no event.
 
@@ -56,6 +59,16 @@ import {
   type ShrineTuning,
 } from './events.ts'
 import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
+import {
+  SELLER_TUNING,
+  buyFromSeller,
+  createSeller,
+  leaveSeller,
+  sellerOpen,
+  stepSeller,
+  type SellerState,
+  type SellerTuning,
+} from './seller.ts'
 import { clearHits, createHitsEvent, type StepHits } from './hits.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
 import { LOOT_TUNING, createLoot, stepLoot, type Loot, type LootTuning } from './loot.ts'
@@ -199,6 +212,8 @@ export interface RunConfig {
   readonly elites: EliteTuning
   /** The VAR shrine (events.ts): when it may come, how long its doubled crowd lasts, where it stands. */
   readonly shrine: ShrineTuning
+  /** The wandering seller (seller.ts): when he comes, how long he stays, his cards and prices. */
+  readonly seller: SellerTuning
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -227,6 +242,7 @@ export const RUN_CONFIG: RunConfig = {
   placeLevel: 0,
   elites: ELITE_TUNING,
   shrine: SHRINE_TUNING,
+  seller: SELLER_TUNING,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -251,13 +267,15 @@ export interface Run extends LevelProgress {
    */
   readonly crowdRng: Rng
   /**
-   * The events' own stream (`seed ^ EVENT_SEED_MIX`, events.ts: the shrine's time and angle when
-   * the run is created, then the elites' draws), so the events never shift the crowd, the cards or
-   * the chests.
+   * The events' own stream (`seed ^ EVENT_SEED_MIX`, events.ts: the shrine's time and angle and the
+   * seller's angle when the run is created, then the elites' draws and the seller's cards), so the
+   * events never shift the crowd, the cards or the chests.
    */
   readonly eventRng: Rng
   /** The VAR shrine (events.ts): its time, where it stands, the doubled crowd's time left. */
   readonly shrine: ShrineState
+  /** The wandering seller (seller.ts): where he stands, his stay left, his stall's cards. */
+  readonly seller: SellerState
   readonly hagy: Hagy
   /** The shouters (fixed-size pool, ENEMY_POOL_SIZE slots). */
   readonly enemies: EnemyPool
@@ -303,6 +321,8 @@ export interface Run extends LevelProgress {
   coins: number
   /** Chests opened so far (chest.ts `openChest`). */
   chestsOpened: number
+  /** Coins spent at the seller so far (seller.ts); the run's pay is that much less when it ends. */
+  spent: number
   /** This step's kills, refilled every step and sent as the `kills` event when any fell. */
   readonly stepKills: KillsEvent
   /**
@@ -374,6 +394,8 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
   const eventRng = createRng((seed ^ EVENT_SEED_MIX) >>> 0)
   // The shrine's draws come first, so the elites' (one a spawn) never move them.
   const shrine = createShrine(eventRng, config.shrine)
+  // Then the seller's (his angle), also before any elite's.
+  const seller = createSeller(eventRng)
   return {
     seed,
     config,
@@ -381,6 +403,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     crowdRng: createRng((seed ^ CROWD_SEED_MIX) >>> 0),
     eventRng,
     shrine,
+    seller,
     hagy: createHagy(stats.hagy),
     enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
     grid: createGrid(ENEMY_POOL_SIZE),
@@ -403,6 +426,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     bossesBeaten: 0,
     coins: 0,
     chestsOpened: 0,
+    spent: 0,
     stepKills: createKillsEvent(),
     stepHits: createHitsEvent(createRng((seed ^ CRIT_SEED_MIX) >>> 0), stats.critChance),
     stepXp: { type: 'xp', amount: 0 },
@@ -450,6 +474,10 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
  * While a chest's reel is open (`run.chest`) the run holds the same way (`held`). A `closeChest`
  * closes it and opens a level-up reached meanwhile; a `choose`, `reroll` or `block` after it in
  * the same step doesn't count, so neither touches cards the player hasn't seen.
+ *
+ * While the seller's stall is open (`run.seller`, seller.ts) the run holds too. A `buy` buys one of
+ * its cards (one a step); a `leaveSeller` sends him away and opens a level-up reached meanwhile,
+ * and like `closeChest` nothing after it in the same step picks, deals or buys.
  */
 export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): readonly GameEvent[] {
   run.events.length = 0
@@ -466,6 +494,10 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
       if (!picked && !dealt && !closed) dealt = blockOffer(run, action.index)
     } else if (action.type === 'closeChest') {
       if (!closed) closed = closeChest(run)
+    } else if (action.type === 'buy') {
+      if (!picked && !dealt && !closed) dealt = buyFromSeller(run, action.index)
+    } else if (action.type === 'leaveSeller') {
+      if (!closed) closed = leaveSeller(run)
     } else {
       applyAction(run, action)
     }
@@ -520,8 +552,10 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     stepLoot(run)
     // The VAR shrine: it appears, is touched, counts down, and pays its chest (with its reel).
     stepShrine(run, ms)
+    // The wandering seller: he appears, stays a while, and walked into, opens his stall (it holds).
+    stepSeller(run, ms)
     pickUpXp(run, ms)
-    // A level-up or a chest's reel freezes the street right there: the rest of the step waits.
+    // A level-up, a chest's reel or the seller's stall freezes the street right there: the rest of the step waits.
     if (!held(run)) hurtHagy(run, ms)
   }
   return run.events
@@ -529,10 +563,10 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
 
 /**
  * Whether the run is held, advancing nothing until the player acts: a level-up's cards are open
- * (`run.choice`) or a chest's reel is (`run.chest`).
+ * (`run.choice`), a chest's reel is (`run.chest`) or the seller's stall is (seller.ts).
  */
 export function held(run: Run): boolean {
-  return run.choice !== null || run.chest !== null
+  return run.choice !== null || run.chest !== null || sellerOpen(run)
 }
 
 /**
@@ -671,10 +705,11 @@ export function runResult(run: Run, won: boolean): RunResult {
     weapons: run.weapons.map((w) => shownId(w, run.config.weapons)),
     daily: run.config.daily,
     placeLevel: run.config.placeLevel,
+    spent: run.spent,
   }
 }
 
-/** Applies a `move` or `releaseAll` (a `choose`, `reroll`, `block` or `closeChest` goes through `step`, which allows one per step). */
+/** Applies a `move` or `releaseAll` (a `choose`, `reroll`, `block`, `closeChest`, `buy` or `leaveSeller` goes through `step`, which allows one per step). */
 function applyAction(run: Run, action: InputAction): void {
   switch (action.type) {
     case 'move': {
@@ -693,6 +728,8 @@ function applyAction(run: Run, action: InputAction): void {
     case 'reroll':
     case 'block':
     case 'closeChest':
+    case 'buy':
+    case 'leaveSeller':
       break
   }
 }
@@ -733,6 +770,9 @@ export function runDigest(run: Run): string {
   parts.push(e.fallCount, e.eliteFalls)
   const sh = run.shrine
   parts.push('|', sh.phase, sh.at, sh.angle, sh.x, sh.y, sh.left)
+  const se = run.seller
+  parts.push('|', se.phase, se.angle, se.x, se.y, se.left, run.spent)
+  for (const c of se.cards) parts.push(offerKey(c.offer), c.price, c.bought ? 1 : 0)
   parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
   for (const w of run.weapons) {
     parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)

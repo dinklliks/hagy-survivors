@@ -463,6 +463,31 @@ function jackpot() {
   writeWav('jackpot.wav', normalize(fade(forPhones(out), 0.002, 0.2), 0.8))
 }
 
+// ---------- seller: the wandering seller's bell ----------
+
+/**
+ * A shop-door bell and a few coins: two quick high bell strikes a major third apart (E6 then C6),
+ * the second ringing on, over a short jingle of small metallic pings falling into a pile. Lighter
+ * and shorter than the chest's brass, so it reads as a shop, not a reward.
+ */
+function seller() {
+  const random = rng(311)
+  const length = sec(0.75)
+  const out = new Float64Array(length)
+  // The bell: each strike two slightly detuned copies, a warmer ring.
+  bell(out, 0, 1318.5 * 0.999, 0.12, 0.8, random())
+  bell(out, 0, 1318.5 * 1.001, 0.12, 0.8, random())
+  bell(out, 0.11, 1046.5 * 0.999, 0.3, 0.85, random())
+  bell(out, 0.11, 1046.5 * 1.001, 0.3, 0.85, random())
+  // The coins: short, bright, uneven pings, closer together as they settle.
+  let at = 0.2
+  for (let k = 0; k < 7; k++) {
+    bell(out, at, 3200 + random() * 1600, 0.025, 0.3 - k * 0.025, random())
+    at += 0.05 - k * 0.004 + random() * 0.015
+  }
+  writeWav('seller.wav', normalize(fade(forPhones(out), 0.002, 0.12), 0.7))
+}
+
 // ---------- chant-loop: the crowd chanting "חאגאי" ----------
 
 /** Vowel formants (F1, F2, F3 in Hz, with their weights). */
@@ -591,3 +616,4 @@ eat()
 chest()
 reel()
 jackpot()
+seller()

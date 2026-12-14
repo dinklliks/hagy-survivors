@@ -3,7 +3,7 @@
 // "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
 // (on the ground, so it never covers a shouter), the shouters, the place's objects (the street's
 // bin, kiosk and chairs, the hall's tables, speakers and balloons, the base's and the beach's own: stamped from their sheets in
-// sprites.ts, each shadow then each body, culled by its own kind's box), the VAR shrine (a screen on a stand), the megaphone people's shout cones (over the crowd, so none hides in
+// sprites.ts, each shadow then each body, culled by its own kind's box), the VAR shrine (a screen on a stand), the wandering seller (a pushcart under a striped umbrella), the megaphone people's shout cones (over the crowd, so none hides in
 // it), the crowd flying into the final boss as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
@@ -779,6 +779,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
       drawShrine(ctx, camera, run, still)
+      drawSeller(ctx, camera, run, still)
       drawFlags(ctx, camera, run, still, true)
       drawTraps(ctx, camera, run, still, true)
       drawShouts(ctx, camera, run)
@@ -2789,5 +2790,127 @@ function drawShrine(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, cal
     ctx.font = SHRINE_FONT.replace('{px}', (sh * 0.5).toFixed(1))
     ctx.fillText(SHRINE_WORD, gx, sy + sh / 2)
   }
+  ctx.restore()
+}
+
+// ---------- The wandering seller ----------
+
+/** The seller's cart and umbrella (sizes in metres). */
+const SELLER_CART_WIDTH = 1.7
+const SELLER_CART_HEIGHT = 0.75
+const SELLER_CART_LIFT = 0.3
+const SELLER_WHEEL = 0.22
+const SELLER_POLE = 2.3
+const SELLER_SHADE_WIDTH = 2.4
+const SELLER_SHADE_HEIGHT = 0.55
+const SELLER_INK = '#1d1d27'
+const SELLER_WOOD = '#c9844a'
+const SELLER_WOOD_DARK = '#8a5530'
+const SELLER_STRIPES = ['#ff4b4b', '#f4f2ea'] as const
+const SELLER_GLOW = '255, 210, 63'
+const SELLER_COIN = '#ffd23f'
+/** The ground glow's pulse and the sign's bob, in ms. */
+const SELLER_PULSE = 1000
+/** Off-view slack round his feet, in metres (the umbrella's half width and its height). */
+const SELLER_REACH_X = 1.3
+const SELLER_REACH_Y = 3
+
+/**
+ * The wandering seller (game/seller.ts) while he stands or his stall is open: a pulsing gold glow
+ * on the ground, a wooden pushcart on two wheels with a stack of coins on it, and a red-and-white
+ * striped umbrella on a pole. In the last quarter of his stay (the last 10 s) the glow blinks,
+ * so the player sees he is about to go. Calm (reduced motion): no pulse, no blink.
+ * Not drawn before he comes or once he is gone. Nothing kept between frames.
+ */
+function drawSeller(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const seller = run.seller
+  if (seller.phase !== 'standing' && seller.phase !== 'open') return
+  const view = viewRect(camera)
+  const wx = seller.x
+  const wy = seller.y
+  if (wx + SELLER_REACH_X < view.minX || wx - SELLER_REACH_X > view.maxX) return
+  if (wy + 0.5 < view.minY || wy - SELLER_REACH_Y > view.maxY) return
+  const scale = camera.scale
+  const gx = camera.column.x + camera.column.width / 2 + (wx - camera.centre.x) * scale
+  const gy = camera.column.y + camera.column.height / 2 + (wy - camera.centre.y) * scale
+  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin((run.elapsed / SELLER_PULSE) * Math.PI * 2)
+  const leaving = seller.phase === 'standing' && seller.left < run.config.seller.stay / 4
+  const shown = !leaving || calm || Math.floor(run.elapsed / (SELLER_PULSE / 2)) % 2 === 0
+  ctx.save()
+  // The ground glow.
+  if (shown) {
+    const gr = (1 + 0.25 * pulse) * scale
+    const gradient = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr)
+    gradient.addColorStop(0, `rgba(${SELLER_GLOW}, ${0.4 + 0.2 * pulse})`)
+    gradient.addColorStop(1, `rgba(${SELLER_GLOW}, 0)`)
+    ctx.fillStyle = gradient
+    ctx.beginPath()
+    ctx.ellipse(gx, gy, gr, gr * 0.45, 0, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  const ink = Math.max(1.5, 0.04 * scale)
+  ctx.lineWidth = ink
+  ctx.strokeStyle = SELLER_INK
+  ctx.lineJoin = 'round'
+  // The pole, behind the cart.
+  const poleTop = gy - SELLER_POLE * scale
+  ctx.beginPath()
+  ctx.moveTo(gx, gy - SELLER_CART_LIFT * scale)
+  ctx.lineTo(gx, poleTop)
+  ctx.stroke()
+  // The cart: a wooden box on two wheels.
+  const cw = SELLER_CART_WIDTH * scale
+  const ch = SELLER_CART_HEIGHT * scale
+  const cx = gx - cw / 2
+  const cy = gy - (SELLER_CART_LIFT + SELLER_CART_HEIGHT) * scale
+  ctx.fillStyle = SELLER_WOOD
+  ctx.beginPath()
+  ctx.rect(cx, cy, cw, ch)
+  ctx.fill()
+  ctx.stroke()
+  ctx.strokeStyle = SELLER_WOOD_DARK
+  ctx.lineWidth = ink * 0.7
+  ctx.beginPath()
+  ctx.moveTo(cx + ink, cy + ch / 2)
+  ctx.lineTo(cx + cw - ink, cy + ch / 2)
+  ctx.stroke()
+  ctx.strokeStyle = SELLER_INK
+  ctx.lineWidth = ink
+  const wr = SELLER_WHEEL * scale
+  for (const side of [-1, 1]) {
+    ctx.fillStyle = '#3a3d4a'
+    ctx.beginPath()
+    ctx.arc(gx + side * cw * 0.32, gy - wr, wr, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  // A stack of coins on the cart.
+  const coinW = 0.44 * scale
+  const coinH = 0.11 * scale
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = SELLER_COIN
+    ctx.beginPath()
+    ctx.ellipse(gx - cw * 0.18, cy - coinH * (0.6 + k * 1.1), coinW / 2, coinH, 0, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.stroke()
+  }
+  // The umbrella: a striped dome over the pole.
+  const sw = SELLER_SHADE_WIDTH * scale
+  const sh = SELLER_SHADE_HEIGHT * scale
+  const stripes = 6
+  for (let k = 0; k < stripes; k++) {
+    const a0 = Math.PI + (k / stripes) * Math.PI
+    const a1 = Math.PI + ((k + 1) / stripes) * Math.PI
+    ctx.fillStyle = SELLER_STRIPES[k % 2]
+    ctx.beginPath()
+    ctx.moveTo(gx, poleTop + sh * 0.35)
+    ctx.ellipse(gx, poleTop + sh * 0.35, sw / 2, sh, 0, a0, a1)
+    ctx.closePath()
+    ctx.fill()
+  }
+  ctx.beginPath()
+  ctx.ellipse(gx, poleTop + sh * 0.35, sw / 2, sh, 0, Math.PI, Math.PI * 2)
+  ctx.closePath()
+  ctx.stroke()
   ctx.restore()
 }

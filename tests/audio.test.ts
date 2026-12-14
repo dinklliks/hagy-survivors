@@ -65,6 +65,7 @@ const ONE_SHOTS: readonly OneShotSlot[] = [
   'chest',
   'reel',
   'jackpot',
+  'seller',
 ]
 
 describe('mute setting', () => {
@@ -167,6 +168,7 @@ describe('slotsForStep', () => {
     chests: 0,
     daily: null,
     placeLevel: 0,
+    spent: 0,
     weapons: ['card'],
   })
 
@@ -193,6 +195,7 @@ describe('slotsForStep', () => {
       [{ type: 'chest', size: 1, rewards: [{ kind: 'weapon', id: 'card', level: 3 }], jackpot: false, x: 1, y: 2, reel: false }, 'chest'],
       [{ type: 'reroll', level: 2, offers: [] }, 'level-up'],
       [{ type: 'revive', health: 50, cleared: 4, radius: 3 }, 'rage'],
+      [{ type: 'sellerArrive', x: 1, y: 2, stay: 40_000 }, 'seller'],
     ]
     for (const [event, slot] of cases) expect(slotsForStep([event])).toEqual([slot])
     // Every one-shot slot has an event that sounds it, but the jackpot (main plays it as the reel lands).
@@ -302,12 +305,13 @@ describe('slots', () => {
       chest: 'chest',
       reel: 'reel',
       jackpot: 'jackpot',
+      seller: 'seller',
       chant: 'chant-loop',
     })
     for (const name of Object.values(SLOT_GENERIC)) expect(name).not.toBeNull()
   })
 
-  it('bundles the 5 copied and 11 synthesized sounds, each once and each used by a slot', () => {
+  it('bundles the 5 copied and 12 synthesized sounds, each once and each used by a slot', () => {
     expect([...GENERIC_SOUNDS].sort()).toEqual(
       [
         // Copied from chagai3.
@@ -328,9 +332,10 @@ describe('slots', () => {
         'xp',
         'reel',
         'jackpot',
+        'seller',
       ].sort(),
     )
-    expect(GENERIC_SOUNDS).toHaveLength(16)
+    expect(GENERIC_SOUNDS).toHaveLength(17)
     expect(new Set(GENERIC_SOUNDS).size).toBe(GENERIC_SOUNDS.length)
     const used = new Set(Object.values(SLOT_GENERIC))
     for (const name of GENERIC_SOUNDS) expect(used).toContain(name)

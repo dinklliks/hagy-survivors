@@ -15,6 +15,10 @@
 // the cards of a level-up reached meanwhile follow it. Landing on the jackpot plays its fanfare
 // and freezes the run (FREEZE_JACKPOT, none under reduced motion). A chest without its reel puts
 // up its gold banner for its first reward instead, a level or an evolution (a longer, larger one).
+// The wandering seller arriving (`sellerArrive`) puts up a gold banner; walking into him
+// (`sellerOpen`) holds the run (`loop.offer()`) under his stall (ui/seller.ts): a card pressed
+// buys it (`loop.act`, then `buy`; `sellerBuy` shows the stall again with fewer coins), and
+// "ממשיכים בדרך" sends `leaveSeller` (`loop.choose`), so the run goes on (or a level-up's cards open).
 // A heal (`heal`: food, the health filler, a chest) flashes the health bar and floats its
 // "+25 <food>" sign. Beating The Choir ends the run with
 // `runOver` like a loss, and the result screen shows its win form. Either way, right then and only
@@ -71,6 +75,7 @@ import { isFinal, liveCount } from './game/enemies.ts'
 import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
+import { sellerCardState, sellerMoney } from './game/seller.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { PLACE_IDS, extraConfig, placeConfig } from './game/places.ts'
 import { withLevel } from './game/levels.ts'
@@ -135,6 +140,7 @@ import {
 import { createRotateOverlay } from './ui/rotate.ts'
 import { chestReelView, createChestReel, type ChestReelView } from './ui/chest-reel.ts'
 import { createLevelUp, levelUpView, type LevelUpView } from './ui/level-up.ts'
+import { createSeller, sellerView, type SellerView } from './ui/seller.ts'
 import { charactersView, createCharacters } from './ui/characters.ts'
 import { createPlaces, placesView } from './ui/places.ts'
 import { createDaily, dailyView } from './ui/daily.ts'
@@ -239,6 +245,9 @@ const loop = createLoop(
         if (event.reel) openChest(event)
         else showChestBanner(event.rewards[0])
       }
+      else if (event.type === 'sellerArrive') showSellerBanner()
+      else if (event.type === 'sellerOpen') openStall()
+      else if (event.type === 'sellerBuy') showStall()
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
   },
@@ -271,7 +280,13 @@ const scene = createScene({
   bossPhoto: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null,
 })
 const controls = createTouchControls(loop.input, () => canvas.camera())
-const keyboard = bindKeyboard(loop.input, { onPause: togglePause, onDigit: (digit) => levelUp.key(digit) })
+const keyboard = bindKeyboard(loop.input, {
+  onPause: togglePause,
+  onDigit: (digit) => {
+    levelUp.key(digit)
+    stall.key(digit)
+  },
+})
 const hud = createHud({ onPause: () => loop.pause(), onMute: toggleMute })
 const screens = createScreens({
   onStart: openPlaces,
@@ -301,6 +316,7 @@ const daily = createDaily({ onPlay: startDaily, onClose: closeDaily })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
 const characters = createCharacters({ onPick: pickCharacterFor, onClose: closeCharacters }, facePhoto)
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll, onBlock: block })
+const stall = createSeller({ onBuy: buyFromStall, onLeave: leaveStall })
 const chestReel = createChestReel(
   { onClose: closeChest, onLand: landChest },
   { reducedMotion: () => reducedMotion.matches },
@@ -312,6 +328,7 @@ app.append(
   canvas.el,
   controls.el,
   levelUp.el,
+  stall.el,
   chestReel.el,
   hud.el,
   ...(debug !== null ? [debug.el] : []),
@@ -437,10 +454,11 @@ function onStatus(status: LoopStatus): void {
   }
   if (status.kind === 'running') resendMove()
   if (status.kind === 'stopped') startAfterglow()
-  const screen = screenFor(status, run.result, run.choice, run.chest)
+  const screen = screenFor(status, run.result, run.choice, run.chest, run.seller)
   if (reloadDue && betweenRuns(screen.kind)) location.reload()
   screens.show(screen)
   levelUp.show(screen.kind === 'levelUp' ? cardsView(screen.choice) : null)
+  stall.show(screen.kind === 'seller' ? stallView() : null)
   chestReel.setShown(screen.kind === 'chest')
   hud.setVisible(status.kind !== 'stopped')
   hud.setPausable(status.kind === 'running' || status.kind === 'countdown' || status.kind === 'choosing')
@@ -539,6 +557,40 @@ function landChest(view: ChestReelView): void {
 /** The reel's result was tapped (late enough): the run goes on, or the cards of a level-up reached meanwhile open. */
 function closeChest(): void {
   loop.choose({ type: 'closeChest' })
+}
+
+/** The seller arrived: a gold banner says so. */
+function showSellerBanner(): void {
+  hud.banner({ tone: 'chest', small: CONTENT.seller.title, big: CONTENT.seller.arrive }, run.elapsed, CHEST_BANNER)
+}
+
+/** The seller's stall as it stands now: its cards, which can be bought, and the coins he takes. */
+function stallView(): SellerView {
+  const cards = run.seller.cards
+  const states = cards.map((_, k) => sellerCardState(run, k) ?? 'gone')
+  return sellerView(cards, states, sellerMoney(run), run.config, CONTENT.cards, (o) => pairHint(run, o))
+}
+
+/** Hagy walked into the seller: the run holds still under his stall, the stick forgotten as for the cards. */
+function openStall(): void {
+  loop.offer()
+  controls.clear()
+}
+
+/** A card was bought (`sellerBuy`): the stall shows it bought, and the coins left. */
+function showStall(): void {
+  if (run.seller.phase === 'open') stall.show(stallView())
+}
+
+/** A stall card was pressed (late enough, one that can be bought): the run buys it, staying on the stall. */
+function buyFromStall(index: number): void {
+  if (index !== 0 && index !== 1 && index !== 2) return
+  loop.act({ type: 'buy', index })
+}
+
+/** "ממשיכים בדרך" (late enough): the seller leaves and the run goes on, or a level-up's cards open. */
+function leaveStall(): void {
+  loop.choose({ type: 'leaveSeller' })
 }
 
 /**
@@ -879,7 +931,7 @@ function acceptUpdate(): void {
 
 /** The new version is in charge: load it now if between runs, otherwise when the run is over. */
 function reloadBetweenRuns(): void {
-  if (betweenRuns(screenFor(loop.status(), run.result, run.choice, run.chest).kind)) location.reload()
+  if (betweenRuns(screenFor(loop.status(), run.result, run.choice, run.chest, run.seller).kind)) location.reload()
   else reloadDue = true
 }
 

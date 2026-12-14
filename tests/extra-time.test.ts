@@ -73,6 +73,7 @@ const EXTRA_LOSS: RunResult = {
   chests: 0,
   daily: null,
   placeLevel: 0,
+  spent: 0,
   weapons: ['card'],
 }
 

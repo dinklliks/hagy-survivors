@@ -1,8 +1,8 @@
 /* Page defences for a full-screen game on a phone, then the game canvas (render/canvas.ts), the
    touch stick (ui/controls.ts), the HUD (ui/hud.ts), the screens (ui/screens.ts), the level-up
-   cards (ui/level-up.ts), the chest's reel (ui/chest-reel.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
+   cards (ui/level-up.ts), the chest's reel (ui/chest-reel.ts), the seller's stall (ui/seller.ts), the shop (ui/shop.ts), the settings and the iPhone install steps (ui/settings.ts,
    ui/install.ts) and the rotate overlay (ui/rotate.ts).
-   Stacking: touch pad 10, level-up cards and the chest's reel 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker and daily panel 36, rotate 100 (over everything). */
+   Stacking: touch pad 10, level-up cards, the chest's reel and the seller's stall 15, HUD 20, screens 30, shop, places, settings and install steps 35, starting-weapon picker and daily panel 36, rotate 100 (over everything). */
 
 :root {
   --ink: #1d1d27;
@@ -2405,6 +2405,102 @@ body {
   from {
     opacity: 0;
   }
+}
+
+/* ---------- The wandering seller's stall ---------- */
+/* The run holds still on the seller's stall (ui/seller.ts). The layer is the level-up cards'
+   (`.level-up`, `.lu-*`: same place, size, entrance and tap delay), with a coin in the title, the
+   coins he takes now and a small note under it, and on each card its price as a tag straddling
+   its top inline-end corner (like the block tag, so the card keeps its full width at 320 px). A
+   card that can't be bought now is dimmed: short of coins (the price in red), bought or no longer
+   offered (a word on its top inline-start corner). "ממשיכים בדרך" is the reroll's pill. */
+
+.sl-coin {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.lu-title .sl-coin {
+  width: 0.9em;
+  height: 0.9em;
+  filter: drop-shadow(0 2px 0 var(--ink));
+}
+
+.sl-money {
+  color: var(--yellow);
+  font-variant-numeric: tabular-nums;
+  opacity: 1;
+}
+
+.sl-note {
+  margin: 0;
+  font-size: 12px;
+  font-size: clamp(12px, 3.6cqw, 14px);
+  font-weight: 700;
+  line-height: 1.3;
+  opacity: 0.7;
+}
+
+.sl-price {
+  position: absolute;
+  top: -11px;
+  inset-inline-end: -6px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 9px 0 7px;
+  border: 2px solid var(--yellow);
+  border-radius: 999px;
+  background: #2b2130;
+  color: var(--yellow);
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 3px 0 rgb(0 0 0 / 0.45);
+}
+
+.sl-tag {
+  position: absolute;
+  top: -11px;
+  inset-inline-start: 14px;
+  height: 24px;
+  box-sizing: border-box;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #2b2130;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 900;
+  line-height: 24px;
+  box-shadow: 0 2px 0 rgb(0 0 0 / 0.45);
+}
+
+.sl-tag[hidden] {
+  display: none;
+}
+
+.sl-card[data-state='short'],
+.sl-card[data-state='bought'],
+.sl-card[data-state='gone'] {
+  filter: saturate(0.35) brightness(0.75);
+  cursor: default;
+}
+
+.sl-card[data-state='short'] .sl-price {
+  color: #ff8a8a;
+}
+
+.sl-card[data-state='bought'] .sl-price {
+  text-decoration: line-through;
+}
+
+.sl-card[aria-disabled='true']:active {
+  translate: none;
 }
 
 /* ---------- The chest's reel ---------- */

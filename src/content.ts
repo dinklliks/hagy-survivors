@@ -154,6 +154,27 @@ export interface ChestWords {
 }
 
 /**
+ * The wandering seller's words (game/seller.ts): the banner when he arrives and his stall
+ * (ui/seller.ts). Short: one line each on a 320 px phone; `{n}` is a number.
+ */
+export interface SellerWords {
+  /** The banner's small line when he arrives, and the stall's title, such as "המוכר הנודד". */
+  readonly title: string
+  /** The banner's big line when he arrives: walk into him to buy. */
+  readonly arrive: string
+  /** The coins he takes now, `{n}` the number: "מטבעות מהריצה: {n}". */
+  readonly money: string
+  /** Under it: what is bought comes off the run's pay. */
+  readonly note: string
+  /** On a card already bought. */
+  readonly bought: string
+  /** On a card no longer offered (a new item past the caps). */
+  readonly gone: string
+  /** The button that walks on (he leaves). */
+  readonly leave: string
+}
+
+/**
  * A shop upgrade's words. The shop adds the numbers from tuning.ts: "+20 <unit>" now, and what
  * the next level brings. Short: the name on one line and the text on two on a 320 px phone.
  */
@@ -241,7 +262,7 @@ export interface Content {
    * `hurt: 'hagy-ouch.m4a'`. Empty until a person agrees to a clip. One-shot slots: `hit` (shouters
    * silenced), `hurt` (Hagy hit), `xp` (tokens picked up), `level-up`, `evolve`, `whistle` (a new
    * wave), `rage` (Hagy Mode, the "חאגאי!"), `hagi` (a "חגי" bubble), `boss-warning`, `win`, `lose`,
-   * `break` (a street object broken), `eat` (Hagy eats food), `chest` (a chest opened without its reel), `reel` (a chest's reel spinning, about 2.5 s, ticks slowing to a stop), `jackpot` (the reel landing on the biggest size). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
+   * `break` (a street object broken), `eat` (Hagy eats food), `chest` (a chest opened without its reel), `reel` (a chest's reel spinning, about 2.5 s, ticks slowing to a stop), `jackpot` (the reel landing on the biggest size), `seller` (the wandering seller arrives, or a card is bought from him). And `chant`: the crowd's chant, played as a loop under the run, so its end must meet its start.
    * Keep the one-shots short (hits and XP come many times a second). A slot left out, or a clip
    * that is missing or won't play, uses the generic sound (or stays silent if the slot has none).
    */
@@ -274,6 +295,8 @@ export interface Content {
   foods: Record<FoodLook, string>
   /** The chest's banner words (`ChestWords`). */
   chest: ChestWords
+  /** The wandering seller's banner and stall (`SellerWords`). */
+  seller: SellerWords
   /** The shop's permanent upgrades, by id (progress/upgrades.ts). */
   upgrades: Record<UpgradeId, UpgradeText>
   /** The achievements, by id (progress/achievements.ts); each opens a starting weapon. */
@@ -395,6 +418,15 @@ export const CONTENT: Content = {
     jackpot: 'ג׳קפוט!',
     health: 'חיים',
     tap: 'הקישו להמשיך',
+  },
+  seller: {
+    title: 'המוכר הנודד',
+    arrive: 'לכו אליו לקנות!',
+    money: 'מטבעות מהריצה: {n}',
+    note: 'מה שקונים יורד מהתשלום בסוף',
+    bought: 'נקנה',
+    gone: 'אין מקום',
+    leave: 'ממשיכים בדרך',
   },
   upgrades: {
     health: { name: 'לב חזק', text: 'יותר חיים בתחילת כל ריצה', unit: 'חיים' },

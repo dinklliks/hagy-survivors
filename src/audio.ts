@@ -52,6 +52,7 @@ export type GenericSound =
   | 'chest'
   | 'reel'
   | 'jackpot'
+  | 'seller'
 
 export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'whistle-short',
@@ -70,6 +71,7 @@ export const GENERIC_SOUNDS: readonly GenericSound[] = [
   'chest',
   'reel',
   'jackpot',
+  'seller',
 ]
 
 /** A moment in the game that makes a sound once (`play`). */
@@ -109,6 +111,8 @@ export type OneShotSlot =
   | 'reel'
   /** The reel landed on the jackpot (main.ts plays it, not an event). */
   | 'jackpot'
+  /** The wandering seller arrived (his bell), or a card was bought from him. */
+  | 'seller'
 
 /** The sounds that loop (`setChant`): the crowd's "חאגאי" chant. */
 export type LoopSlot = 'chant'
@@ -138,6 +142,7 @@ export const SLOT_GENERIC: Readonly<Record<SoundSlot, GenericSound | null>> = {
   chest: 'chest',
   reel: 'reel',
   jackpot: 'jackpot',
+  seller: 'seller',
   chant: 'chant-loop',
 }
 
@@ -232,7 +237,8 @@ const MOVE_SLOT: Readonly<Record<BossMoveId, OneShotSlot>> = {
  * it lands on the biggest size), one without it `chest`, and the heal it gives is silent under it; a reroll
  * and a block sound like a level-up, cards dealt again; a revive bursts like Hagy Mode; the hits list is
  * silent, its step sounds through `kills`; a boss's move sounds by its kind (`MOVE_SLOT`), and its
- * weak moment opening is the referee's short whistle).
+ * weak moment opening is the referee's short whistle; the seller's arrival and a purchase from him
+ * ring his bell, `seller`, and his stall opening and his leaving are silent).
  */
 function slotFor(event: GameEvent): OneShotSlot | null {
   switch (event.type) {
@@ -270,6 +276,9 @@ function slotFor(event: GameEvent): OneShotSlot | null {
       return MOVE_SLOT[event.move]
     case 'bossExposed':
       return 'whistle'
+    case 'sellerArrive':
+    case 'sellerBuy':
+      return 'seller'
     case 'rageEnd':
     case 'hagiEnd':
     case 'bossDown':
@@ -277,6 +286,8 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'hits':
     case 'shrineStart':
     case 'shrineEnd':
+    case 'sellerOpen':
+    case 'sellerLeave':
       return null
   }
 }
