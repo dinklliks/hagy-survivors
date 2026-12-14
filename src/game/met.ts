@@ -20,7 +20,7 @@ import type {
   ShouterKindId,
   WeaponId,
 } from './types.ts'
-import { MERGED_IDS, MERGES, WEAPON_IDS } from './weapons.ts'
+import { MERGED_IDS, MERGES, SECRET, WEAPON_IDS } from './weapons.ts'
 
 export const shouterMet = (place: PlaceId, kind: ShouterKindId): string => `shouter:${place}:${kind}`
 export const weaponMet = (id: WeaponId): string => `weapon:${id}`
@@ -32,7 +32,8 @@ export const characterMet = (id: CharacterId): string => `character:${id}`
 
 /**
  * What `run` met, as ids, in a fixed order: the crowd's kinds spawned (in the kinds table's order),
- * the weapons held (`WEAPON_IDS` order), their evolved forms (by their weapon's order), the merges
+ * the weapons held (`WEAPON_IDS` order), their evolved forms (by their weapon's order), the secret
+ * form (weapons.ts `SECRET`; its evolved form is met too, as it was made from it), the merges
  * (`MERGED_IDS` order), the foods eaten (`FOOD_LOOKS` order), the bosses that came (the kinds
  * table's order; a boss's static things are neither), then the character. Each id once.
  */
@@ -51,9 +52,11 @@ export function runMet(run: Pick<Run, 'config' | 'enemies' | 'weapons' | 'foodsE
   const held = new Set<WeaponId>()
   const evolved = new Set<WeaponId>()
   const merged = new Set<MergedWeaponId>()
+  let secret = false
   for (const w of weapons) {
     held.add(w.id)
     if (w.evolved) evolved.add(w.id)
+    if (w.secret === true && w.id === SECRET.weapon) secret = true
     if (w.merged !== undefined) {
       const second = MERGES[w.merged.id].second
       held.add(second)
@@ -66,6 +69,7 @@ export function runMet(run: Pick<Run, 'config' | 'enemies' | 'weapons' | 'foodsE
     const form = config.weapons[id].evolved
     if (evolved.has(id) && form !== null) met.push(evolutionMet(form))
   }
+  if (secret) met.push(evolutionMet(SECRET.evolved))
   for (const id of MERGED_IDS) if (merged.has(id)) met.push(mergeMet(id))
 
   for (let f = 0; f < FOOD_LOOKS.length; f++) if (foodsEaten[f] === 1) met.push(foodMet(FOOD_LOOKS[f]))

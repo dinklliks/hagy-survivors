@@ -1184,6 +1184,20 @@ export const ALL_ANGLES_WIDTH = 0.8
 /** One sweep's time, in ms. */
 export const ALL_ANGLES_SWEEP: Ms = 700
 /**
+ * "VAR אינסופי", the secret evolution ("VAR מכל הזוויות" + duration at its top level, weapons.ts
+ * `SECRET`): ENDLESS_VAR_LINES beams evenly round Hagy that never stop turning, ENDLESS_VAR_TURN
+ * rad/s one way, as long and wide as "VAR מכל הזוויות". A shouter in reach is hit once each time a
+ * beam reaches it: with 3 beams, one full turn in ~2.4 s, every ~0.8 s (~40 a second, about twice
+ * "VAR מכל הזוויות"). "Amount" adds beams (more hits), the cooldown upgrades turn it faster.
+ */
+export const ENDLESS_VAR_DAMAGE = 32
+export const ENDLESS_VAR_LINES = 3
+/** rad/s the beams turn at (one full turn in 2.4 s). */
+export const ENDLESS_VAR_TURN = (Math.PI * 2) / 2.4
+export const ENDLESS_VAR_LENGTH = 8.5
+/** Each beam's width as a hit, in metres. */
+export const ENDLESS_VAR_WIDTH = 0.8
+/**
  * "קו נבדל" (offside flag + armour): two lines crossing at the spot ahead (each OFFSIDE_ANGLE / 2
  * off the plain line, so they cross square), each the top flag level's length times
  * OFFSIDE_LENGTH_SCALE, hurting OFFSIDE_DAMAGE a touch tick. Its life and cooldown are the top

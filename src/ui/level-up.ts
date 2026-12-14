@@ -42,8 +42,11 @@ export function pickAllowed(shownAt: Ms, pressedAt: Ms, delay: Ms = LEVEL_UP_TAP
 /** A card's colour family: yellow weapons, mint passives, a glowing red evolution (or merge), plain fillers. */
 export type CardTone = 'weapon' | 'passive' | 'evolve' | 'filler'
 
-/** Which drawing a card shows (the weapon, passive, evolved or merged form or filler it gives). */
-export type CardIcon = WeaponId | PassiveId | EvolvedWeaponId | MergedWeaponId | FillerId
+/**
+ * Which drawing a card shows (the weapon, passive, evolved or merged form or filler it gives;
+ * `mystery`, a question mark, for the secret evolution's card, which gives nothing away).
+ */
+export type CardIcon = WeaponId | PassiveId | EvolvedWeaponId | MergedWeaponId | FillerId | 'mystery'
 
 /** Everything one card shows. */
 export interface CardView {
@@ -139,6 +142,11 @@ export function cardView(
       }
     }
     case 'evolve': {
+      // The secret evolution: "???", no picture of it and no hint; its name shows once picked.
+      if (offer.secret === true) {
+        const words = text.secret
+        return { key, tone: 'evolve', icon: 'mystery', badge: BADGES.evolve, name: words.name, text: words.text, pips: null, hint: null, blockable }
+      }
       // A weapon with no evolved form yet is never offered one; if it were, its own card stands in.
       const evolved = config.weapons[offer.id].evolved
       const words = evolved === null ? text.weapons[offer.id] : text.evolved[evolved]
@@ -340,6 +348,29 @@ const BASE_ICONS: Record<Exclude<CardIcon, MergedWeaponId>, string> = {
     <rect x="15.5" y="19.5" width="17" height="10" rx="1.5" fill="#b68cff" />
     <text x="24" y="27.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>
     ${spark(40, 38, 4.5)}`,
+  // "VAR אינסופי": the review monitor with three beams round it in a gold ring, turning arrows
+  // between them.
+  'endless-var': `
+    <circle cx="24" cy="24" r="21" fill="rgb(190 150 255 / 0.22)" stroke="#ffd23f" stroke-width="2" stroke-dasharray="3 3" />
+    <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity="0.75">
+      <path d="M39.97 29.81A17 17 0 0 1 32.5 38.72" />
+      <path d="M10.98 34.93A17 17 0 0 1 7 24" />
+      <path d="M21.05 7.26A17 17 0 0 1 32.5 9.28" />
+    </g>
+    <path d="M24 24L45 24M24 24L13.5 42.2M24 24L13.5 5.8" stroke="#f6f0ff" stroke-width="3" stroke-linecap="round" />
+    <path d="M24 24L45 24M24 24L13.5 42.2M24 24L13.5 5.8" stroke="#b68cff" stroke-width="1.4" stroke-linecap="round" />
+    <circle cx="44" cy="24" r="2.6" fill="#ffd23f" />
+    <circle cx="14" cy="41.4" r="2.6" fill="#ffd23f" />
+    <circle cx="14" cy="6.6" r="2.6" fill="#ffd23f" />
+    <rect x="12" y="16" width="24" height="17" rx="3" fill="#2b2f45" stroke="${INK}" stroke-width="2.4" />
+    <rect x="15.5" y="19.5" width="17" height="10" rx="1.5" fill="#b68cff" />
+    <text x="24" y="27.6" text-anchor="middle" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900" fill="#fff">VAR</text>`,
+  // The secret evolution's card: a big question mark in a dashed gold ring.
+  mystery: `
+    <circle cx="24" cy="24" r="20" fill="rgb(255 75 75 / 0.18)" stroke="#ffd23f" stroke-width="2.4" stroke-dasharray="4 3" />
+    <text x="24" y="34" text-anchor="middle" font-family="system-ui, sans-serif" font-size="30" font-weight="900" fill="#fff" stroke="${INK}" stroke-width="2.4" paint-order="stroke">?</text>
+    ${spark(40, 9, 5)}
+    ${spark(9, 39, 4)}`,
   // The linesman's flag up (red and yellow squares) over a white chalk line.
   flag: `
     <path d="M3 40h42" stroke="rgb(0 0 0 / 0.35)" stroke-width="6" stroke-linecap="round" />

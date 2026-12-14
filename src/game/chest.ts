@@ -7,7 +7,8 @@
 // level is checked each time), in this order:
 //
 // 1. a ready evolution (the first of `readyEvolutions`, in the order he got the weapons; no draw),
-//    applied through `applyOffer` like the card, so the weapon is used at once and `evolve` is sent;
+//    applied through `applyOffer` like the card, so the weapon is used at once and `evolve` is sent
+//    (the secret one, weapons.ts `SECRET`, too: the reel names it, as it is already made);
 //    with none, a ready merge (the first of `readyMerges`; no draw), the same way, sending `merge`;
 // 2. otherwise one level on something he holds that isn't full and isn't blocked: a weapon below
 //    its top level and not evolved, or a passive below its top level, picked with one draw from
@@ -29,7 +30,7 @@ import { statsFor } from './passives.ts'
 import type { Run } from './run.ts'
 import { CHEST_FIRST_SIZE, CHEST_JACKPOT_COINS, CHEST_LUCK_SHIFT, CHEST_SIZES, CHEST_WEIGHTS } from './tuning.ts'
 import type { ChestReward } from './types.ts'
-import { topLevel } from './weapons.ts'
+import { SECRET, topLevel } from './weapons.ts'
 
 /** The chest's numbers a run reads (`RunConfig.chest`), so the save and later luck can pass changed copies. */
 export interface ChestTuning {
@@ -87,6 +88,7 @@ export function chestLevels(run: Run): ChestLevel[] {
 export function chestReward(run: Run): ChestReward {
   const ready = readyCards(run)[0]
   if (ready !== undefined && ready.kind === 'evolve') {
+    if (ready.secret === true) return { kind: 'evolve', weapon: ready.id, evolved: SECRET.evolved }
     const evolved = run.config.weapons[ready.id].evolved
     if (evolved !== null) return { kind: 'evolve', weapon: ready.id, evolved }
   }
@@ -130,7 +132,7 @@ export function chestSize(run: Run): number {
 function giveReward(run: Run, reward: ChestReward): void {
   switch (reward.kind) {
     case 'evolve':
-      applyOffer(run, { kind: 'evolve', id: reward.weapon })
+      applyOffer(run, reward.evolved === SECRET.evolved ? { kind: 'evolve', id: reward.weapon, secret: true } : { kind: 'evolve', id: reward.weapon })
       run.stats = statsFor(run)
       break
     case 'merge':

@@ -22,6 +22,11 @@
 // weapon's card when he holds its partner passive, a passive's card when he holds a weapon (not yet
 // evolved) that it is the partner of, an evolution's card when its evolved form merges with an
 // evolved weapon he holds.
+//
+// The secret evolution (weapons.ts `SECRET`: "VAR מכל הזוויות" with duration at its top level →
+// "VAR אינסופי") is offered like an evolution, always with a slot, but as an evolve card whose name
+// is "???" (`secret` on the offer); no pair hint ever points at it, and the weapon it makes merges
+// no further.
 
 import { PASSIVE_IDS, givePassive, passiveLevel, statsFor } from './passives.ts'
 import type { Run } from './run.ts'
@@ -36,7 +41,7 @@ import {
   PASSIVE_LEVELS,
 } from './tuning.ts'
 import type { EvolvedWeaponId, FillerId, MergedWeaponId, Offer, PassiveId, WeaponId } from './types.ts'
-import { MERGED_IDS, MERGES, WEAPON_IDS, giveWeapon, holdsWeapon, topLevel } from './weapons.ts'
+import { MERGED_IDS, MERGES, SECRET, WEAPON_IDS, giveWeapon, holdsWeapon, topLevel, type OwnedWeapon } from './weapons.ts'
 import { levelUp, vacuumXp } from './xp.ts'
 
 /** The offer numbers a run reads (`RunConfig.offers`), so places and upgrades can pass changed copies. */
@@ -83,6 +88,7 @@ export function offerKey(offer: Offer): string {
     case 'passive':
       return `${offer.kind}:${offer.id}:${offer.level}`
     case 'evolve':
+      return offer.secret === true ? `evolve:${offer.id}:secret` : `evolve:${offer.id}`
     case 'merge':
     case 'filler':
       return `${offer.kind}:${offer.id}`
@@ -98,13 +104,33 @@ export function blockId(offer: Offer): string | null {
 }
 
 /**
- * Evolutions ready now, in the order he got the weapons: top level, not evolved, partner held. A
- * weapon with no evolution yet (`partner` or `evolved` null) is never ready.
+ * Whether `weapon` is ready for the secret evolution (`SECRET`): its weapon, evolved, neither
+ * merged nor already turned, with the partner passive at its top level.
+ */
+export function secretReady(run: Pick<Run, 'config' | 'passives'>, weapon: OwnedWeapon): boolean {
+  return (
+    weapon.id === SECRET.weapon &&
+    weapon.evolved &&
+    weapon.merged === undefined &&
+    weapon.secret !== true &&
+    run.config.weapons[weapon.id].evolved !== null &&
+    passiveLevel(run.passives, SECRET.partner) >= run.config.offers.passiveLevels
+  )
+}
+
+/**
+ * Evolutions ready now, in the order he got the weapons: top level, not evolved, partner held; or,
+ * for an evolved one, the secret evolution (`secretReady`, a `secret` offer). A weapon with no
+ * evolution yet (`partner` or `evolved` null) is never ready.
  */
 export function readyEvolutions(run: Run): Offer[] {
   const ready: Offer[] = []
   for (const weapon of run.weapons) {
     const def = run.config.weapons[weapon.id]
+    if (secretReady(run, weapon)) {
+      ready.push({ kind: 'evolve', id: weapon.id, secret: true })
+      continue
+    }
     if (weapon.evolved || weapon.level < topLevel(def)) continue
     if (def.partner === null || def.evolved === null) continue
     if (passiveLevel(run.passives, def.partner) > 0) ready.push({ kind: 'evolve', id: weapon.id })
@@ -114,7 +140,7 @@ export function readyEvolutions(run: Run): Offer[] {
 
 /**
  * Merges ready now, in `MERGED_IDS`' order: both weapons of the pair held, both evolved (a merged
- * weapon merges no further).
+ * weapon merges no further, nor does one in its secret form).
  */
 export function readyMerges(run: Pick<Run, 'weapons'>): Offer[] {
   const ready: Offer[] = []
@@ -124,12 +150,13 @@ export function readyMerges(run: Pick<Run, 'weapons'>): Offer[] {
     const b = run.weapons.find((w) => w.id === second)
     if (a === undefined || b === undefined || !a.evolved || !b.evolved) continue
     if (a.merged !== undefined || b.merged !== undefined) continue
+    if (a.secret === true || b.secret === true) continue
     ready.push({ kind: 'merge', id })
   }
   return ready
 }
 
-/** The cards that always get a slot: ready evolutions, then ready merges. */
+/** The cards that always get a slot: ready evolutions (the secret one among them), then ready merges. */
 export function readyCards(run: Run): Offer[] {
   return [...readyEvolutions(run), ...readyMerges(run)]
 }
@@ -202,7 +229,8 @@ export interface PairHint {
  * The pair hint for `offer`'s card, or `null`: for a weapon whose partner passive he holds, that
  * passive; for a passive that is the partner of a weapon he holds (not yet evolved), the first such
  * weapon; for an evolution whose weapon is half of a merge, the other half when he holds it evolved
- * (not merged). Merges and fillers have none, and so does a weapon with no evolution yet.
+ * (not merged, not in its secret form). Merges, fillers and the secret evolution have none, and so
+ * does a weapon with no evolution yet.
  */
 export function pairHint(
   run: Pick<Run, 'config' | 'weapons' | 'passives'>,
@@ -225,13 +253,14 @@ export function pairHint(
       return null
     }
     case 'evolve': {
+      if (offer.secret === true) return null
       for (const id of MERGED_IDS) {
         const { first, second } = MERGES[id]
         const other = offer.id === first ? second : offer.id === second ? first : null
         if (other === null) continue
         const held = run.weapons.find((w) => w.id === other)
         const form = registry[other].evolved
-        if (held === undefined || !held.evolved || held.merged !== undefined || form === null) continue
+        if (held === undefined || !held.evolved || held.merged !== undefined || held.secret === true || form === null) continue
         return { held: { kind: 'evolved', id: form }, evolved: id }
       }
       return null
@@ -243,7 +272,8 @@ export function pairHint(
 }
 
 /**
- * Gives Hagy what `offer` says. An evolution counts toward the run's evolutions and sends `evolve`;
+ * Gives Hagy what `offer` says. An evolution counts toward the run's evolutions and sends `evolve`
+ * (the secret one too, turning the evolved weapon into `SECRET.evolved`, when `secretReady`);
  * a merge turns its first weapon into the merged one (`OwnedWeapon.merged`, both forms used at
  * once), takes the second off the list and sends `merge`; the health filler sends `heal` when it gave any; the coins filler adds to the run's coins.
  */
@@ -263,6 +293,14 @@ export function applyOffer(run: Run, offer: Offer): void {
     }
     case 'evolve': {
       const weapon = run.weapons.find((w) => w.id === offer.id)
+      if (offer.secret === true) {
+        if (weapon === undefined || !secretReady(run, weapon)) break
+        weapon.secret = true
+        run.evolutions++
+        weapon.cooldown = 0
+        run.events.push({ type: 'evolve', weapon: weapon.id, evolved: SECRET.evolved })
+        break
+      }
       const evolved = run.config.weapons[offer.id].evolved
       if (weapon === undefined || weapon.evolved || evolved === null) break
       weapon.evolved = true

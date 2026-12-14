@@ -621,7 +621,8 @@ export type PassiveId =
  * (the VAR's: two longer beams sweeping the whole circle round him), "קו נבדל" (the flag's: two
  * longer lines crossing ahead of him), "פנדל!" (the penalty spot's: traps that explode in a ring),
  * "זמן פציעות" (the stopwatch's: a wider, longer freeze that also hurts) and "ספר החוקים המלא" (the
- * rulebook's: twice the books on a wider orbit).
+ * rulebook's: twice the books on a wider orbit). "VAR אינסופי" (`endless-var`) is the secret one:
+ * "VAR מכל הזוויות" evolving again (weapons.ts `SECRET`), its beams turning without a stop.
  */
 export type EvolvedWeaponId =
   | 'red-card'
@@ -633,6 +634,7 @@ export type EvolvedWeaponId =
   | 'penalty-kick'
   | 'injury-time'
   | 'full-rulebook'
+  | 'endless-var'
 
 /**
  * Two evolved weapons merged into one (`MERGES`, weapons.ts): "שיפוט מלא" (the red card
@@ -759,8 +761,11 @@ export type Offer =
   | { readonly kind: 'weapon'; readonly id: WeaponId; readonly level: number }
   /** A passive: new (`level` 1, under the passive cap) or the next level of one he holds. */
   | { readonly kind: 'passive'; readonly id: PassiveId; readonly level: number }
-  /** A weapon at its top level whose partner passive he holds turns into its evolved form. */
-  | { readonly kind: 'evolve'; readonly id: WeaponId }
+  /**
+   * A weapon at its top level whose partner passive he holds turns into its evolved form; with
+   * `secret`, an evolved weapon turns into the secret form (weapons.ts `SECRET`), its card unnamed.
+   */
+  | { readonly kind: 'evolve'; readonly id: WeaponId; readonly secret?: true }
   /** Both evolved weapons of a merge (`MERGES`) held: they become one merged weapon, freeing a slot. */
   | { readonly kind: 'merge'; readonly id: MergedWeaponId }
   /** A small reward: some health, a rage top-up, every "שקט" token on the street flying to him, or a few coins. */

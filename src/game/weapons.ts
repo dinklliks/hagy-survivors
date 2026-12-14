@@ -4,7 +4,9 @@
 // (a card with no shouter in range waits, ready, and goes the moment one comes near). A weapon is
 // used at most once a frame. Each weapon's behaviour lives in `weapons/<id>.ts`. Two evolved
 // weapons of a merge (`MERGES`) can become one merged weapon in the first one's slot: it uses both
-// evolved forms, each at its own numbers and on its own cooldown.
+// evolved forms, each at its own numbers and on its own cooldown. One evolved weapon has a hidden
+// second evolution (`SECRET`): "VAR מכל הזוויות" with duration at its top level turns into
+// "VAR אינסופי" (`OwnedWeapon.secret`), which merges no further.
 
 import type { Run } from './run.ts'
 import {
@@ -18,6 +20,11 @@ import {
   CARD_RADIUS,
   CARD_SPREAD,
   CARD_TARGET_RANGE,
+  ENDLESS_VAR_DAMAGE,
+  ENDLESS_VAR_LENGTH,
+  ENDLESS_VAR_LINES,
+  ENDLESS_VAR_TURN,
+  ENDLESS_VAR_WIDTH,
   FINAL_WHISTLE_BAND,
   FINAL_WHISTLE_COOLDOWN,
   FINAL_WHISTLE_DAMAGE,
@@ -99,7 +106,7 @@ import { openFullRulebook, openRulebook } from './weapons/rulebook.ts'
 import { throwSlippers, throwStorm } from './weapons/slipper.ts'
 import { saunaTick, steamTick } from './weapons/steam.ts'
 import { injuryTime, stopClock } from './weapons/stopwatch.ts'
-import { fireAllAngles, fireBeam } from './weapons/var.ts'
+import { fireAllAngles, fireBeam, spinEndless } from './weapons/var.ts'
 import { blowFinalWhistle, blowWhistle } from './weapons/whistle.ts'
 
 /** What every weapon has in the registry. */
@@ -233,6 +240,21 @@ export interface AllAnglesTuning {
   readonly sweep: Ms
 }
 
+/**
+ * "VAR אינסופי", the secret evolution of "VAR מכל הזוויות" (`SECRET`): `lines` beams evenly round
+ * Hagy turning `turn` rad/s without a stop, each hitting a shouter once each time it reaches it.
+ */
+export interface EndlessVarTuning {
+  readonly damage: number
+  readonly lines: number
+  /** rad/s the beams turn at. */
+  readonly turn: number
+  /** Each beam's reach from Hagy's centre, in metres. */
+  readonly length: number
+  /** Each beam's width as a hit, in metres. */
+  readonly width: number
+}
+
 /** The VAR beam: a line from Hagy sweeping an arc across the nearest shouter (weapons/var.ts). */
 export interface VarDef extends WeaponDef<VarLevel> {
   /** The line's width as a hit, in metres. */
@@ -241,6 +263,8 @@ export interface VarDef extends WeaponDef<VarLevel> {
   readonly lines: number
   /** "VAR מכל הזוויות", once evolved. */
   readonly allAngles: AllAnglesTuning
+  /** "VAR אינסופי", once it evolved again (`SECRET`). */
+  readonly endless: EndlessVarTuning
 }
 
 /**
@@ -428,6 +452,13 @@ export const WEAPONS: WeaponRegistry = {
       width: ALL_ANGLES_WIDTH,
       sweep: ALL_ANGLES_SWEEP,
     },
+    endless: {
+      damage: ENDLESS_VAR_DAMAGE,
+      lines: ENDLESS_VAR_LINES,
+      turn: ENDLESS_VAR_TURN,
+      length: ENDLESS_VAR_LENGTH,
+      width: ENDLESS_VAR_WIDTH,
+    },
   },
   flag: {
     id: 'flag',
@@ -506,6 +537,20 @@ export const MERGES: Readonly<Record<MergedWeaponId, MergeDef>> = {
 /** Every merge id, in a fixed order (the cards and the chest look at them in it). */
 export const MERGED_IDS: readonly MergedWeaponId[] = ['full-judgement', 'storm-finale']
 
+/**
+ * The secret evolution: `weapon`, already evolved (and not merged), with `partner` at its top
+ * passive level turns into `evolved`. No card names it before it is made, no pair hint points at
+ * it, and it merges no further.
+ */
+export interface SecretDef {
+  readonly weapon: WeaponId
+  readonly partner: PassiveId
+  readonly evolved: EvolvedWeaponId
+}
+
+/** "VAR מכל הזוויות" + duration at its top level → "VAR אינסופי". */
+export const SECRET: SecretDef = { weapon: 'var', partner: 'duration', evolved: 'endless-var' }
+
 /** The second weapon merged into an owned weapon: its id, its level, and its own cooldown. */
 export interface MergedPart {
   readonly id: MergedWeaponId
@@ -529,6 +574,8 @@ export interface OwnedWeapon {
    * weapon, gone from the list, whose evolved form it now uses as well. Absent until then.
    */
   merged?: MergedPart
+  /** Set once it turned into the secret form (`SECRET`; it is evolved). Absent until then. */
+  secret?: true
 }
 
 /**
@@ -572,7 +619,7 @@ export function stepWeapons(run: Run, dt: Ms): void {
   for (const weapon of run.weapons) {
     weapon.cooldown -= dt
     if (weapon.cooldown <= 0) {
-      const cooldown = useWeapon(run, weapon.id, weapon.level, weapon.evolved)
+      const cooldown = useWeapon(run, weapon.id, weapon.level, weapon.evolved, weapon.secret === true)
       weapon.cooldown = cooldown === null ? 0 : Math.max(0, weapon.cooldown + cooldown)
     }
     const part = weapon.merged
@@ -585,10 +632,11 @@ export function stepWeapons(run: Run, dt: Ms): void {
 }
 
 /**
- * Uses weapon `id` at `level` once, in its evolved form when `evolved`, with its numbers from
- * `run.stats` (the passives folded in); returns its cooldown when it did something, else null.
+ * Uses weapon `id` at `level` once, in its evolved form when `evolved` (its secret form when
+ * `secret`), with its numbers from `run.stats` (the passives folded in); returns its cooldown when
+ * it did something, else null.
  */
-function useWeapon(run: Run, id: WeaponId, at: number, evolved: boolean): Ms | null {
+function useWeapon(run: Run, id: WeaponId, at: number, evolved: boolean, secret: boolean = false): Ms | null {
   switch (id) {
     case 'card': {
       const def = run.stats.weapons.card
@@ -617,6 +665,8 @@ function useWeapon(run: Run, id: WeaponId, at: number, evolved: boolean): Ms | n
     case 'var': {
       const def = run.stats.weapons.var
       const level = levelOf(def, at)
+      // The endless beams start once and keep turning; each use only checks they still do.
+      if (secret) return spinEndless(run, def) ? level.cooldown : null
       if (evolved) return fireAllAngles(run, def) ? level.cooldown : null
       return fireBeam(run, def, level) ? level.cooldown : null
     }
@@ -648,13 +698,14 @@ function useWeapon(run: Run, id: WeaponId, at: number, evolved: boolean): Ms | n
 }
 
 /**
- * The id a weapon shows as in results: its merged form's once merged, its evolved form's once it
- * has evolved (and has one).
+ * The id a weapon shows as in results: its merged form's once merged, the secret form's once it
+ * turned into it, its evolved form's once it has evolved (and has one).
  */
 export function shownId(
   weapon: OwnedWeapon,
   registry: WeaponRegistry = WEAPONS,
 ): WeaponId | EvolvedWeaponId | MergedWeaponId {
   if (weapon.merged !== undefined) return weapon.merged.id
+  if (weapon.secret === true && weapon.id === SECRET.weapon) return SECRET.evolved
   return weapon.evolved ? (registry[weapon.id].evolved ?? weapon.id) : weapon.id
 }

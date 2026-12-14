@@ -13,6 +13,12 @@
 // nearest shouter within its length, else an object that close), and each shouter is still hit
 // once a sweep, whichever line reaches it first.
 //
+// Its secret evolution (weapons.ts `SECRET`), "VAR אינסופי", never stops: started once (at the
+// nearest shouter, else along Hagy's facing: it never waits), its lines turn one way at a steady
+// `turn` rad/s. It runs as back-to-back sweeps of one gap between lines each (2π / `lines`), so a
+// shouter in reach is hit once each time a line reaches it; each sweep takes the numbers as they
+// are then (a pick of "amount" adds a line at the next one).
+//
 // The hit test covers the whole slice of arc the line turned through this step, not only where it
 // stopped, so a fast sweep on a long frame can't skip anyone. The beam lives on the run (one, as
 // only one VAR is held); nothing here allocates per frame.
@@ -24,7 +30,7 @@ import { markInSweep, nearestObject } from '../objects.ts'
 import type { Run } from '../run.ts'
 import { ENEMY_POOL_SIZE } from '../tuning.ts'
 import type { EnemyKindTuning, KillsEvent, Ms, VarLevel } from '../types.ts'
-import type { AllAnglesTuning, VarDef } from '../weapons.ts'
+import type { AllAnglesTuning, EndlessVarTuning, VarDef } from '../weapons.ts'
 import { nearestShouter } from './card.ts'
 
 /** The beam a run holds: its sweep while one is on, and which way the next one turns. */
@@ -53,6 +59,8 @@ export interface VarBeam {
   lines: number
   /** +1 or -1: the way the next sweep turns. */
   dir: number
+  /** "VAR אינסופי": the sweep never ends, the next one goes on from where it stopped, the same way. */
+  endless: boolean
   /** Enemy slots the beam keeps a flag for (the enemy pool's capacity). */
   readonly enemySlots: number
   /** Enemy slot `e` has been hit by this sweep when `hit[e]` is 1. */
@@ -73,6 +81,7 @@ export function createVarBeam(enemySlots: number = ENEMY_POOL_SIZE): VarBeam {
     damage: 0,
     lines: 1,
     dir: 1,
+    endless: false,
     enemySlots,
     hit: new Uint8Array(enemySlots),
   }
@@ -146,6 +155,40 @@ function startSweep(
   beam.lines = Math.max(1, Math.floor(lines))
   beam.dir = -dir
   beam.active = true
+  beam.endless = false
+  beam.hit.fill(0)
+}
+
+/**
+ * Starts "VAR אינסופי" centred on angle `aim` (its first line), turning the way `beam.dir` says:
+ * the first of its back-to-back sweeps (`nextEndless`).
+ */
+export function startEndless(beam: VarBeam, aim: number, endless: EndlessVarTuning): void {
+  const dir = beam.dir < 0 ? -1 : 1
+  beam.angle = aim
+  beam.span = dir
+  nextEndless(beam, endless)
+  beam.active = true
+  beam.endless = true
+}
+
+/**
+ * The next sweep of "VAR אינסופי": from the first line's angle now, the same way, through one gap
+ * between lines (2π / `lines`) at `turn` rad/s, with `endless`' numbers; it forgets whom the last
+ * one hit. A turn of 0 or less stands still (a sweep with no end).
+ */
+function nextEndless(beam: VarBeam, endless: EndlessVarTuning): void {
+  const lines = Math.max(1, Math.floor(endless.lines))
+  const arc = (Math.PI * 2) / lines
+  const dir = beam.span < 0 ? -1 : 1
+  beam.from = beam.angle
+  beam.span = dir * arc
+  beam.age = 0
+  beam.sweep = endless.turn > 0 ? (arc / endless.turn) * 1000 : Infinity
+  beam.length = endless.length
+  beam.half = endless.width / 2
+  beam.damage = endless.damage
+  beam.lines = lines
   beam.hit.fill(0)
 }
 
@@ -170,6 +213,19 @@ export function fireAllAngles(run: Run, def: VarDef): boolean {
   const aim = beamAim(run, def.allAngles.length)
   if (aim === null) return false
   startAllAngles(run.beam, aim, def.allAngles)
+  return true
+}
+
+/**
+ * Keeps "VAR אינסופי" turning: starts it if it isn't (its first line at the nearest shouter within
+ * its length, else the nearest street object that close, else along Hagy's facing). Always true:
+ * it never waits.
+ */
+export function spinEndless(run: Run, def: VarDef): boolean {
+  const beam = run.beam
+  if (beam.active && beam.endless) return true
+  const aim = beamAim(run, def.endless.length) ?? Math.atan2(run.hagy.faceY, run.hagy.faceX)
+  startEndless(beam, aim, def.endless)
   return true
 }
 
@@ -257,5 +313,8 @@ export function stepBeam(run: Run, dt: Ms, kills: KillsEvent, hits: StepHits = r
     const from = sweepFrom + (k * Math.PI * 2) / beam.lines
     markInSweep(run.objects, run.config.objects.kinds, sweepX, sweepY, from, sweepSpan, beam.length, beam.half)
   }
-  if (beam.age >= beam.sweep) beam.active = false
+  if (beam.age < beam.sweep) return
+  // "VAR אינסופי" goes straight on; any other sweep is over.
+  if (beam.endless) nextEndless(beam, run.stats.weapons.var.endless)
+  else beam.active = false
 }

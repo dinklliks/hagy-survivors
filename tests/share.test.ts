@@ -36,6 +36,7 @@ const WORDS: ShareWords = {
     'penalty-kick': { name: 'פנדל' },
     'injury-time': { name: 'זמן פציעות' },
     'full-rulebook': { name: 'ספר החוקים המלא' },
+    'endless-var': { name: 'אינסופי' },
   } satisfies Record<EvolvedWeaponId, { name: string }>,
 }
 

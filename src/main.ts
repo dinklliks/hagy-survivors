@@ -15,6 +15,8 @@
 // the cards of a level-up reached meanwhile follow it. Landing on the jackpot plays its fanfare
 // and freezes the run (FREEZE_JACKPOT, none under reduced motion). A chest without its reel puts
 // up its gold banner for its first reward instead, a level or an evolution (a longer, larger one).
+// The secret evolution picked from its "???" card (`evolve` into weapons.ts `SECRET.evolved`) puts
+// up that same larger banner, so its name shows only now (a chest's reel or banner names it itself).
 // The wandering seller arriving (`sellerArrive`) puts up a gold banner; walking into him
 // (`sellerOpen`) holds the run (`loop.offer()`) under his stall (ui/seller.ts): a card pressed
 // buys it (`loop.act`, then `buy`; `sellerBuy` shows the stall again with fewer coins), and
@@ -82,6 +84,7 @@ import { isFinal, liveCount } from './game/enemies.ts'
 import { liveObjects } from './game/objects.ts'
 import { randomSeed } from './game/rng.ts'
 import { pairHint } from './game/offers.ts'
+import { SECRET } from './game/weapons.ts'
 import { sellerCardState, sellerMoney } from './game/seller.ts'
 import { isRaging, rageMeter } from './game/rage.ts'
 import { extraConfig, placeConfig } from './game/places.ts'
@@ -275,6 +278,7 @@ const loop = createLoop(
       else if (event.type === 'sellerArrive') showSellerBanner()
       else if (event.type === 'sellerOpen') openStall()
       else if (event.type === 'sellerBuy') showStall()
+      else if (event.type === 'evolve') showSecretBanner(event, events)
       else if (event.type === 'heal') hud.heal(event.amount, event.look === null ? '' : CONTENT.foods[event.look])
     }
   },
@@ -477,6 +481,18 @@ function showChestBanner(reward: ChestReward | undefined): void {
   if (reward === undefined) return
   const view = chestBanner(reward, CONTENT.cards, CONTENT.chest)
   if (view !== null) hud.banner(view, run.elapsed, view.grand === true ? CHEST_EVOLVE_BANNER : CHEST_BANNER)
+}
+
+/**
+ * The secret evolution picked from its "???" card: its name shows now, in a chest evolution's
+ * banner. Not when a chest in `events` gave it (its reel or banner names it).
+ */
+function showSecretBanner(event: Extract<GameEvent, { type: 'evolve' }>, events: readonly GameEvent[]): void {
+  if (event.evolved !== SECRET.evolved) return
+  const fromChest = events.some((e) => e.type === 'chest' && e.rewards.some((r) => r.kind === 'evolve' && r.evolved === SECRET.evolved))
+  if (fromChest) return
+  const view = chestBanner({ kind: 'evolve', weapon: event.weapon, evolved: event.evolved }, CONTENT.cards, CONTENT.chest)
+  if (view !== null) hud.banner(view, run.elapsed, CHEST_EVOLVE_BANNER)
 }
 
 // ---------- Status ----------

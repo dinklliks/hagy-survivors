@@ -9,7 +9,9 @@
 // place, so it has one entry, seen once it was met in any place (the ids keep the place, should a
 // place ever dress its crowd differently). Everything else is one entry per id. The hidden
 // stadium's bosses and foods are left out until it opens (progress/unlocks.ts `stadiumOpen`), so
-// the album gives no hint of it before; then they join their pages (`albumFor`). All pure.
+// the album gives no hint of it before; then they join their pages (`albumFor`). The secret
+// evolution (game/weapons.ts `SECRET`) is left out the same way until it has been made (seen): then
+// it joins the evolutions, after the other evolved forms. All pure.
 
 import { CHARACTER_IDS, type CharacterId } from '../game/characters.ts'
 import { FOOD_LOOKS } from '../game/loot.ts'
@@ -17,7 +19,7 @@ import { bossMet, characterMet, evolutionMet, foodMet, mergeMet, weaponMet } fro
 import { PLACES } from '../game/places.ts'
 import { ENEMY_KINDS } from '../game/tuning.ts'
 import type { BossKindId, EvolvedWeaponId, FoodLook, MergedWeaponId, ShouterKindId, WeaponId } from '../game/types.ts'
-import { MERGED_IDS, WEAPONS, WEAPON_IDS } from '../game/weapons.ts'
+import { MERGED_IDS, SECRET, WEAPONS, WEAPON_IDS } from '../game/weapons.ts'
 import type { Save } from './save.ts'
 import { stadiumOpen } from './unlocks.ts'
 
@@ -40,10 +42,14 @@ export interface AlbumSection {
 
 const SHOUTERS = ENEMY_KINDS.filter((k) => !k.boss && k.fixed !== true).map((k) => k.id as ShouterKindId)
 const EVOLVED = WEAPON_IDS.map((id) => WEAPONS[id].evolved).filter((id): id is EvolvedWeaponId => id !== null)
-/** Every page and its entries, in the album's order, with the hidden places' bosses and foods or without. */
-function sections(secret: boolean): readonly AlbumSection[] {
-  /** The places the album shows: the hidden one only when `secret`. */
-  const shown = PLACES.filter((p) => secret || p.hidden !== true)
+/**
+ * Every page and its entries, in the album's order, with the hidden places' bosses and foods or
+ * without (`stadium`), and with the secret evolution or without (`made`).
+ */
+function sections(stadium: boolean, made: boolean): readonly AlbumSection[] {
+  /** The places the album shows: the hidden one only when `stadium`. */
+  const shown = PLACES.filter((p) => stadium || p.hidden !== true)
+  const evolved = made ? [...EVOLVED, SECRET.evolved] : EVOLVED
   /** Place by place, each one's bosses as they come (its final last), each once. */
   const bosses = [...new Set(shown.flatMap((p) => p.bosses.schedule.map((b) => b.kind)))]
   /** Every food look a shown place's objects leave, in FOOD_LOOKS order. */
@@ -51,21 +57,31 @@ function sections(secret: boolean): readonly AlbumSection[] {
   return [
     { id: 'shouters', entries: SHOUTERS.map((id) => ({ section: 'shouters', id })) },
     { id: 'weapons', entries: WEAPON_IDS.map((id) => ({ section: 'weapons', id })) },
-    { id: 'evolutions', entries: [...EVOLVED, ...MERGED_IDS].map((id) => ({ section: 'evolutions', id })) },
+    { id: 'evolutions', entries: [...evolved, ...MERGED_IDS].map((id) => ({ section: 'evolutions', id })) },
     { id: 'foods', entries: foods.map((id) => ({ section: 'foods', id })) },
     { id: 'bosses', entries: bosses.map((id) => ({ section: 'bosses', id })) },
     { id: 'characters', entries: CHARACTER_IDS.map((id) => ({ section: 'characters', id })) },
   ]
 }
 
-/** Every page and its entries, in the album's order: the stadium still closed (its bosses and foods left out). */
-export const ALBUM: readonly AlbumSection[] = sections(false)
-/** The same with the open stadium's bosses and foods on their pages. */
-const ALBUM_STADIUM: readonly AlbumSection[] = sections(true)
+/**
+ * Every page and its entries, in the album's order: the stadium still closed (its bosses and foods
+ * left out) and the secret evolution not yet made.
+ */
+export const ALBUM: readonly AlbumSection[] = sections(false, false)
+/** The same with the open stadium's bosses and foods on their pages, with the secret evolution or without. */
+const ALBUM_STADIUM: readonly AlbumSection[] = sections(true, false)
+const ALBUM_MADE: readonly AlbumSection[] = sections(false, true)
+const ALBUM_STADIUM_MADE: readonly AlbumSection[] = sections(true, true)
 
-/** The album for a save: with the stadium's bosses and foods once it is open. */
-export function albumFor(save: Partial<Pick<Save, 'placeLevels'>>): readonly AlbumSection[] {
-  return stadiumOpen(save) ? ALBUM_STADIUM : ALBUM
+/**
+ * The album for a save: with the stadium's bosses and foods once it is open, and with the secret
+ * evolution once it has been made (in `seen`).
+ */
+export function albumFor(save: Partial<Pick<Save, 'placeLevels' | 'seen'>>): readonly AlbumSection[] {
+  const made = save.seen?.includes(evolutionMet(SECRET.evolved)) === true
+  if (stadiumOpen(save)) return made ? ALBUM_STADIUM_MADE : ALBUM_STADIUM
+  return made ? ALBUM_MADE : ALBUM
 }
 
 const isMerged = (id: EvolvedWeaponId | MergedWeaponId): id is MergedWeaponId =>

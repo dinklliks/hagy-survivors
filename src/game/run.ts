@@ -821,7 +821,7 @@ export function runDigest(run: Run): string {
   for (const c of se.cards) parts.push(offerKey(c.offer), c.price, c.bought ? 1 : 0)
   parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
   for (const w of run.weapons) {
-    parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
+    parts.push(w.id, w.level, w.evolved ? 1 : 0, w.secret === true ? 1 : 0, w.cooldown)
     if (w.merged !== undefined) parts.push(w.merged.id, w.merged.level, w.merged.cooldown)
   }
   const p = run.projectiles
@@ -851,7 +851,7 @@ export function runDigest(run: Run): string {
   if (bm.active) {
     let hit = 0
     for (let e = 0; e < bm.enemySlots; e++) hit += bm.hit[e]
-    parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, bm.lines, hit)
+    parts.push(bm.from, bm.span, bm.angle, bm.age, bm.sweep, bm.length, bm.half, bm.damage, bm.lines, hit, bm.endless ? 1 : 0)
   }
   const fl = run.flags
   parts.push('|')
@@ -917,7 +917,7 @@ export function runDigest(run: Run): string {
 function rewardKey(reward: ChestReward): string {
   switch (reward.kind) {
     case 'evolve':
-      return `evolve:${reward.weapon}`
+      return `evolve:${reward.weapon}:${reward.evolved}`
     case 'merge':
       return `merge:${reward.merged}`
     case 'weapon':

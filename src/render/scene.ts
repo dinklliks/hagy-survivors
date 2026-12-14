@@ -1203,17 +1203,21 @@ const BEAM_FAN = 'rgba(182, 140, 255, 0.16)'
 /** "VAR מכל הזוויות": gold tips and a faint violet circle at the beams' reach. */
 const BEAM_TIP_GOLD = '#ffd23f'
 const BEAM_REACH = 'rgba(214, 190, 255, 0.45)'
+/** "VAR אינסופי": the circle at its reach is gold, and each beam trails a fan this wide, in radians. */
+const ENDLESS_REACH = 'rgba(255, 210, 63, 0.5)'
+const ENDLESS_TRAIL = 0.6
 
 /**
  * The VAR beam while a sweep is on: each of its lines (one; two opposite for "VAR מכל הזוויות")
  * from Hagy's ground point at its angle now, its length, the strip as wide as it hits; behind each
  * the fan of arc swept so far (not calm). With more than one line, a faint circle at their reach
- * and gold tips.
+ * and gold tips. "VAR אינסופי" (`beam.endless`) never fades between its back-to-back sweeps: it is
+ * drawn at full strength, its fans a fixed trail behind each line, its circle gold.
  */
 function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
   const beam = run.beam
   if (!beam.active) return
-  const alpha = beamAlpha(beam.age, beam.sweep, calm)
+  const alpha = beam.endless ? beamAlpha(0, 1, calm) : beamAlpha(beam.age, beam.sweep, calm)
   if (alpha <= 0) return
   const scale = camera.scale
   const p = worldToScreen(camera, run.hagy)
@@ -1223,7 +1227,7 @@ function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm:
   ctx.save()
   if (lines > 1) {
     ctx.globalAlpha = alpha
-    ctx.strokeStyle = BEAM_REACH
+    ctx.strokeStyle = beam.endless ? ENDLESS_REACH : BEAM_REACH
     ctx.lineWidth = Math.max(1.5, 0.05 * scale)
     ctx.beginPath()
     ctx.arc(p.x, p.y, length, 0, Math.PI * 2)
@@ -1232,8 +1236,8 @@ function drawBeam(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm:
   ctx.lineCap = 'round'
   for (let k = 0; k < lines; k++) {
     const turn = (k * Math.PI * 2) / lines
-    const from = beam.from + turn
     const angle = beam.angle + turn
+    const from = beam.endless ? angle - Math.sign(beam.span) * ENDLESS_TRAIL : beam.from + turn
     const tx = p.x + Math.cos(angle) * length
     const ty = p.y + Math.sin(angle) * length
     if (!calm && angle !== from) {

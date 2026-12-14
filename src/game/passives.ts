@@ -267,6 +267,8 @@ export function statsFor(run: {
         levels: beam.levels.map((l) => scaled(l, ds, cs)),
         lines: beam.lines + extra,
         allAngles: { ...beam.allAngles, damage: beam.allAngles.damage * ds, lines: beam.allAngles.lines + extra },
+        // A shorter cooldown turns the endless beams faster (they have no cooldown to shorten).
+        endless: { ...beam.endless, damage: beam.endless.damage * ds, lines: beam.endless.lines + extra, turn: beam.endless.turn / cs },
       },
       flag: {
         ...flag,

@@ -218,6 +218,11 @@ export interface CardContent {
   readonly merged: Record<MergedWeaponId, CardText>
   /** The small rewards that fill a level-up when fewer than 3 real choices are left. */
   readonly fillers: Record<FillerId, CardText>
+  /**
+   * The secret evolution's card (game/weapons.ts `SECRET`): it gives nothing away, its name is
+   * "???"; the evolved form's own name (`evolved`) shows only once it is made.
+   */
+  readonly secret: CardText
 }
 
 /**
@@ -444,6 +449,7 @@ export const CONTENT: Content = {
       'penalty-kick': { name: 'פנדל!', text: 'מלכודות שמתפוצצות בטבעת' },
       'injury-time': { name: 'זמן פציעות', text: 'הקפאה רחבה וארוכה שגם כואבת' },
       'full-rulebook': { name: 'ספר החוקים המלא', text: 'פי שניים ספרים במעגל רחב' },
+      'endless-var': { name: 'VAR אינסופי', text: 'הקרניים לא מפסיקות להסתובב' },
     },
     merged: {
       'full-judgement': { name: 'שיפוט מלא', text: 'כרטיס אדום ו-VAR בנשק אחד' },
@@ -455,6 +461,7 @@ export const CONTENT: Content = {
       vacuum: { name: 'שקט כללי', text: 'כל השקט ברחוב עף לחאגאי' },
       coins: { name: 'קופת מטבעות', text: 'עוד קצת מטבעות לסוף הריצה' },
     },
+    secret: { name: '???', text: 'אף אחד לא יודע מה זה' },
   },
   foods: {
     falafel: 'פלאפל',
