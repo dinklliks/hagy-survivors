@@ -1,5 +1,6 @@
 // What lies on the street until Hagy walks over it: food and magnets, left by the broken street
-// objects (objects.ts `breakMarked`), and chests, left where a mini-boss fell (bosses.ts). Nothing here ever times out, flies or moves: food he can't eat
+// objects (objects.ts `breakMarked`), chests, left where a mini-boss fell (bosses.ts), and small
+// chests, left where an elite fell (events.ts). Nothing here ever times out, flies or moves: food he can't eat
 // yet (at full health) stays where it is and is eaten when he comes back hurt. Past a kind's limit
 // the oldest of that kind goes, so the street never fills up.
 //
@@ -9,6 +10,8 @@
 //   `magnet`. It moves no food.
 // - A chest gives what chest.ts `openChest` picks (1, 3 or 5 rewards: evolutions, levels, health
 //   or coins) and sends `chest`. It always opens, at most one a step (a second waits on the ground).
+// - A small chest gives exactly 1 reward (chest.ts `openChest` with size 1 and no reel: the run
+//   doesn't hold, the HUD's banner shows it) and sends `chest`. It shares the chest's one a step.
 //
 // The items live in one small fixed pool of typed arrays; nothing here allocates per frame (an
 // event object per heal is fine: a few a minute).
@@ -23,15 +26,17 @@ import {
   LOOT_MAGNET_LIMIT,
   LOOT_POOL_SIZE,
   LOOT_RADIUS,
+  LOOT_SMALL_CHEST_LIMIT,
 } from './tuning.ts'
 import type { FoodLook, GameEvent, LootKindId } from './types.ts'
 import { vacuumXp } from './xp.ts'
 
 /** The loot kinds; a kind's place in this list is the number the pool stores. */
-export const LOOT_KINDS: readonly LootKindId[] = ['food', 'magnet', 'chest']
+export const LOOT_KINDS: readonly LootKindId[] = ['food', 'magnet', 'chest', 'small-chest']
 export const LOOT_FOOD = 0
 export const LOOT_MAGNET = 1
 export const LOOT_CHEST = 2
+export const LOOT_SMALL_CHEST = 3
 
 /**
  * Every food look, in every place; a look's place in this list is the number the pool stores
@@ -65,7 +70,12 @@ export interface LootTuning {
 }
 
 export const LOOT_TUNING: LootTuning = {
-  limits: { food: LOOT_FOOD_LIMIT, magnet: LOOT_MAGNET_LIMIT, chest: LOOT_CHEST_LIMIT },
+  limits: {
+    food: LOOT_FOOD_LIMIT,
+    magnet: LOOT_MAGNET_LIMIT,
+    chest: LOOT_CHEST_LIMIT,
+    'small-chest': LOOT_SMALL_CHEST_LIMIT,
+  },
   radius: LOOT_RADIUS,
   foodHeal: FOOD_HEAL,
   foodMinMissing: FOOD_MIN_MISSING,
@@ -171,7 +181,9 @@ const MAGNET: GameEvent = { type: 'magnet' }
  *   most one opens a step; another under him waits on the ground for a later step.
  *   This runs before the tokens' turn, so a level-up later in the step waits for the chest to
  *   close and rolls its cards after the chest's rewards; and never while a choice or a chest is
- *   open (`step` returns before it).
+ *   open (`step` returns before it);
+ * - a small chest is opened the same way (and shares that one a step), with exactly 1 reward and no
+ *   reel (`openChest(run, x, y, false, 1)`): nothing holds, the HUD's banner shows what it gave.
  */
 export function stepLoot(run: Run): void {
   const l = run.loot
@@ -201,6 +213,10 @@ export function stepLoot(run: Run): void {
     } else if (l.kind[i] === LOOT_CHEST && !opened) {
       opened = true
       openChest(run, l.x[i], l.y[i])
+      l.alive[i] = 0
+    } else if (l.kind[i] === LOOT_SMALL_CHEST && !opened) {
+      opened = true
+      openChest(run, l.x[i], l.y[i], false, 1)
       l.alive[i] = 0
     }
   }

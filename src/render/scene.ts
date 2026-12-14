@@ -147,7 +147,7 @@ import {
 } from '../game/tuning.ts'
 import type { BossKindId, EnemyKindTuning, FixedKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
 import { RESCUE_HOLD, WAVE_BALL, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
-import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD } from '../game/loot.ts'
+import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD, LOOT_SMALL_CHEST } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
 import { placeById } from '../game/places.ts'
 import { isRaging } from '../game/rage.ts'
@@ -170,6 +170,7 @@ import { createFloor } from './floor.ts'
 import { MOOD_EFFECTS, hagyHead, hagyHeadPath, moodFor, type FaceEffect } from './hagy-face.ts'
 import {
   CHEST_BOX,
+  ELITE_RIM,
   FLASH_FRAME,
   FROST_FRAME,
   LOOT_BODY_FRAME,
@@ -179,6 +180,7 @@ import {
   OBJECT_BODY_FRAME,
   OBJECT_BOXES,
   OBJECT_SHADOW_FRAME,
+  SMALL_CHEST_BOX,
   SPEAKER_STACK_GLOW,
   SPRITE_BOXES,
   TOKEN_BOB,
@@ -483,7 +485,11 @@ export interface GameScene {
 }
 
 /** Every kind's sprite fits in this around its ground point (for culling). */
-const REACH = spriteReach(Object.values(SPRITE_BOXES))
+const REACH = (() => {
+  // An elite's sheet is ELITE_RIM bigger every way.
+  const r = spriteReach(Object.values(SPRITE_BOXES))
+  return { halfWidth: r.halfWidth + ELITE_RIM, top: r.top + ELITE_RIM, bottom: r.bottom + ELITE_RIM }
+})()
 /** Every token's sprite, bobbing included, fits in this around its ground point. */
 const TOKEN_REACH: SpriteBox = (() => {
   const r = spriteReach(TOKEN_BOXES)
@@ -520,6 +526,8 @@ export function createScene(options: SceneOptions = {}): GameScene {
   let facingRun: Run | null = null
   // Per kind (its place in the run's kinds table): its sheet and its walk frame time, this frame.
   const sheetOf: SpriteSheet[] = []
+  /** Per kind: its elite sheet (gold rim), or `undefined` for a static thing. */
+  const eliteSheetOf: (SpriteSheet | undefined)[] = []
   const periodOf: Ms[] = []
   const bossOf: boolean[] = []
   const fixedOf: boolean[] = []
@@ -544,6 +552,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       if (bossOf[k]) continue
       const id = kinds[k].id as ShouterKindId | FixedKindId
       sheetOf[k] = sheets[id]
+      eliteSheetOf[k] = kinds[k].fixed === true ? undefined : sheets.elite[id as ShouterKindId]
       // A static thing (the DJ's speakers) doesn't walk: frame 0, always facing right.
       fixedOf[k] = kinds[k].fixed === true
       periodOf[k] = fixedOf[k] ? 0 : WALK_FRAME_MS[id as ShouterKindId]
@@ -557,7 +566,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const hx = run.hagy.x
-    const { x, y, alive, kind, flash, stun, guard, marchX, marchY } = pool
+    const { x, y, alive, kind, flash, stun, guard, marchX, marchY, elite } = pool
 
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
@@ -566,7 +575,13 @@ export function createScene(options: SceneOptions = {}): GameScene {
       const k = kind[i]
       if (bossOf[k] || !shouterVisible(ex, ey, view, REACH)) continue
       // A guard-ring fan wears its boss's colours.
-      const sheet = guard[i] > 0 && kinds[k].id === 'fan' ? sheets.guardFan : sheetOf[k]
+      // An elite (events.ts) wears a gold rim.
+      const sheet =
+        guard[i] > 0 && kinds[k].id === 'fan'
+          ? sheets.guardFan
+          : elite[i] === 1
+            ? (eliteSheetOf[k] ?? sheetOf[k])
+            : sheetOf[k]
       const m = sheet.metrics
       // A marcher (a boss's marching line) faces its march and steps with the whole line.
       const marching = marchX[i] !== 0 || marchY[i] !== 0
@@ -696,9 +711,17 @@ export function createScene(options: SceneOptions = {}): GameScene {
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const { x, y, kind, look, alive } = l
     for (let i = 0; i < l.capacity; i++) {
-      const chest = kind[i] === LOOT_CHEST
-      if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, chest ? CHEST_BOX : LOOT_REACH)) continue
-      const sheet = chest ? sheets.chest : kind[i] === LOOT_FOOD ? foodSheetOf[look[i]] ?? foodSheetOf[0] : sheets.magnet
+      const big = kind[i] === LOOT_CHEST
+      const small = kind[i] === LOOT_SMALL_CHEST
+      const chest = big || small
+      if (alive[i] === 0 || !shouterVisible(x[i], y[i], view, big ? CHEST_BOX : small ? SMALL_CHEST_BOX : LOOT_REACH)) continue
+      const sheet = big
+        ? sheets.chest
+        : small
+          ? sheets.smallChest
+          : kind[i] === LOOT_FOOD
+            ? foodSheetOf[look[i]] ?? foodSheetOf[0]
+            : sheets.magnet
       const m = sheet.metrics
       // A chest sits on the ground; food and magnets bob.
       const lift = frame === LOOT_BODY_FRAME && !chest ? tokenBob(run.elapsed, i, false, still) * scale : 0

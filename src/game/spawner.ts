@@ -12,6 +12,7 @@ import {
   CROWD_PUSH_NEIGHBOURS,
   CROWD_PUSH_RATE,
   ENEMY_KINDS,
+  ENEMY_POOL_SIZE,
   ENEMY_TOUCH_OVERLAP,
   SPAWN_HEIGHT,
   SLOWED_SPEED,
@@ -68,10 +69,17 @@ export interface Spawner {
    * crowd is at the cap it stops at 1, so a full crowd doesn't bank a flood for when room opens.
    */
   readonly owed: Float64Array
+  /**
+   * The slots the last `spawnCrowd` filled, in spawn order: `spawned[0..spawnedCount)` (events.ts
+   * makes some of them elite). Refilled by every call.
+   */
+  readonly spawned: Int32Array
+  spawnedCount: number
 }
 
-export function createSpawner(kindCount: number): Spawner {
-  return { owed: new Float64Array(kindCount) }
+/** `capacity`: the enemy pool's slot count (no call can spawn more). */
+export function createSpawner(kindCount: number, capacity: number = ENEMY_POOL_SIZE): Spawner {
+  return { owed: new Float64Array(kindCount), spawned: new Int32Array(capacity), spawnedCount: 0 }
 }
 
 /**
@@ -79,7 +87,8 @@ export function createSpawner(kindCount: number): Spawner {
  * in table order, while fewer than `cap` shouters are alive and the pool has room; each starts
  * with its kind's health times the row's `health`. Draws one number from `rng` per spawn (where on
  * the rectangle), so a seed and the same frame times replay exactly. Never kills anyone: a cap
- * lower than the live count only stops new spawns. Bosses don't come from here (bosses.ts).
+ * lower than the live count only stops new spawns. Bosses don't come from here (bosses.ts). The
+ * slots it filled are listed in `spawner.spawned` (in order, `spawnedCount` of them).
  */
 export function spawnCrowd(
   spawner: Spawner,
@@ -93,7 +102,8 @@ export function spawnCrowd(
   tuning: CrowdTuning = CROWD_TUNING,
 ): void {
   const seconds = Math.max(0, dt) / 1000
-  const { owed } = spawner
+  const { owed, spawned } = spawner
+  spawner.spawnedCount = 0
   const health = wave.health > 0 ? wave.health : 1
   for (let k = 0; k < owed.length; k++) {
     owed[k] += Math.max(0, wave.rates[k] ?? 0) * seconds
@@ -105,6 +115,7 @@ export function spawnCrowd(
       const t = rng.next()
       const i = spawnEnemy(pool, k, hx + rimX(t, tuning), hy + rimY(t, tuning), tuning.kinds)
       pool.health[i] *= health
+      if (spawner.spawnedCount < spawned.length) spawned[spawner.spawnedCount++] = i
       owed[k] -= 1
     }
   }

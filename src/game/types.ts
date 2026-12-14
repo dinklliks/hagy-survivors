@@ -467,9 +467,10 @@ export type ObjectDrop = 'food' | 'xp' | 'magnet'
 
 /**
  * What lies on the ground until Hagy walks over it (loot.ts). Never times out, never flies. A
- * `chest` is left where a mini-boss fell (bosses.ts); what it gives is chest.ts's.
+ * `chest` is left where a mini-boss fell (bosses.ts), a `small-chest` (one reward, no reel) where
+ * an elite fell (events.ts); what they give is chest.ts's.
  */
-export type LootKindId = 'food' | 'magnet' | 'chest'
+export type LootKindId = 'food' | 'magnet' | 'chest' | 'small-chest'
 
 /**
  * Food's looks, picked by the drop's draw from the place's own (`ObjectTuning.foods`); all heal

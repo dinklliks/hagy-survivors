@@ -29,6 +29,7 @@ import {
   LOOT_MAGNET_LIMIT,
   LOOT_POOL_SIZE,
   LOOT_RADIUS,
+  LOOT_SMALL_CHEST_LIMIT,
   OBJECT_DROPS,
   OBJECT_XP,
   OBJECT_XP_SCATTER,
@@ -93,7 +94,12 @@ describe('the loot pool', () => {
     expect(liveLoot(loot)).toBe(0)
     expect(LOOT_KINDS[LOOT_FOOD]).toBe('food')
     expect(LOOT_KINDS[LOOT_MAGNET]).toBe('magnet')
-    expect(LOOT_TUNING.limits).toEqual({ food: LOOT_FOOD_LIMIT, magnet: LOOT_MAGNET_LIMIT, chest: LOOT_CHEST_LIMIT })
+    expect(LOOT_TUNING.limits).toEqual({
+      food: LOOT_FOOD_LIMIT,
+      magnet: LOOT_MAGNET_LIMIT,
+      chest: LOOT_CHEST_LIMIT,
+      'small-chest': LOOT_SMALL_CHEST_LIMIT,
+    })
     expect(LOOT_TUNING.foodHeal).toBe(FOOD_HEAL)
     expect(LOOT_TUNING.foodMinMissing).toBe(FOOD_MIN_MISSING)
     expect(RUN_CONFIG.loot).toBe(LOOT_TUNING)
@@ -101,7 +107,7 @@ describe('the loot pool', () => {
     // Every place's food (three each in the street, the hall, the base and the beach); each place's
     // objects leave only their own.
     expect(FOOD_LOOKS).toHaveLength(12)
-    expect(LOOT_POOL_SIZE).toBeGreaterThanOrEqual(LOOT_FOOD_LIMIT + LOOT_MAGNET_LIMIT + LOOT_CHEST_LIMIT)
+    expect(LOOT_POOL_SIZE).toBeGreaterThanOrEqual(LOOT_FOOD_LIMIT + LOOT_MAGNET_LIMIT + LOOT_CHEST_LIMIT + LOOT_SMALL_CHEST_LIMIT)
   })
 
   it('the 7th food removes the oldest food, and leaves the magnets alone', () => {

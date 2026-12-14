@@ -622,6 +622,22 @@ export const LEVEL_CROWD_SPEED = 1.2
 /** Each level pays this many percent more than the base (level 3: +60%), found coins included (progress/economy.ts). */
 export const LEVEL_PAY_PERCENT = 20
 
+// ---------- Events during the run (events.ts) ----------
+
+/**
+ * Mixed into the run's seed for the events' own stream (`seed ^ EVENT_SEED_MIX`): the elites'
+ * draws, so they never shift the crowd, the cards or the chests.
+ */
+export const EVENT_SEED_MIX = 0x7feb352d
+/** No shouter is made elite before this much run time, in ms. */
+export const ELITE_FROM: Ms = 60_000
+/** From then on, each new shouter of the crowd (not a boss, and not while a boss is up) is elite with this chance. */
+export const ELITE_CHANCE = 1 / 60
+/** An elite's health is its row's times this. */
+export const ELITE_HEALTH = 8
+/** Most elites gone down in a step whose small chest waits to be laid; past it, the rest leave none. */
+export const ELITE_QUEUE_SIZE = 16
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.
@@ -1369,8 +1385,13 @@ export const LOOT_MAGNET_LIMIT = 2
  * oldest chest. A chest never times out.
  */
 export const LOOT_CHEST_LIMIT = 3
-/** Slots in the loot pool, allocated once per run: food, magnets and chests at their limits. */
-export const LOOT_POOL_SIZE = 11
+/**
+ * Most small chests (left where an elite fell, events.ts) lying on the street at once; one more
+ * removes the oldest. A small chest never times out.
+ */
+export const LOOT_SMALL_CHEST_LIMIT = 4
+/** Slots in the loot pool, allocated once per run: food, magnets and both chests at their limits. */
+export const LOOT_POOL_SIZE = 15
 /** Hagy picks up food, a magnet or a chest once its centre is within his body's radius plus this, in metres. */
 export const LOOT_RADIUS = 0.5
 /** Health one food gives back (fixed; never past max health). */

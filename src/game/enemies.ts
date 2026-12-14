@@ -3,11 +3,19 @@
 // a kill puts it back, and the arrays never grow. A full pool refuses the spawn.
 // Every weapon hurts a shouter through `damageEnemy`, the one path for damage and kills; a
 // shouter that goes down there drops its XP as a "שקט" token into the pool's `drops` (the run's),
-// and one of a kind that splits (the fans' bus) is queued for the run to bring out its group (bus.ts).
+// and one of a kind that splits (the fans' bus) is queued for the run to bring out its group (bus.ts),
+// as is an elite (events.ts), for the run to lay its small chest.
 // A static thing a boss put down (a `fixed` kind: the DJ's speakers, the lifeguard's tower) goes
 // down there too, but drops nothing and counts as no kill.
 
-import { ENEMY_HIT_FLASH, ENEMY_KINDS, ENEMY_POOL_SIZE, KILL_PLACES_MAX, SPLIT_QUEUE_SIZE } from './tuning.ts'
+import {
+  ELITE_QUEUE_SIZE,
+  ENEMY_HIT_FLASH,
+  ENEMY_KINDS,
+  ENEMY_POOL_SIZE,
+  KILL_PLACES_MAX,
+  SPLIT_QUEUE_SIZE,
+} from './tuning.ts'
 import type { EnemyKindId, EnemyKindTuning, KillsEvent, Ms } from './types.ts'
 import { dropXp, type XpTokens } from './xp.ts'
 
@@ -83,6 +91,8 @@ export interface EnemyPool {
   readonly shoutDir: Float64Array
   /** How many it splits into when it goes down (its kind's `split`; 0 for most). */
   readonly splits: Uint8Array
+  /** 1 for an elite (events.ts: more health, a gold outline, a small chest where it falls); 0 as spawned. */
+  readonly elite: Uint8Array
   /**
    * Splitters gone down through `damageEnemy` and not yet split, as a queue: where each fell and
    * its kind (`fallKind`), `fallCount` of them (bus.ts empties it every step). Full: the rest are lost.
@@ -91,6 +101,13 @@ export interface EnemyPool {
   readonly fallY: Float64Array
   readonly fallKind: Uint8Array
   fallCount: number
+  /**
+   * Elites gone down through `damageEnemy` whose small chest isn't laid yet, as a queue: where each
+   * fell, `eliteFalls` of them (events.ts empties it every step). Full: the rest leave none.
+   */
+  readonly eliteX: Float64Array
+  readonly eliteY: Float64Array
+  eliteFalls: number
   /** Where a shouter that goes down drops its XP token; `null` drops nothing (a bare pool in tests). */
   readonly drops: XpTokens | null
   /** Empty slots, as a stack: `free[0..freeCount)`; the top is the next slot handed out. */
@@ -128,10 +145,14 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
     shoutLeft: new Float64Array(capacity),
     shoutDir: new Float64Array(capacity),
     splits: new Uint8Array(capacity),
+    elite: new Uint8Array(capacity),
     fallX: new Float64Array(SPLIT_QUEUE_SIZE),
     fallY: new Float64Array(SPLIT_QUEUE_SIZE),
     fallKind: new Uint8Array(SPLIT_QUEUE_SIZE),
     fallCount: 0,
+    eliteX: new Float64Array(ELITE_QUEUE_SIZE),
+    eliteY: new Float64Array(ELITE_QUEUE_SIZE),
+    eliteFalls: 0,
     drops,
     free: new Int32Array(capacity),
     freeCount: 0,
@@ -140,10 +161,11 @@ export function createEnemyPool(capacity: number = ENEMY_POOL_SIZE, drops: XpTok
   return pool
 }
 
-/** Empties every slot (and the split queue), keeping the arrays. */
+/** Empties every slot (and the split and elite queues), keeping the arrays. */
 export function clearEnemies(pool: EnemyPool): void {
   pool.alive.fill(0)
   pool.fallCount = 0
+  pool.eliteFalls = 0
   // Highest slot at the bottom of the stack, so slots are handed out 0, 1, 2, ...
   for (let k = 0; k < pool.capacity; k++) pool.free[k] = pool.capacity - 1 - k
   pool.freeCount = pool.capacity
@@ -187,6 +209,7 @@ export function spawnEnemy(
   pool.shoutLeft[i] = 0
   pool.shoutDir[i] = NaN
   pool.splits[i] = stats.split?.count ?? 0
+  pool.elite[i] = 0
   return i
 }
 
@@ -255,7 +278,8 @@ export function clearKills(kills: KillsEvent): void {
  * The one way anything hurts a shouter: slot `i` loses `amount` health and shows its white flash
  * for `flash` ms. At 0 health it goes down: its slot is freed, it drops its XP token where it fell
  * (into the pool's `drops`), `kills` counts it and, while there is room, keeps where it fell; a
- * kind that splits joins the split queue (`fallCount`), while it has room. A static thing
+ * kind that splits joins the split queue (`fallCount`), while it has room, and so does an elite
+ * the elite queue (`eliteFalls`). A static thing
  * (`fixed`) only leaves: no token and no kill. Returns true only for
  * the hit that killed it; a free slot (killed earlier this step) or a hit of 0 or less changes
  * nothing and returns false.
@@ -280,6 +304,11 @@ export function damageEnemy(
     pool.fallY[pool.fallCount] = pool.y[i]
     pool.fallKind[pool.fallCount] = pool.kind[i]
     pool.fallCount++
+  }
+  if (pool.elite[i] === 1 && pool.eliteFalls < pool.eliteX.length) {
+    pool.eliteX[pool.eliteFalls] = pool.x[i]
+    pool.eliteY[pool.eliteFalls] = pool.y[i]
+    pool.eliteFalls++
   }
   if (kills.shown < kills.x.length) {
     kills.x[kills.shown] = pool.x[i]

@@ -1,5 +1,5 @@
-// What an opened chest gives. Every mini-boss leaves one where it fell (bosses.ts); Hagy opens it
-// by walking over it (loot.ts `stepLoot`). First its size: how many rewards it holds, one draw
+// What an opened chest gives. Every mini-boss leaves one where it fell (bosses.ts), and every elite
+// a small one that holds 1 (events.ts); Hagy opens it by walking over it (loot.ts `stepLoot`). First its size: how many rewards it holds, one draw
 // from the objects' stream over `ChestTuning.sizes` by their `weights`, moved toward the bigger
 // sizes by the luck passive (`run.stats.chestLuck` steps of `luckShift`) (no draw, CHEST_FIRST_SIZE,
 // for the first chest of a run with `first`, which the save sets until a chest has ever been
@@ -159,24 +159,30 @@ function giveReward(run: Run, reward: ChestReward): void {
  * that many rewards one after another (`chestReward` each time), adds the jackpot's coins for the
  * biggest size, counts it (`run.chestsOpened`) and sends `chest` with that place. With `reel`, the
  * run then holds on it (`run.chest`) until `closeChest`. Returns the rewards, in order.
+ *
+ * With a `fixed` size (an elite's small chest, events.ts: 1), there is no draw for the size, it is
+ * never the jackpot and it isn't counted in `run.chestsOpened`, so the run's first boss chest
+ * still holds CHEST_FIRST_SIZE (`ChestTuning.first`) and the save's "a chest was ever opened" is
+ * about the bosses' chests.
  */
 export function openChest(
   run: Run,
   x: number = run.hagy.x,
   y: number = run.hagy.y,
   reel: boolean = true,
+  fixed: number | null = null,
 ): readonly ChestReward[] {
   const { sizes, jackpotCoins } = run.config.chest
-  const size = chestSize(run)
+  const size = fixed ?? chestSize(run)
   const rewards: ChestReward[] = []
   for (let k = 0; k < size; k++) {
     const reward = chestReward(run)
     giveReward(run, reward)
     rewards.push(reward)
   }
-  const jackpot = sizes.length > 0 && size === sizes[sizes.length - 1]
+  const jackpot = fixed === null && sizes.length > 0 && size === sizes[sizes.length - 1]
   if (jackpot) run.coins += jackpotCoins
-  run.chestsOpened++
+  if (fixed === null) run.chestsOpened++
   run.events.push({ type: 'chest', size, rewards, jackpot, x, y, reel })
   if (reel) run.chest = { size, rewards }
   return rewards

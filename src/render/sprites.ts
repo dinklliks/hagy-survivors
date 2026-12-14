@@ -13,6 +13,7 @@
 //   face paint; its own sheet, `guardFan`);
 // - the fans' bus: a tangerine minibus in the same colours, fans' heads in its windows, a scarf
 //   flying from its roof (so its fans read as having come out of it);
+// - an elite (events.ts): any walking kind's frames with a gold rim outside its outline (`elite`);
 // - the DJ's speaker stack (a static thing he puts down, no shouter): a wide black bass cabinet
 //   under a smaller one, grey cones, magenta lights in the beat waves' colour (`SPEAKER_STACK_GLOW`);
 //   wider and lower than the hall's breakable speaker on its tripod, and both frames the same (it
@@ -49,7 +50,8 @@
 // mini-boss leaves is bigger than any food (`CHEST_BOX`): a plain golden box with a domed lid,
 // darker gold bands and a pale lock plate, a wide golden glow under it, and a slow shine (a soft
 // white band sweeping across it, `chestShine`, painted once as CHEST_SHINE_STEPS frames clipped to
-// its shape; none under reduced motion). It sits on the ground: no bob.
+// its shape; none under reduced motion). It sits on the ground: no bob. An elite's small chest
+// (`SMALL_CHEST_BOX`) is the same chest at 0.62 its size, with a smaller glow.
 //
 // `spriteMetrics`, `spritePpm`, `frameColumn`, `walkStep`, `faceRight`, `tokenTier`, `tokenBob`
 // and `chestShine` are pure and tested; painting touches the DOM and is checked in the dev server.
@@ -635,7 +637,15 @@ export interface SpriteSheet {
  */
 export type ShouterSheets = Readonly<Record<ShouterKindId | FixedKindId, SpriteSheet>> & {
   readonly guardFan: SpriteSheet
+  /** Each walking kind's elite (events.ts): its frames with a gold rim round the body. */
+  readonly elite: Readonly<Record<ShouterKindId, SpriteSheet>>
 }
+
+/** An elite's rim round its body (outside the dark outline), in metres, and its colour. */
+export const ELITE_RIM = 0.08
+const ELITE_RIM_COLOUR = '#ffc21a'
+/** The rim is the body stamped this many times round a circle, then coloured (as the loot's). */
+const ELITE_RIM_STEPS = 12
 
 export interface Sprites {
   /** The sheets painted at `ppm` (from `spritePpm`), repainted only when `ppm` changes. */
@@ -660,6 +670,13 @@ export function createSprites(): Sprites {
           'speaker-stack': paintSheet(ART['speaker-stack'], ppm),
           'lifeguard-tower': paintSheet(ART['lifeguard-tower'], ppm),
           guardFan: paintSheet(GUARD_FAN_ART, ppm),
+          elite: {
+            kid: paintSheet(ART.kid, ppm, true),
+            scooter: paintSheet(ART.scooter, ppm, true),
+            megaphone: paintSheet(ART.megaphone, ppm, true),
+            fan: paintSheet(ART.fan, ppm, true),
+            bus: paintSheet(ART.bus, ppm, true),
+          },
         }
         painted = ppm
       }
@@ -668,17 +685,31 @@ export function createSprites(): Sprites {
   }
 }
 
-function paintSheet(art: KindArt, ppm: number): SpriteSheet {
-  const m = spriteMetrics(art.box, ppm)
+/**
+ * A kind's sheet. With `elite`, its box grows by ELITE_RIM every way and every frame's body (the
+ * flash and frost too) gets a gold rim outside its outline; the shadow stays plain.
+ */
+function paintSheet(art: KindArt, ppm: number, elite: boolean = false): SpriteSheet {
+  const box = elite
+    ? { halfWidth: art.box.halfWidth + ELITE_RIM, top: art.box.top + ELITE_RIM, bottom: art.box.bottom + ELITE_RIM }
+    : art.box
+  const m = spriteMetrics(box, ppm)
   const canvas = document.createElement('canvas')
   canvas.width = m.width * FRAMES_PER_FACING * 2
   canvas.height = m.height
   const ctx = canvas.getContext('2d')!
-  // The flash and frost frames' bodies are tinted on their own canvas, so the shadow stays a shadow.
+  // The flash and frost frames' bodies (and every elite body) are painted on their own canvas, so
+  // the shadow stays a shadow.
   const scratch = document.createElement('canvas')
   scratch.width = m.width
   scratch.height = m.height
   const sctx = scratch.getContext('2d')!
+  const rimmed = elite ? document.createElement('canvas') : null
+  if (rimmed !== null) {
+    rimmed.width = m.width
+    rimmed.height = m.height
+  }
+  const rim = Math.max(1, ELITE_RIM * ppm)
 
   for (const right of [true, false]) {
     for (const frame of [0, 1, FLASH_FRAME, FROST_FRAME] as const) {
@@ -688,7 +719,7 @@ function paintSheet(art: KindArt, ppm: number): SpriteSheet {
 
       place(ctx, left)
       oval(ctx, 0, 0, art.shadowX, art.shadowY, SHADOW, false)
-      if (frame === 0 || frame === 1) {
+      if ((frame === 0 || frame === 1) && rimmed === null) {
         art.body(ctx, frame)
         continue
       }
@@ -696,12 +727,28 @@ function paintSheet(art: KindArt, ppm: number): SpriteSheet {
       sctx.clearRect(0, 0, m.width, m.height)
       sctx.globalCompositeOperation = 'source-over'
       place(sctx, 0)
-      art.body(sctx, 0)
-      sctx.setTransform(1, 0, 0, 1, 0, 0)
-      sctx.globalCompositeOperation = 'source-atop'
-      sctx.fillStyle = frame === FLASH_FRAME ? FLASH : FROST
-      sctx.fillRect(0, 0, m.width, m.height)
+      art.body(sctx, frame === 1 ? 1 : 0)
+      if (frame === FLASH_FRAME || frame === FROST_FRAME) {
+        sctx.setTransform(1, 0, 0, 1, 0, 0)
+        sctx.globalCompositeOperation = 'source-atop'
+        sctx.fillStyle = frame === FLASH_FRAME ? FLASH : FROST
+        sctx.fillRect(0, 0, m.width, m.height)
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0)
+      if (rimmed !== null) {
+        // The gold rim: the body stamped round a circle, coloured, under the body itself.
+        const rctx = rimmed.getContext('2d')!
+        rctx.globalCompositeOperation = 'source-over'
+        rctx.clearRect(0, 0, m.width, m.height)
+        for (let k = 0; k < ELITE_RIM_STEPS; k++) {
+          const a = (k / ELITE_RIM_STEPS) * Math.PI * 2
+          rctx.drawImage(scratch, Math.cos(a) * rim, Math.sin(a) * rim)
+        }
+        rctx.globalCompositeOperation = 'source-in'
+        rctx.fillStyle = ELITE_RIM_COLOUR
+        rctx.fillRect(0, 0, m.width, m.height)
+        ctx.drawImage(rimmed, left, 0)
+      }
       ctx.drawImage(scratch, left, 0)
     }
   }
@@ -1390,6 +1437,8 @@ interface LootArt {
   readonly shadow?: number
   /** Paints the body around the ground point (its centre LOOT_LIFT above it), in metres. */
   readonly body: (ctx: Ctx) => void
+  /** The body (and its shine) painted this many times its size (1 if not given). */
+  readonly scale?: number
 }
 
 // Falafel: three brown balls with lettuce and tomato in a sand-coloured pita pocket.
@@ -1871,11 +1920,32 @@ export const CHEST_BOX: SpriteBox = {
   bottom: CHEST_GLOW_RADIUS * LOOT_GLOW_FLAT,
 }
 
-/** One sheet per food look, the magnet's and the chest's (with its shine frames). */
+/** An elite's small chest (events.ts): the boss chest at this size, with a smaller glow. */
+const SMALL_CHEST_SCALE = 0.62
+const SMALL_CHEST_GLOW_RADIUS = 0.7
+
+const SMALL_CHEST_ART: LootArt = {
+  glow: '255, 206, 64',
+  glowRadius: SMALL_CHEST_GLOW_RADIUS,
+  shadow: 0.36,
+  body: paintChest,
+  scale: SMALL_CHEST_SCALE,
+}
+
+/** The small chest's extent around its ground point, in metres. */
+export const SMALL_CHEST_BOX: SpriteBox = {
+  halfWidth: SMALL_CHEST_GLOW_RADIUS,
+  top: (CHEST_TOP + OUT / 2) * SMALL_CHEST_SCALE + LOOT_RIM + 0.02,
+  bottom: SMALL_CHEST_GLOW_RADIUS * LOOT_GLOW_FLAT,
+}
+
+/** One sheet per food look, the magnet's and the chests' (with their shine frames). */
 export interface LootSheets {
   readonly foods: Readonly<Record<FoodLook, SpriteSheet>>
   readonly magnet: SpriteSheet
   readonly chest: SpriteSheet
+  /** An elite's small chest. */
+  readonly smallChest: SpriteSheet
 }
 
 export interface LootSprites {
@@ -1896,6 +1966,7 @@ export function createLootSprites(): LootSprites {
           >,
           magnet: paintLoot(MAGNET_ART, ppm),
           chest: paintLoot(CHEST_ART, ppm, CHEST_BOX, CHEST_SHINE_STEPS),
+          smallChest: paintLoot(SMALL_CHEST_ART, ppm, SMALL_CHEST_BOX, CHEST_SHINE_STEPS),
         }
         painted = ppm
       }
@@ -1939,7 +2010,8 @@ function paintLoot(art: LootArt, ppm: number, lootBox: SpriteBox = LOOT_BOX, shi
   body.width = m.width
   body.height = m.height
   const bctx = body.getContext('2d')!
-  bctx.setTransform(ppm, 0, 0, ppm, m.anchorX, m.anchorY)
+  const bodyPpm = ppm * (art.scale ?? 1)
+  bctx.setTransform(bodyPpm, 0, 0, bodyPpm, m.anchorX, m.anchorY)
   art.body(bctx)
   const rimmed = document.createElement('canvas')
   rimmed.width = m.width
@@ -1966,7 +2038,7 @@ function paintLoot(art: LootArt, ppm: number, lootBox: SpriteBox = LOOT_BOX, shi
     const sctx = shine.getContext('2d')!
     sctx.drawImage(body, 0, 0)
     sctx.globalCompositeOperation = 'source-in'
-    sctx.setTransform(ppm, 0, 0, ppm, m.anchorX, m.anchorY)
+    sctx.setTransform(bodyPpm, 0, 0, bodyPpm, m.anchorX, m.anchorY)
     paintChestShine(sctx, k, shineSteps)
     ctx.drawImage(shine, (LOOT_SHINE_FRAME + k) * m.width, 0)
   }

@@ -8,7 +8,8 @@
 // A shouter touching Hagy hurts him (then he is protected for a moment), except in Hagy Mode (and,
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts), a letter of The Choir's rings and a boss's attack (boss-moves.ts). A fans' bus that goes down splits into its fans
-// (bus.ts). At health 0
+// (bus.ts). From 1:00 a few new shouters are elite (events.ts, its own stream): tougher, and each
+// leaves a small chest (1 reward, no hold) where it falls. At health 0
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
 // Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
@@ -40,6 +41,7 @@ import {
   fadeFlashes,
   type EnemyPool,
 } from './enemies.ts'
+import { ELITE_TUNING, dropEliteChests, rollElites, type EliteTuning } from './events.ts'
 import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
 import { clearHits, createHitsEvent, type StepHits } from './hits.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
@@ -74,7 +76,15 @@ import {
   type CrowdTuning,
   type Spawner,
 } from './spawner.ts'
-import { CRIT_CHANCE, CRIT_SEED_MIX, CROWD_SEED_MIX, ENEMY_CAP, ENEMY_POOL_SIZE, MAX_FRAME_STEP } from './tuning.ts'
+import {
+  CRIT_CHANCE,
+  CRIT_SEED_MIX,
+  CROWD_SEED_MIX,
+  ENEMY_CAP,
+  ENEMY_POOL_SIZE,
+  EVENT_SEED_MIX,
+  MAX_FRAME_STEP,
+} from './tuning.ts'
 import { createGrownWave, stepWave, waveAt, type GrownWave } from './waves.ts'
 import type {
   BossKindId,
@@ -172,6 +182,8 @@ export interface RunConfig {
    * default, and always for extra time and the daily game. The result carries it.
    */
   readonly placeLevel: number
+  /** Elite shouters (events.ts): from when, how often, how much tougher. */
+  readonly elites: EliteTuning
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -198,6 +210,7 @@ export const RUN_CONFIG: RunConfig = {
   daily: null,
   character: 'hagy',
   placeLevel: 0,
+  elites: ELITE_TUNING,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -221,6 +234,11 @@ export interface Run extends LevelProgress {
    * picked never shift the crowd.
    */
   readonly crowdRng: Rng
+  /**
+   * The events' own stream (`seed ^ EVENT_SEED_MIX`, events.ts: the elites' draws), so the events
+   * never shift the crowd, the cards or the chests.
+   */
+  readonly eventRng: Rng
   readonly hagy: Hagy
   /** The shouters (fixed-size pool, ENEMY_POOL_SIZE slots). */
   readonly enemies: EnemyPool
@@ -339,6 +357,7 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
     config,
     rng: createRng(seed),
     crowdRng: createRng((seed ^ CROWD_SEED_MIX) >>> 0),
+    eventRng: createRng((seed ^ EVENT_SEED_MIX) >>> 0),
     hagy: createHagy(stats.hagy),
     enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
     grid: createGrid(ENEMY_POOL_SIZE),
@@ -442,6 +461,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     const wave = stepWave(run)
     if (!choirCame(run)) {
       spawnCrowd(run.spawner, run.enemies, run.crowdRng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
+      // Some of the new shouters are elite (events.ts, from its own stream).
+      rollElites(run)
     }
     // During the "חגי" calm the crowd stands still (bosses walk, slowed).
     moveCrowd(run.enemies, run.grid, hagy.x, hagy.y, stats.hagy.radius, ms, config.crowd, run.hagiLeft > 0, run.flags)
@@ -466,6 +487,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     stepBossMoves(run, ms)
     // Then the buses that went down bring out their fans (into slots the bosses no longer need).
     splitFallen(run)
+    // The elites that went down leave their small chests (opened this step if under Hagy).
+    dropEliteChests(run)
     stepChoir(run, ms, arrived)
     stepObjects(run, ms)
     // After the objects broke (their drops are down), before the tokens move (a magnet's fly now).
@@ -676,11 +699,11 @@ export function runDigest(run: Run): string {
   for (let i = 0; i < e.capacity; i++) {
     if (e.alive[i] === 1) {
       parts.push(i, e.kind[i], e.x[i], e.y[i], e.health[i], e.flash[i], e.xp[i], e.slow[i], e.stun[i], e.vulnerable[i])
-      parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i])
+      parts.push(e.shoutIn[i], e.shoutLeft[i], e.shoutDir[i], e.splits[i], e.elite[i])
       parts.push(e.guard[i], e.guardAngle[i], e.guardRadius[i], e.guardedBy[i], e.marchX[i], e.marchY[i], e.goX[i], e.goY[i])
     }
   }
-  parts.push(e.fallCount)
+  parts.push(e.fallCount, e.eliteFalls)
   parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
   for (const w of run.weapons) {
     parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)
