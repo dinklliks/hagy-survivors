@@ -2,9 +2,9 @@
 // player picks another); an achievement opens one thing (`unlock`): another weapon to start with, a
 // character to play as, a hat to wear, or coins (paid once, when it is earned). An achievement is a
 // rule over a run's summary (`RunResult`: "win without taking a hit", "evolve 3 weapons in one
-// run", a jackpot, kills or elites in one run, a time in extra time, a win as a character, a merge),
-// over the lifetime stats ("silence 3000 shouters") or over what the save holds (a place won at a
-// level, the daily game's streak). They are checked when a run is settled into the save
+// run", a jackpot, kills or elites in one run, a time in extra time, a win as a character, a merge,
+// an untouched daily win), over the lifetime stats ("silence 3000 shouters") or over what the save
+// holds (a place won at a level, the daily game's streak, every other achievement). They are checked when a run is settled into the save
 // (progress/economy.ts `recordRun`), never during one, and earned ids go into the save's
 // `achievements` in the order they were earned.
 //
@@ -18,7 +18,34 @@
 // (`startWeaponIds`). All pure but `pickStartWeapon`.
 
 import type { CharacterId } from '../game/characters.ts'
-import { ACHIEVEMENT_RUN_EVOLUTIONS, ACHIEVEMENT_TOTAL_BOSSES, ACHIEVEMENT_TOTAL_KILLS } from '../game/tuning.ts'
+import {
+  ACHIEVEMENT_CROWN_KILLS,
+  ACHIEVEMENT_EVERYTHING_COINS,
+  ACHIEVEMENT_JACKPOT_COINS,
+  ACHIEVEMENT_LEVEL_HIGH,
+  ACHIEVEMENT_LEVEL_HIGH_COINS,
+  ACHIEVEMENT_LEVEL_LOW,
+  ACHIEVEMENT_LEVEL_LOW_COINS,
+  ACHIEVEMENT_LONG_EXTRA,
+  ACHIEVEMENT_LONG_EXTRA_COINS,
+  ACHIEVEMENT_MERGE_COINS,
+  ACHIEVEMENT_PENALTY_ELITES,
+  ACHIEVEMENT_PLACE_COINS,
+  ACHIEVEMENT_RULEBOOK_EVOLUTIONS,
+  ACHIEVEMENT_RUN_ELITES,
+  ACHIEVEMENT_RUN_ELITES_COINS,
+  ACHIEVEMENT_RUN_EVOLUTIONS,
+  ACHIEVEMENT_RUN_KILLS,
+  ACHIEVEMENT_STOPWATCH_EXTRA,
+  ACHIEVEMENT_STREAK_LONG,
+  ACHIEVEMENT_STREAK_LONG_COINS,
+  ACHIEVEMENT_STREAK_SHORT,
+  ACHIEVEMENT_STREAK_SHORT_COINS,
+  ACHIEVEMENT_TOTAL_BOSSES,
+  ACHIEVEMENT_TOTAL_KILLS,
+  ACHIEVEMENT_TOTAL_WINS,
+  ACHIEVEMENT_UNTOUCHED_DAILY_COINS,
+} from '../game/tuning.ts'
 import type { HatId, Ms, PlaceId, RunResult, WeaponId } from '../game/types.ts'
 import { MERGED_IDS, WEAPON_IDS } from '../game/weapons.ts'
 import type { RunConfig } from '../game/run.ts'
@@ -34,6 +61,29 @@ export type AchievementId =
   | 'meet-linesman'
   | 'meet-fourth'
   | 'meet-var-ref'
+  | 'hold-the-line'
+  | 'lucky-spot'
+  | 'stoppage-time'
+  | 'by-the-book'
+  | 'linesman-win'
+  | 'fourth-win'
+  | 'var-ref-win'
+  | 'party-time'
+  | 'crowned'
+  | 'won-street'
+  | 'won-hall'
+  | 'won-base'
+  | 'won-beach'
+  | 'level-3'
+  | 'level-5'
+  | 'streak-3'
+  | 'streak-7'
+  | 'jackpot'
+  | 'elite-hunter'
+  | 'long-extra'
+  | 'first-merge'
+  | 'untouched-daily'
+  | 'everything'
 
 /** A lifetime total that a `total` rule can ask for. */
 export type TotalStat = 'kills' | 'bossesBeaten' | 'wins' | 'evolutions'
@@ -64,6 +114,10 @@ export type AchievementRule =
   | { readonly kind: 'character-win'; readonly character: CharacterId }
   /** In one run: two weapons merged into one (a combined evolution). */
   | { readonly kind: 'merge' }
+  /** A daily game won without one hit taken (a practice try counts too). */
+  | { readonly kind: 'untouched-daily' }
+  /** Every other achievement in the list had (listed, or a lasting one met). */
+  | { readonly kind: 'everything' }
 
 /** What an achievement opens: a starting weapon, a character, a hat, or coins paid once. */
 export type AchievementUnlock =
@@ -79,8 +133,11 @@ export interface Achievement {
 }
 
 /**
- * The starting weapons first, in the weapons' order (the whistle, the steam, the slipper, the
- * VAR), easier first; then the characters, each opened by winning his place (in the picker's order).
+ * The first starting weapons, in the weapons' order (the whistle, the steam, the slipper, the
+ * VAR), easier first; then the characters, each opened by winning his place (in the picker's
+ * order); then the new weapons (the flag, the penalty spot, the stopwatch, the rulebook); the hats;
+ * the coin ones (each place's first win, a level won, the daily streaks, the one-run feats); and
+ * last "everything", which needs every one before it. Ids are stable: never rename or reuse one.
  */
 export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'silencer', unlock: { weapon: 'whistle' }, rule: { kind: 'total', stat: 'kills', atLeast: ACHIEVEMENT_TOTAL_KILLS } },
@@ -90,12 +147,38 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'meet-linesman', unlock: { character: 'linesman' }, rule: { kind: 'place-won', place: 'hall', level: 0 } },
   { id: 'meet-fourth', unlock: { character: 'fourth' }, rule: { kind: 'place-won', place: 'base', level: 0 } },
   { id: 'meet-var-ref', unlock: { character: 'var-ref' }, rule: { kind: 'place-won', place: 'beach', level: 0 } },
+  { id: 'hold-the-line', unlock: { weapon: 'flag' }, rule: { kind: 'run-kills', atLeast: ACHIEVEMENT_RUN_KILLS } },
+  { id: 'lucky-spot', unlock: { weapon: 'penalty' }, rule: { kind: 'run-elites', atLeast: ACHIEVEMENT_PENALTY_ELITES } },
+  { id: 'stoppage-time', unlock: { weapon: 'stopwatch' }, rule: { kind: 'extra-time', atLeast: ACHIEVEMENT_STOPWATCH_EXTRA } },
+  { id: 'by-the-book', unlock: { weapon: 'rulebook' }, rule: { kind: 'evolutions', atLeast: ACHIEVEMENT_RULEBOOK_EVOLUTIONS } },
+  { id: 'linesman-win', unlock: { hat: 'cap' }, rule: { kind: 'character-win', character: 'linesman' } },
+  { id: 'fourth-win', unlock: { hat: 'beret' }, rule: { kind: 'character-win', character: 'fourth' } },
+  { id: 'var-ref-win', unlock: { hat: 'headphones' }, rule: { kind: 'character-win', character: 'var-ref' } },
+  { id: 'party-time', unlock: { hat: 'party-hat' }, rule: { kind: 'total', stat: 'wins', atLeast: ACHIEVEMENT_TOTAL_WINS } },
+  { id: 'crowned', unlock: { hat: 'crown' }, rule: { kind: 'total', stat: 'kills', atLeast: ACHIEVEMENT_CROWN_KILLS } },
+  { id: 'won-street', unlock: { coins: ACHIEVEMENT_PLACE_COINS.street }, rule: { kind: 'place-won', place: 'street', level: 0 } },
+  { id: 'won-hall', unlock: { coins: ACHIEVEMENT_PLACE_COINS.hall }, rule: { kind: 'place-won', place: 'hall', level: 0 } },
+  { id: 'won-base', unlock: { coins: ACHIEVEMENT_PLACE_COINS.base }, rule: { kind: 'place-won', place: 'base', level: 0 } },
+  { id: 'won-beach', unlock: { coins: ACHIEVEMENT_PLACE_COINS.beach }, rule: { kind: 'place-won', place: 'beach', level: 0 } },
+  { id: 'level-3', unlock: { coins: ACHIEVEMENT_LEVEL_LOW_COINS }, rule: { kind: 'place-won', place: null, level: ACHIEVEMENT_LEVEL_LOW } },
+  { id: 'level-5', unlock: { coins: ACHIEVEMENT_LEVEL_HIGH_COINS }, rule: { kind: 'place-won', place: null, level: ACHIEVEMENT_LEVEL_HIGH } },
+  { id: 'streak-3', unlock: { coins: ACHIEVEMENT_STREAK_SHORT_COINS }, rule: { kind: 'daily-streak', atLeast: ACHIEVEMENT_STREAK_SHORT } },
+  { id: 'streak-7', unlock: { coins: ACHIEVEMENT_STREAK_LONG_COINS }, rule: { kind: 'daily-streak', atLeast: ACHIEVEMENT_STREAK_LONG } },
+  { id: 'jackpot', unlock: { coins: ACHIEVEMENT_JACKPOT_COINS }, rule: { kind: 'jackpot' } },
+  { id: 'elite-hunter', unlock: { coins: ACHIEVEMENT_RUN_ELITES_COINS }, rule: { kind: 'run-elites', atLeast: ACHIEVEMENT_RUN_ELITES } },
+  { id: 'long-extra', unlock: { coins: ACHIEVEMENT_LONG_EXTRA_COINS }, rule: { kind: 'extra-time', atLeast: ACHIEVEMENT_LONG_EXTRA } },
+  { id: 'first-merge', unlock: { coins: ACHIEVEMENT_MERGE_COINS }, rule: { kind: 'merge' } },
+  { id: 'untouched-daily', unlock: { coins: ACHIEVEMENT_UNTOUCHED_DAILY_COINS }, rule: { kind: 'untouched-daily' } },
+  { id: 'everything', unlock: { coins: ACHIEVEMENT_EVERYTHING_COINS }, rule: { kind: 'everything' } },
 ]
 
 export const ACHIEVEMENT_IDS: readonly AchievementId[] = ACHIEVEMENTS.map((a) => a.id)
 
-/** What of the save a rule can read besides the stats (left out: nothing won, no streak). */
-export type AchievementState = Partial<Pick<Save, 'placesWon' | 'placeLevels' | 'daily'>>
+/**
+ * What of the save a rule can read besides the stats (left out: nothing won, no streak, nothing
+ * earned). `achievements` is read only by "everything".
+ */
+export type AchievementState = Partial<Pick<Save, 'placesWon' | 'placeLevels' | 'daily' | 'achievements'>>
 
 /** What of the save says which achievements are had: those listed, and the state a lasting one reads. */
 export type AchievementSave = Pick<Save, 'achievements' | 'stats'> & AchievementState
@@ -110,6 +193,8 @@ export function ruleCount(rule: AchievementRule): number | null {
     case 'jackpot':
     case 'character-win':
     case 'merge':
+    case 'untouched-daily':
+    case 'everything':
       return null
     case 'place-won':
       return rule.level > 0 ? rule.level : null
@@ -122,9 +207,16 @@ export function ruleCount(rule: AchievementRule): number | null {
 
 /**
  * Whether a finished run (with the lifetime stats once it is counted in them, and `save`'s places
- * and streak once it is recorded) meets `rule`.
+ * and streak once it is recorded) meets `rule`. "Everything" reads `save`'s achievements against
+ * `list`.
  */
-export function ruleMet(rule: AchievementRule, result: RunResult, stats: LifetimeStats, save: AchievementState = {}): boolean {
+export function ruleMet(
+  rule: AchievementRule,
+  result: RunResult,
+  stats: LifetimeStats,
+  save: AchievementState = {},
+  list: readonly Achievement[] = ACHIEVEMENTS,
+): boolean {
   switch (rule.kind) {
     case 'total':
       return totalMet(rule, stats)
@@ -148,6 +240,12 @@ export function ruleMet(rule: AchievementRule, result: RunResult, stats: Lifetim
       return result.won && result.character === rule.character
     case 'merge':
       return result.weapons.some((id) => MERGED_IDS.some((merged) => merged === id))
+    case 'untouched-daily':
+      return result.daily !== null && result.won && result.hitsTaken === 0
+    case 'everything': {
+      const had: AchievementSave = { ...save, achievements: save.achievements ?? [], stats }
+      return list.every((a) => a.rule.kind === 'everything' || hasAchievement(had, a))
+    }
   }
 }
 
@@ -197,9 +295,12 @@ export function withAchievements(
   result: RunResult,
   list: readonly Achievement[] = ACHIEVEMENTS,
 ): { readonly save: Save; readonly earned: readonly AchievementId[] } {
-  const earned = list
-    .filter((a) => !save.achievements.includes(a.id) && ruleMet(a.rule, result, save.stats, save))
-    .map((a) => a.id)
+  const newly = (a: Achievement, had: Save): boolean => !had.achievements.includes(a.id) && ruleMet(a.rule, result, had.stats, had, list)
+  // "Everything" is checked after the rest, so the run that earns the last one earns it too.
+  const first = list.filter((a) => a.rule.kind !== 'everything' && newly(a, save)).map((a) => a.id)
+  const mid = first.length === 0 ? save : { ...save, achievements: [...save.achievements, ...first] }
+  const last = list.filter((a) => a.rule.kind === 'everything' && newly(a, mid)).map((a) => a.id)
+  const earned = [...first, ...last]
   if (earned.length === 0) return { save, earned }
   const coins = achievementCoins(earned, list)
   return { save: { ...save, coins: save.coins + coins, achievements: [...save.achievements, ...earned] }, earned }

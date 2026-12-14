@@ -17,6 +17,7 @@ import type {
   MarchMoveTuning,
   Ms,
   ObjectKindTuning,
+  PlaceId,
   RescueMoveTuning,
   ShoutTuning,
   ShouterKindId,
@@ -1235,6 +1236,49 @@ export const ACHIEVEMENT_TOTAL_KILLS = 3000
 export const ACHIEVEMENT_TOTAL_BOSSES = 10
 /** Weapons evolved in one run, for the slipper. */
 export const ACHIEVEMENT_RUN_EVOLUTIONS = 3
+
+// The four that open the new weapons, each a feat in that weapon's kind of play: holding the crowd
+// back (the flag), catching the rare gold ones (the penalty spot, partnered with luck), lasting
+// out the clock (the stopwatch), and knowing every rule (the rulebook).
+/** Shouters silenced in one run, for the offside flag (a won street run is about 1500). */
+export const ACHIEVEMENT_RUN_KILLS = 2000
+/** Elite shouters down in one run, for the penalty spot. */
+export const ACHIEVEMENT_PENALTY_ELITES = 5
+/** An extra-time run this long, for the stopwatch. */
+export const ACHIEVEMENT_STOPWATCH_EXTRA: Ms = 5 * 60_000
+/** Weapons evolved in one run, for the rulebook (one more than the slipper's). */
+export const ACHIEVEMENT_RULEBOOK_EVOLUTIONS = 4
+
+// The hats (looks only): a win as each new character (his own hat), and two lifetime totals.
+/** Runs won over every run, for the party hat. */
+export const ACHIEVEMENT_TOTAL_WINS = 10
+/** Shouters silenced over every run, for the crown. */
+export const ACHIEVEMENT_CROWN_KILLS = 20_000
+
+// Coins, paid once when the achievement is earned (50–200).
+/** A place won at these levels (any place). */
+export const ACHIEVEMENT_LEVEL_LOW = 3
+export const ACHIEVEMENT_LEVEL_HIGH = 5
+/** Daily game streaks, in days. */
+export const ACHIEVEMENT_STREAK_SHORT = 3
+export const ACHIEVEMENT_STREAK_LONG = 7
+/** Elite shouters down in one run, for coins. */
+export const ACHIEVEMENT_RUN_ELITES = 10
+/** An extra-time run this long, for coins. */
+export const ACHIEVEMENT_LONG_EXTRA: Ms = 10 * 60_000
+/** The coins each place's first win pays, harder places more. */
+export const ACHIEVEMENT_PLACE_COINS: Readonly<Record<PlaceId, number>> = { street: 50, hall: 100, base: 150, beach: 200 }
+export const ACHIEVEMENT_LEVEL_LOW_COINS = 100
+export const ACHIEVEMENT_LEVEL_HIGH_COINS = 200
+export const ACHIEVEMENT_STREAK_SHORT_COINS = 50
+export const ACHIEVEMENT_STREAK_LONG_COINS = 150
+export const ACHIEVEMENT_JACKPOT_COINS = 50
+export const ACHIEVEMENT_RUN_ELITES_COINS = 100
+export const ACHIEVEMENT_LONG_EXTRA_COINS = 150
+export const ACHIEVEMENT_MERGE_COINS = 100
+export const ACHIEVEMENT_UNTOUCHED_DAILY_COINS = 100
+/** Every other achievement had. */
+export const ACHIEVEMENT_EVERYTHING_COINS = 200
 
 // ---------- Revive (game/revive.ts) ----------
 

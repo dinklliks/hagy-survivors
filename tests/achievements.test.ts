@@ -167,13 +167,15 @@ describe('settling a run', () => {
   it('saves the achievements it earned and says which', () => {
     const storage = memoryStorage()
     const first = settleRun(storage, { ...WIN, hitsTaken: 0 }, 'street')
-    expect(first.earned).toEqual(['untouched'])
-    expect(loadSave(storage).achievements).toEqual(['untouched'])
+    // The street's first win also lists its coin achievement.
+    expect(first.earned).toEqual(['untouched', 'won-street'])
+    expect(loadSave(storage).achievements).toEqual(['untouched', 'won-street'])
     expect(settleRun(storage, LOSS, 'street').earned).toEqual([])
-    // The run that takes the lifetime kills over the line earns the total.
-    const crossing = settleRun(storage, { ...LOSS, kills: ACHIEVEMENT_TOTAL_KILLS }, 'street')
+    // The run that takes the lifetime kills over the line earns the total (with the kills the
+    // two runs before it had, so it doesn't also reach the one-run kills feat).
+    const crossing = settleRun(storage, { ...LOSS, kills: ACHIEVEMENT_TOTAL_KILLS - WIN.kills - LOSS.kills }, 'street')
     expect(crossing.earned).toEqual(['silencer'])
-    expect(loadSave(storage).achievements).toEqual(['untouched', 'silencer'])
+    expect(loadSave(storage).achievements).toEqual(['untouched', 'won-street', 'silencer'])
   })
 })
 

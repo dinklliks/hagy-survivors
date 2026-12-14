@@ -155,7 +155,7 @@ describe('recordRun', () => {
       coins: 40,
       upgrades: { health: 2 },
       placesWon: ['street'],
-      achievements: ['first-win'],
+      achievements: ['first-win', 'won-street'],
       startWeapon: 'whistle',
     }
     const copy = JSON.stringify(before)
@@ -165,7 +165,7 @@ describe('recordRun', () => {
       coins: 50,
       upgrades: { health: 2 },
       placesWon: ['street'],
-      achievements: ['first-win'],
+      achievements: ['first-win', 'won-street'],
       startWeapon: 'whistle',
     })
   })
