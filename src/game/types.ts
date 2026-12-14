@@ -904,6 +904,16 @@ export type GameEvent =
   /** Hagy walked over a magnet: every resting "שקט" token on the street flies to him. */
   | { type: 'magnet' }
   /**
+   * Hagy touched the VAR shrine standing at (`x`, `y`) (game/events.ts): for `duration` ms of run
+   * time the crowd spawns twice as fast. Once a run at most.
+   */
+  | { type: 'shrineStart'; x: number; y: number; duration: Ms }
+  /**
+   * The shrine's time ran out with Hagy standing at (`x`, `y`): sent right before the `chest` it
+   * pays (with its reel, opened where he stands). A loss meanwhile sends none.
+   */
+  | { type: 'shrineEnd'; x: number; y: number }
+  /**
    * Hagy opened a chest that lay at (`x`, `y`): it held `size` rewards, all already given, in
    * order (`rewards`); `jackpot` for the biggest size (its coins are added too). Sent after what
    * the rewards themselves send (`evolve` for an evolution, `heal` from `chest` for health). With

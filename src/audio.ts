@@ -275,6 +275,8 @@ function slotFor(event: GameEvent): OneShotSlot | null {
     case 'bossDown':
     case 'magnet':
     case 'hits':
+    case 'shrineStart':
+    case 'shrineEnd':
       return null
   }
 }

@@ -358,6 +358,7 @@ function draw(): void {
     boss === null ? null : bossName(CONTENT.bosses, boss),
     bossHealthShare(run),
   )
+  hud.setShrine(run.shrine.left > 0 && run.result === null)
 }
 
 /**

@@ -146,6 +146,41 @@ body {
   display: none;
 }
 
+/* The VAR shrine's doubled crowd (ui/hud.ts `setShrine`): a red border round the whole play column,
+   reaching out of the HUD's box to the column's edges, pulsing. Reduced motion: steady. */
+.hud-shrine {
+  position: absolute;
+  top: calc(-8px - var(--inset-top));
+  left: calc(-12px - var(--inset-left));
+  width: var(--col-w);
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+  border: 4px solid rgba(255, 45, 60, 0.9);
+  box-shadow: inset 0 0 28px rgba(255, 30, 45, 0.55);
+  pointer-events: none;
+  animation: shrine-pulse 1s ease-in-out infinite alternate;
+}
+
+.hud-shrine[hidden] {
+  display: none;
+}
+
+@keyframes shrine-pulse {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-shrine {
+    animation: none;
+  }
+}
+
 .hud-row {
   height: 44px;
   display: grid;

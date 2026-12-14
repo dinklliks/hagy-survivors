@@ -3,7 +3,7 @@
 // "חגי" bubbles' ground glow, the loot's ground glow and shadow (food, magnets and chests), the steam aura
 // (on the ground, so it never covers a shouter), the shouters, the place's objects (the street's
 // bin, kiosk and chairs, the hall's tables, speakers and balloons, the base's and the beach's own: stamped from their sheets in
-// sprites.ts, each shadow then each body, culled by its own kind's box), the megaphone people's shout cones (over the crowd, so none hides in
+// sprites.ts, each shadow then each body, culled by its own kind's box), the VAR shrine (a screen on a stand), the megaphone people's shout cones (over the crowd, so none hides in
 // it), the crowd flying into the final boss as it forms, the bosses and The Choir
 // (over the crowd, under everything Hagy does, so he is never hidden behind one), the loot's
 // bodies and the "חגי" bubbles (over the crowd, so none is ever hidden in it), the weapons'
@@ -778,6 +778,7 @@ export function createScene(options: SceneOptions = {}): GameScene {
       drawTraps(ctx, camera, run, still, false)
       drawShouters(ctx, camera, run, dpr)
       drawObjects(ctx, camera, run, dpr)
+      drawShrine(ctx, camera, run, still)
       drawFlags(ctx, camera, run, still, true)
       drawTraps(ctx, camera, run, still, true)
       drawShouts(ctx, camera, run)
@@ -2694,5 +2695,99 @@ function drawHagiTint(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, c
   ctx.fillRect(c.x, c.y, c.width, c.height)
   ctx.fillStyle = g
   ctx.fillRect(c.x, c.y, c.width, c.height)
+  ctx.restore()
+}
+
+// ---------- The VAR shrine ----------
+
+/** The shrine's stand: a dark post on a flat foot, its screen on top (sizes in metres). */
+const SHRINE_POST_HEIGHT = 1.3
+const SHRINE_POST_WIDTH = 0.12
+const SHRINE_FOOT_WIDTH = 0.7
+const SHRINE_FOOT_HEIGHT = 0.12
+const SHRINE_SCREEN_WIDTH = 1.7
+const SHRINE_SCREEN_HEIGHT = 1.05
+const SHRINE_FRAME = '#1d1d27'
+const SHRINE_POST = '#3a3d4a'
+const SHRINE_GLASS = '#14325c'
+const SHRINE_GLASS_ON = '#8a0f1c'
+const SHRINE_GLOW = '90, 170, 255'
+const SHRINE_GLOW_ON = '255, 60, 60'
+const SHRINE_WORD = 'VAR'
+const SHRINE_FONT = "900 {px}px system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+/** The ground glow's pulse and the running screen's blink, in ms. */
+const SHRINE_PULSE = 1200
+const SHRINE_BLINK = 500
+/** Off-view slack round its foot, in metres (the screen's half width and its height). */
+const SHRINE_REACH_X = 1.2
+const SHRINE_REACH_Y = 2.6
+
+/**
+ * The VAR shrine (game/events.ts) while it stands or runs: a pulsing blue glow on the ground round
+ * its foot, a dark post and a screen reading "VAR". Touched (running), the glow and the screen
+ * turn red and the word blinks; calm (reduced motion): no pulse, no blink. Not drawn before it
+ * appears or once it is done. Nothing kept between frames.
+ */
+function drawShrine(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, calm: boolean): void {
+  const shrine = run.shrine
+  if (shrine.phase !== 'standing' && shrine.phase !== 'running') return
+  const view = viewRect(camera)
+  const wx = shrine.x
+  const wy = shrine.y
+  if (wx + SHRINE_REACH_X < view.minX || wx - SHRINE_REACH_X > view.maxX) return
+  if (wy + 0.5 < view.minY || wy - SHRINE_REACH_Y > view.maxY) return
+  const on = shrine.phase === 'running'
+  const scale = camera.scale
+  const gx = camera.column.x + camera.column.width / 2 + (wx - camera.centre.x) * scale
+  const gy = camera.column.y + camera.column.height / 2 + (wy - camera.centre.y) * scale
+  const pulse = calm ? 0.5 : 0.5 + 0.5 * Math.sin((run.elapsed / SHRINE_PULSE) * Math.PI * 2)
+  ctx.save()
+  // The ground glow.
+  const glow = on ? SHRINE_GLOW_ON : SHRINE_GLOW
+  const gr = (0.9 + 0.25 * pulse) * scale
+  const gradient = ctx.createRadialGradient(gx, gy, 0, gx, gy, gr)
+  gradient.addColorStop(0, `rgba(${glow}, ${0.45 + 0.2 * pulse})`)
+  gradient.addColorStop(1, `rgba(${glow}, 0)`)
+  ctx.fillStyle = gradient
+  ctx.beginPath()
+  ctx.ellipse(gx, gy, gr, gr * 0.45, 0, 0, Math.PI * 2)
+  ctx.fill()
+  // The foot and the post.
+  const ink = Math.max(1.5, 0.04 * scale)
+  ctx.lineWidth = ink
+  ctx.strokeStyle = SHRINE_FRAME
+  ctx.fillStyle = SHRINE_POST
+  const footW = SHRINE_FOOT_WIDTH * scale
+  const footH = SHRINE_FOOT_HEIGHT * scale
+  ctx.beginPath()
+  ctx.rect(gx - footW / 2, gy - footH, footW, footH)
+  ctx.fill()
+  ctx.stroke()
+  const postW = SHRINE_POST_WIDTH * scale
+  const postTop = gy - SHRINE_POST_HEIGHT * scale
+  ctx.beginPath()
+  ctx.rect(gx - postW / 2, postTop, postW, gy - footH - postTop)
+  ctx.fill()
+  ctx.stroke()
+  // The screen: a dark frame round the glass, the word in the middle.
+  const sw = SHRINE_SCREEN_WIDTH * scale
+  const sh = SHRINE_SCREEN_HEIGHT * scale
+  const sx = gx - sw / 2
+  const sy = postTop - sh
+  ctx.fillStyle = SHRINE_FRAME
+  ctx.beginPath()
+  ctx.rect(sx, sy, sw, sh)
+  ctx.fill()
+  const pad = 0.07 * scale
+  ctx.fillStyle = on ? SHRINE_GLASS_ON : SHRINE_GLASS
+  ctx.fillRect(sx + pad, sy + pad, sw - pad * 2, sh - pad * 2)
+  const lit = !on || calm || Math.floor(run.elapsed / SHRINE_BLINK) % 2 === 0
+  if (lit) {
+    ctx.fillStyle = '#ffffff'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = SHRINE_FONT.replace('{px}', (sh * 0.5).toFixed(1))
+    ctx.fillText(SHRINE_WORD, gx, sy + sh / 2)
+  }
   ctx.restore()
 }

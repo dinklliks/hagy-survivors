@@ -11,7 +11,8 @@
 // sends no heal, so its bar just creeps up. Banners run on the run's clock, so a pause or the
 // level-up cards hold them, and they show only while the run is going (`setBannerShown`). It sits
 // above the touch pad (style.css), so a tap on a button never reaches the stick; the rest of it
-// lets taps through.
+// lets taps through. While the VAR shrine's doubled crowd runs, a pulsing red border frames the
+// play column (`setShrine`).
 //
 // The HUD and the screens are laid out in the play column, clear of the notch and the home
 // indicator: main writes the camera's column and safe rect as CSS variables (`columnVars`), so on
@@ -265,6 +266,11 @@ export interface Hud {
   setPausable(pausable: boolean): void
   /** Show the mute button as on or off. */
   setMuted(muted: boolean): void
+  /**
+   * While the VAR shrine's doubled crowd runs (game/events.ts), a pulsing red border round the
+   * play column. Cheap to call every frame: only a change is written.
+   */
+  setShrine(on: boolean): void
 }
 
 const PAUSE_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="4.2" height="14" rx="1.4" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.4" /></svg>`
@@ -280,6 +286,7 @@ export function createHud(handlers: HudHandlers): Hud {
   el.className = 'hud'
   el.hidden = true
   el.innerHTML = `
+    <div class="hud-shrine" aria-hidden="true" hidden></div>
     <div class="hud-row">
       <button type="button" class="hud-pause" aria-label="השהיה" hidden>${PAUSE_ICON}</button>
       <div class="hud-clock" role="timer" aria-label="זמן">${CLOCK_ICON}<span class="hud-clock-value" dir="ltr">0:00</span></div>
@@ -324,6 +331,8 @@ export function createHud(handlers: HudHandlers): Hud {
   const healEl = el.querySelector<HTMLDivElement>('.hud-heal')!
   const healAmount = el.querySelector<HTMLSpanElement>('.hud-heal-amount')!
   const healName = el.querySelector<HTMLSpanElement>('.hud-heal-name')!
+  const shrineEl = el.querySelector<HTMLDivElement>('.hud-shrine')!
+  let shrineOn = false
   pause.addEventListener('click', () => handlers.onPause())
   // Beside the pause button, in its own spot, so it never moves when the pause button hides.
   const mute = createMuteButton(() => handlers.onMute(), 'hud-mute')
@@ -480,5 +489,10 @@ export function createHud(handlers: HudHandlers): Hud {
       pause.hidden = !pausable
     },
     setMuted: mute.setMuted,
+    setShrine(on) {
+      if (on === shrineOn) return
+      shrineOn = on
+      shrineEl.hidden = !on
+    },
   }
 }

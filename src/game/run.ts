@@ -9,7 +9,9 @@
 // during the "חגי" calm, unless it's a boss); so do a megaphone person's shout that catches him
 // (shouts.ts), a letter of The Choir's rings and a boss's attack (boss-moves.ts). A fans' bus that goes down splits into its fans
 // (bus.ts). From 1:00 a few new shouters are elite (events.ts, its own stream): tougher, and each
-// leaves a small chest (1 reward, no hold) where it falls. At health 0
+// leaves a small chest (1 reward, no hold) where it falls. Once a run, between 3:00 and 6:00, the
+// VAR shrine appears near him (events.ts): touched, it doubles the crowd's spawns for 30 s, and
+// surviving that opens a chest with its reel where he stands. At health 0
 // the run is lost, unless the run has a revive left (revive.ts: once a run, bought in the shop),
 // which brings him back instead; The Choir going down wins it. Either way nothing moves again.
 // Reaching a level opens a choice of 3 cards (offers.ts): until a `choose` picks one, a step
@@ -41,7 +43,18 @@ import {
   fadeFlashes,
   type EnemyPool,
 } from './enemies.ts'
-import { ELITE_TUNING, dropEliteChests, rollElites, type EliteTuning } from './events.ts'
+import {
+  ELITE_TUNING,
+  SHRINE_TUNING,
+  createShrine,
+  dropEliteChests,
+  rollElites,
+  shrineSpawnScale,
+  stepShrine,
+  type EliteTuning,
+  type ShrineState,
+  type ShrineTuning,
+} from './events.ts'
 import { createGrid, forEachNear, rebuildGrid, type Grid } from './grid.ts'
 import { clearHits, createHitsEvent, type StepHits } from './hits.ts'
 import { HAGY_TUNING, createHagy, stepHagy, type Hagy, type HagyTuning } from './hagy.ts'
@@ -184,6 +197,8 @@ export interface RunConfig {
   readonly placeLevel: number
   /** Elite shouters (events.ts): from when, how often, how much tougher. */
   readonly elites: EliteTuning
+  /** The VAR shrine (events.ts): when it may come, how long its doubled crowd lasts, where it stands. */
+  readonly shrine: ShrineTuning
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -211,6 +226,7 @@ export const RUN_CONFIG: RunConfig = {
   character: 'hagy',
   placeLevel: 0,
   elites: ELITE_TUNING,
+  shrine: SHRINE_TUNING,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -235,10 +251,13 @@ export interface Run extends LevelProgress {
    */
   readonly crowdRng: Rng
   /**
-   * The events' own stream (`seed ^ EVENT_SEED_MIX`, events.ts: the elites' draws), so the events
-   * never shift the crowd, the cards or the chests.
+   * The events' own stream (`seed ^ EVENT_SEED_MIX`, events.ts: the shrine's time and angle when
+   * the run is created, then the elites' draws), so the events never shift the crowd, the cards or
+   * the chests.
    */
   readonly eventRng: Rng
+  /** The VAR shrine (events.ts): its time, where it stands, the doubled crowd's time left. */
+  readonly shrine: ShrineState
   readonly hagy: Hagy
   /** The shouters (fixed-size pool, ENEMY_POOL_SIZE slots). */
   readonly enemies: EnemyPool
@@ -352,12 +371,16 @@ export function createRun(seed: number, config: RunConfig = RUN_CONFIG): Run {
   const tokens = createXpTokens()
   const passives: OwnedPassive[] = []
   const stats = statsFor({ config, passives })
+  const eventRng = createRng((seed ^ EVENT_SEED_MIX) >>> 0)
+  // The shrine's draws come first, so the elites' (one a spawn) never move them.
+  const shrine = createShrine(eventRng, config.shrine)
   return {
     seed,
     config,
     rng: createRng(seed),
     crowdRng: createRng((seed ^ CROWD_SEED_MIX) >>> 0),
-    eventRng: createRng((seed ^ EVENT_SEED_MIX) >>> 0),
+    eventRng,
+    shrine,
     hagy: createHagy(stats.hagy),
     enemies: createEnemyPool(ENEMY_POOL_SIZE, tokens),
     grid: createGrid(ENEMY_POOL_SIZE),
@@ -460,7 +483,9 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     // has come, only it brings shouters (its spat groups).
     const wave = stepWave(run)
     if (!choirCame(run)) {
-      spawnCrowd(run.spawner, run.enemies, run.crowdRng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd)
+      // The VAR shrine's doubled crowd, while it runs, through the same spawns (events.ts).
+      const scale = shrineSpawnScale(run)
+      spawnCrowd(run.spawner, run.enemies, run.crowdRng, hagy.x, hagy.y, ms, limits.enemyCap, wave, config.crowd, scale)
       // Some of the new shouters are elite (events.ts, from its own stream).
       rollElites(run)
     }
@@ -493,6 +518,8 @@ export function step(run: Run, dt: Ms, input: StepInput, limits: RunLimits): rea
     stepObjects(run, ms)
     // After the objects broke (their drops are down), before the tokens move (a magnet's fly now).
     stepLoot(run)
+    // The VAR shrine: it appears, is touched, counts down, and pays its chest (with its reel).
+    stepShrine(run, ms)
     pickUpXp(run, ms)
     // A level-up or a chest's reel freezes the street right there: the rest of the step waits.
     if (!held(run)) hurtHagy(run, ms)
@@ -704,6 +731,8 @@ export function runDigest(run: Run): string {
     }
   }
   parts.push(e.fallCount, e.eliteFalls)
+  const sh = run.shrine
+  parts.push('|', sh.phase, sh.at, sh.angle, sh.x, sh.y, sh.left)
   parts.push('|', run.kills, run.hitsTaken, run.evolutions, run.bossesBeaten, run.coins)
   for (const w of run.weapons) {
     parts.push(w.id, w.level, w.evolved ? 1 : 0, w.cooldown)

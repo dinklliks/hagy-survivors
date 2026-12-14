@@ -88,7 +88,8 @@ export function createSpawner(kindCount: number, capacity: number = ENEMY_POOL_S
  * with its kind's health times the row's `health`. Draws one number from `rng` per spawn (where on
  * the rectangle), so a seed and the same frame times replay exactly. Never kills anyone: a cap
  * lower than the live count only stops new spawns. Bosses don't come from here (bosses.ts). The
- * slots it filled are listed in `spawner.spawned` (in order, `spawnedCount` of them).
+ * slots it filled are listed in `spawner.spawned` (in order, `spawnedCount` of them). The row's
+ * rates are times `scale` (the VAR shrine's doubled crowd, events.ts; 1 otherwise).
  */
 export function spawnCrowd(
   spawner: Spawner,
@@ -100,8 +101,9 @@ export function spawnCrowd(
   cap: number,
   wave: Wave,
   tuning: CrowdTuning = CROWD_TUNING,
+  scale: number = 1,
 ): void {
-  const seconds = Math.max(0, dt) / 1000
+  const seconds = (Math.max(0, dt) / 1000) * Math.max(0, scale)
   const { owed, spawned } = spawner
   spawner.spawnedCount = 0
   const health = wave.health > 0 ? wave.health : 1

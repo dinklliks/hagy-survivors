@@ -638,6 +638,22 @@ export const ELITE_HEALTH = 8
 /** Most elites gone down in a step whose small chest waits to be laid; past it, the rest leave none. */
 export const ELITE_QUEUE_SIZE = 16
 
+// ---------- The VAR shrine ----------
+// Once a run, at a time drawn at the run's start, a VAR screen appears near Hagy (events.ts).
+// Touching it doubles the crowd's spawns for a while; surviving that opens a chest with its reel.
+
+/** The shrine's time is drawn between these run times, in ms (3:00 and 6:00). */
+export const SHRINE_FROM: Ms = 180_000
+export const SHRINE_TO: Ms = 360_000
+/** How long the doubled crowd lasts once Hagy touches it, in ms. */
+export const SHRINE_DURATION: Ms = 30_000
+/** The crowd's spawn rates are times this while it runs. */
+export const SHRINE_SPAWN_SCALE = 2
+/** It appears this far from Hagy, in metres. */
+export const SHRINE_DISTANCE = 6
+/** Hagy touches it once his centre is within his body's radius plus this of its foot, in metres. */
+export const SHRINE_REACH = 0.6
+
 // ---------- The Choir ----------
 // At CHOIR_AT regular spawns stop and every shouter left on the street flies into The Choir
 // (choir.ts). It drifts at Hagy, chants rings of letters and spits small groups of shouters.
