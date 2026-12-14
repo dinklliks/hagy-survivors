@@ -56,15 +56,18 @@ export interface BobbleLayout {
   readonly hands: readonly [ScreenPoint, ScreenPoint]
 }
 
-/** Where each part goes for a body standing at `feet` (on screen), at `scale` CSS px per metre. */
-export function bobbleLayout(feet: ScreenPoint, scale: number): BobbleLayout {
+/**
+ * Where each part goes for a body standing at `feet` (on screen), at `scale` CSS px per metre, its
+ * head `headScale` times the usual size (the `bobble` cheat's bigger heads), sunk as deep.
+ */
+export function bobbleLayout(feet: ScreenPoint, scale: number, headScale: number = 1): BobbleLayout {
   const s = Math.max(0, scale)
   const legW = LEG_WIDTH * s
   const legH = LEG_HEIGHT * s
   const gap = LEG_GAP * s
   const legY = feet.y - legH
   const torsoTop = feet.y - (LEG_HEIGHT + TORSO_HEIGHT) * s
-  const headRadius = HEAD_RADIUS * s
+  const headRadius = HEAD_RADIUS * s * Math.max(0, headScale)
   const torsoW = TORSO_WIDTH * s
   const reach = ARM_LENGTH * s
   const handY = torsoTop + TORSO_HEIGHT * s * 0.25 + reach * 0.85
@@ -113,8 +116,9 @@ export interface BobbleEdge {
 }
 
 /**
- * A small body in its kit colour at `feet`, then the big head on top (`drawHead`). With `edge`,
- * the figure's halo and dark outline go down first, and the parts are filled over their inner half.
+ * A small body in its kit colour at `feet`, then the big head on top (`drawHead`), `headScale`
+ * times its usual size. With `edge`, the figure's halo and dark outline go down first, and the
+ * parts are filled over their inner half.
  */
 export function drawBobblehead(
   ctx: Ctx,
@@ -123,8 +127,9 @@ export function drawBobblehead(
   kit: string,
   drawHead: DrawHead,
   edge?: BobbleEdge,
+  headScale: number = 1,
 ): void {
-  const l = bobbleLayout(feet, scale)
+  const l = bobbleLayout(feet, scale, headScale)
   const t = l.torso
   ctx.save()
   ctx.lineCap = 'round'

@@ -38,6 +38,7 @@ const WIN: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: ['red-card', 'final-whistle'],
 }
 const LOSS: RunResult = { ...WIN, won: false, elapsed: 200_000, bossesBeaten: 1 }

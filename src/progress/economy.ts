@@ -11,7 +11,8 @@
 // (progress/records.ts) (a daily run does neither: it only pays and counts), the achievements the
 // run (or the new totals, places and streak) earned, each opening a starting weapon, a character, a
 // hat or paying coins (progress/achievements.ts), the characters now opened (progress/characters.ts),
-// and what the run met that the album hadn't seen (progress/album.ts), to a save (pure);
+// and what the run met that the album hadn't seen (progress/album.ts), to a save (pure). A run
+// with a cheat on (`result.cheated`, ui/settings.ts) adds its pay and nothing else;
 // `settleRun` loads the save, records the run and writes it back through `KeyValueStorage`, saying
 // whether an extra-time run set a record and which achievements it earned.
 
@@ -36,7 +37,9 @@ export { ECONOMY, coinsFor, type EconomyTuning } from './pay.ts'
  * with the run counted), with the coins the coin ones pay; then every character whose achievement
  * is now had (`withCharacters`); and the ids the run met that the save hasn't seen (`withSeen`, the album).
  * A daily run (`result.daily`) opens nothing and sets no record: it never counts as the place won
- * nor as its extra time, only in the coins, stats, runs, achievements and the album.
+ * nor as its extra time, only in the coins, stats, runs, achievements and the album. A cheat run
+ * (`result.cheated`) adds only its coins: no stats, no run, no win or level, no record, no
+ * achievement, no character and nothing for the album.
  */
 export function recordRun(
   save: Save,
@@ -44,6 +47,7 @@ export function recordRun(
   coins: number = coinsFor(result),
   place: PlaceId | null = null,
 ): Save {
+  if (result.cheated) return { ...save, coins: save.coins + whole(coins) }
   const stats = save.stats
   // A daily run is played in a place but never counts for it.
   const inPlace = result.daily === null ? place : null
@@ -97,7 +101,7 @@ export function settleRun(
   const before = loadSave(storage)
   const save = recordRun(before, result, coins, place)
   const record =
-    result.extra && result.daily === null && place !== null
+    result.extra && result.daily === null && !result.cheated && place !== null
       ? withExtraTime(before, place, result.elapsed).record
       : null
   const earned = save.achievements.filter((id): id is AchievementId => !before.achievements.includes(id))

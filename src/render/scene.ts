@@ -25,6 +25,9 @@
 // final forms, every shouter left on the street flies into it (into The Choir's head, or a
 // bobblehead final's face: `gatherLift`), from where it stood, speeding up and shrinking (calm:
 // they fade where they stood).
+// The cheats (`run.config.cheats`, looks only): `bobble` draws every bobblehead's head (and its hat)
+// BIG_HEAD_SCALE times bigger, `giant` draws whoever is played GIANT_HAGY_SCALE times his size from
+// the same feet (his body in the sim, and so his hits, unchanged).
 // The bosses' twists (boss-moves.ts): ראש הצועקים's wide shout shows as a megaphone person's cone at
 // his reach; a stunned boss has gold stars circling over its head (still, calm); in its weak moment
 // (double damage) its halo turns gold and glows wider; the fans on יו"ר האוהדים's guard ring wear
@@ -154,7 +157,7 @@ import {
   STEAM_SPIN_PERIOD,
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
-import type { BossKindId, EnemyKindTuning, FixedKindId, HatId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import type { BossKindId, EnemyKindTuning, FixedKindId, HatId, Ms, RunCheats, ShouterKindId, WeaponId } from '../game/types.ts'
 import { RESCUE_HOLD, WAVE_BALL, WAVE_FLARES, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD, LOOT_SMALL_CHEST } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
@@ -1749,6 +1752,21 @@ const HAGY_SHADOW = 'rgba(0, 0, 0, 0.3)'
 /** His feet stand this far below his ground point (the centre of his body's circle), in metres. */
 const HAGY_FEET_DROP = 0.15
 
+/** The `giant` cheat (`RunConfig.cheats`): whoever is played is drawn this many times his size. */
+export const GIANT_HAGY_SCALE = 2.2
+/** The `bobble` cheat: every bobblehead's head (and what is worn on it) is this many times its size. */
+export const BIG_HEAD_SCALE = 1.7
+
+/** How many times his size whoever is played is drawn: looks only, his body in the sim is unchanged. */
+export function playedFigureScale(cheats: RunCheats): number {
+  return cheats.giantHagy ? GIANT_HAGY_SCALE : 1
+}
+
+/** How many times its size every bobblehead's head is drawn. */
+export function headScaleFor(cheats: RunCheats): number {
+  return cheats.bigHeads ? BIG_HEAD_SCALE : 1
+}
+
 /**
  * Hagy's bobblehead at his place (or the run's character's, in his kit: `CHARACTER_LOOKS`, and the
  * hat worn: `characterLook`), his face by his mood, over a shadow, with a dark outline and a light halo. While protected after a hit he
@@ -1787,9 +1805,10 @@ function createHagyDrawer(
   return (ctx: CanvasRenderingContext2D, camera: Camera, run: Run, dpr: number): void => {
     const h = run.hagy
     const character = run.config.character
-    const scale = camera.scale
+    // The cheats (looks only) make the whole figure bigger, or its head, from the same feet.
+    const scale = camera.scale * playedFigureScale(run.config.cheats)
     const p = worldToScreen(camera, h)
-    const feet = { x: p.x, y: p.y + HAGY_FEET_DROP * scale }
+    const feet = { x: p.x, y: p.y + HAGY_FEET_DROP * camera.scale }
     const mood = moodFor({ level: run.level, raging: isRaging(run) })
     look.photo = photo(character)
     look.face = character
@@ -1808,7 +1827,7 @@ function createHagyDrawer(
     ctx.beginPath()
     ctx.ellipse(feet.x, feet.y, 0.45 * scale, 0.17 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
-    looks.draw(ctx, feet, scale, dpr, characterLook(character, hat()), head, edge)
+    looks.draw(ctx, feet, scale, dpr, characterLook(character, hat()), head, edge, headScaleFor(run.config.cheats))
     ctx.restore()
   }
 }
@@ -2324,7 +2343,12 @@ function drawSlowNotes(ctx: CanvasRenderingContext2D, camera: Camera, run: Run, 
   if (!(h.slowLeft > 0)) return
   const scale = camera.scale
   const p = worldToScreen(camera, h)
-  const layout = bobbleLayout({ x: p.x, y: p.y + HAGY_FEET_DROP * scale }, scale)
+  const cheats = run.config.cheats
+  const layout = bobbleLayout(
+    { x: p.x, y: p.y + HAGY_FEET_DROP * scale },
+    scale * playedFigureScale(cheats),
+    headScaleFor(cheats),
+  )
   const r = layout.headRadius
   const cx = layout.head.x
   const cy = layout.head.y - r * 1.55
@@ -2409,6 +2433,22 @@ const BOSS_REACH: SpriteBox = {
   bottom: 1.6,
 }
 
+/** How much higher a head reaches under the `bobble` cheat, at Hagy's size (metres). */
+const BIG_HEAD_RISE = (() => {
+  const top = (k: number) => {
+    const l = bobbleLayout({ x: 0, y: 0 }, 1, k)
+    return l.headRadius - l.head.y
+  }
+  return top(BIG_HEAD_SCALE) - top(1)
+})()
+
+/** `BOSS_REACH` with the `bobble` cheat's heads (and hats) at the biggest figure scale. */
+const BIG_HEAD_BOSS_REACH: SpriteBox = {
+  halfWidth: Math.max(BOSS_REACH.halfWidth, FIGURE_BOX.halfWidth * BIG_HEAD_SCALE * FINAL_FIGURE_SCALE + 0.2),
+  top: BOSS_REACH.top + BIG_HEAD_RISE * BIG_HEAD_SCALE * FINAL_FIGURE_SCALE,
+  bottom: BOSS_REACH.bottom,
+}
+
 /** How many times Hagy's size a bobblehead boss of `kind` is drawn: a final is bigger. */
 export function bossFigureScale(kind: EnemyKindTuning): number {
   return kind.final === true ? FINAL_FIGURE_SCALE : BOSS_FIGURE_SCALE
@@ -2448,11 +2488,13 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
     const ox = camera.column.x + camera.column.width / 2 - camera.centre.x * scale
     const oy = camera.column.y + camera.column.height / 2 - camera.centre.y * scale
     const { x, y, alive, kind, flash, stun, vulnerable } = pool
+    const headK = headScaleFor(run.config.cheats)
+    const reach = headK > 1 ? BIG_HEAD_BOSS_REACH : BOSS_REACH
     for (let i = 0; i < pool.capacity; i++) {
       if (alive[i] === 0) continue
       const stats = kinds[kind[i]]
       // The Choir is no bobblehead: it has its own layer (render/choir-head.ts).
-      if (!stats.boss || stats.id === 'choir' || !shouterVisible(x[i], y[i], view, BOSS_REACH)) continue
+      if (!stats.boss || stats.id === 'choir' || !shouterVisible(x[i], y[i], view, reach)) continue
       const sx = ox + x[i] * scale
       const sy = oy + y[i] * scale
       const r = stats.radius * scale
@@ -2495,8 +2537,8 @@ function createBossDrawer(photo: (boss: BossKindId) => HTMLImageElement | null) 
           ? LIFEGUARD_THROWING
           : BOSS_LOOKS[stats.id as Exclude<BossKindId, 'choir'>]
       const figure = scale * bossFigureScale(stats)
-      looks.draw(ctx, feet, figure, dpr, look, head, edge)
-      if (stun[i] > 0) drawStunStars(ctx, bobbleLayout(feet, figure), run.elapsed, i, calm)
+      looks.draw(ctx, feet, figure, dpr, look, head, edge, headK)
+      if (stun[i] > 0) drawStunStars(ctx, bobbleLayout(feet, figure, headK), run.elapsed, i, calm)
     }
   }
 }

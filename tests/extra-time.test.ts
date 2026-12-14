@@ -78,6 +78,7 @@ const EXTRA_LOSS: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: ['card'],
 }
 

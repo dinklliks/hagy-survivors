@@ -1191,6 +1191,8 @@ export interface LookDrawer {
     look: BossLook,
     drawHead: DrawHead,
     edge?: BobbleEdge,
+    /** The head (and what is worn on it) this many times its usual size: the `bobble` cheat. */
+    headScale?: number,
   ): void
 }
 
@@ -1199,6 +1201,7 @@ export function createLookDrawer(): LookDrawer {
   // The figure being drawn, for `dressedHead` (one closure, reused every frame).
   let layout: BobbleLayout = BODY
   let figureScale = 1
+  let headK = 1
   let ppm = 1
   let px = 1
   let snap = 1
@@ -1225,10 +1228,12 @@ export function createLookDrawer(): LookDrawer {
     const s = sheet(id)
     const m = s.metrics
     const a = propAnchor(layout, PROP_ART[id].anchor)
+    // What is worn on the head grows with it (a bigger head: the sheet stretched, it's a cheat).
+    const k = PROP_ART[id].anchor === 'head' ? px * headK : px
     // The anchor snapped to a device pixel; the sheet's anchor is a whole sheet pixel.
-    const x = Math.round(a.x * snap) / snap - m.anchorX * px
-    const y = Math.round(a.y * snap) / snap - m.anchorY * px
-    ctx.drawImage(s.canvas, x, y, m.width * px, m.height * px)
+    const x = Math.round(a.x * snap) / snap - m.anchorX * k
+    const y = Math.round(a.y * snap) / snap - m.anchorY * k
+    ctx.drawImage(s.canvas, x, y, m.width * k, m.height * k)
   }
 
   const dressedHead: DrawHead = (ctx, at, radius) => {
@@ -1245,16 +1250,17 @@ export function createLookDrawer(): LookDrawer {
   }
 
   return {
-    draw(ctx, feet, scale, dpr, look, drawHead, edge) {
+    draw(ctx, feet, scale, dpr, look, drawHead, edge, headScale = 1) {
       figureScale = Math.max(0, scale)
       if (figureScale <= 0) return
-      layout = bobbleLayout(feet, figureScale)
+      headK = Math.max(0, headScale)
+      layout = bobbleLayout(feet, figureScale, headK)
       ppm = spritePpm(figureScale, dpr)
       px = figureScale / ppm
       snap = dpr > 0 ? dpr : 1
       current = look
       head = drawHead
-      drawBobblehead(ctx, feet, figureScale, look.shirt, dressedHead, edge)
+      drawBobblehead(ctx, feet, figureScale, look.shirt, dressedHead, edge, headK)
     },
   }
 }

@@ -14,7 +14,7 @@
 import { withStartWeapon } from '../progress/achievements.ts'
 import { PLACE_IDS, placeConfig } from './places.ts'
 import { createRng } from './rng.ts'
-import { RUN_CONFIG, type RunConfig } from './run.ts'
+import { NO_CHEATS, RUN_CONFIG, type RunConfig } from './run.ts'
 import {
   DAILY_EARLY_BOSSES,
   DAILY_FAST_CROWD_SPEED,
@@ -156,11 +156,11 @@ export function applyTwist(config: RunConfig, twist: DailyTwistId): RunConfig {
  * The daily run's config for the day `key`: the day's place on the base config (RUN_CONFIG: none of
  * the shop's upgrades, so base health, speed and XP, no revive and no reroll, and played as Hagy
  * whatever character is picked, at the place's base level: `placeLevel` 0), Hagy starting with
- * `weapon`, the day's twist, and `daily` (the day, and whether this is its first try). Its seed is
- * `daySeed(key)`.
+ * `weapon`, the day's twist, and `daily` (the day, and whether this is its first try). The daily
+ * ignores the cheats: `NO_CHEATS`, whatever is switched on. Its seed is `daySeed(key)`.
  */
 export function dailyConfig(key: string, weapon: WeaponId, first: boolean): RunConfig {
   const { place, twist } = dailyOf(key)
   const config = applyTwist(withStartWeapon(placeConfig(place, RUN_CONFIG), weapon), twist)
-  return { ...config, daily: { day: key, first } }
+  return { ...config, daily: { day: key, first }, cheats: NO_CHEATS }
 }

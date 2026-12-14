@@ -50,6 +50,7 @@ const LOSS: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: ['card', 'whistle'],
 }
 
@@ -72,6 +73,7 @@ const WIN: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: ['red-card', 'final-whistle', 'steam', 'slipper'],
 }
 

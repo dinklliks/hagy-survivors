@@ -126,6 +126,7 @@ import type {
   Ms,
   OpenChest,
   PlaceId,
+  RunCheats,
   RunResult,
   StepInput,
   WeaponId,
@@ -225,6 +226,19 @@ export interface RunConfig {
   readonly shrine: ShrineTuning
   /** The wandering seller (seller.ts): when he comes, how long he stays, his cards and prices. */
   readonly seller: SellerTuning
+  /**
+   * The cheats on (ui/settings.ts): looks only, read by the scene alone, never by the sim (so a
+   * seed replays the same with or without them). `NO_CHEATS` by default and always for the daily.
+   */
+  readonly cheats: RunCheats
+}
+
+/** No cheat on. */
+export const NO_CHEATS: RunCheats = { bigHeads: false, giantHagy: false }
+
+/** Whether any cheat is on. */
+export function anyCheat(cheats: RunCheats): boolean {
+  return cheats.bigHeads || cheats.giantHagy
 }
 
 export const RUN_CONFIG: RunConfig = {
@@ -257,6 +271,7 @@ export const RUN_CONFIG: RunConfig = {
   elites: ELITE_TUNING,
   shrine: SHRINE_TUNING,
   seller: SELLER_TUNING,
+  cheats: NO_CHEATS,
 }
 
 /** Limits from outside the sim that can change during a run (the quality level). */
@@ -736,6 +751,7 @@ export function runResult(run: Run, won: boolean): RunResult {
     elites: run.elitesDown,
     character: run.config.character,
     met: runMet(run),
+    cheated: anyCheat(run.config.cheats),
   }
 }
 

@@ -31,6 +31,7 @@ const RESULT: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: [],
 }
 const CHOICE: Choice = {

@@ -48,7 +48,10 @@
 // opens the album (ui/album.ts): everything finished runs met (settled into the save's `seen`,
 // progress/album.ts), the rest as dark silhouettes. Their gear chip opens the
 // settings (ui/settings.ts): sound, the damage numbers, and the save code (progress/savecode.ts) to copy, or to paste
-// back, which replaces the save only when the code is whole, ours and not newer. The result screen's
+// back, which replaces the save only when the code is whole, ours and not newer, and a secret
+// word's field: a cheat word found there adds its switch (kept on this device), and every new run
+// but the daily's takes the cheats on into its config (the scene draws them; such a run pays its
+// coins and counts for nothing else). The result screen's
 // share button (share.ts) sends the score card (render/share-card.ts, drawn on a touch device as
 // soon as the run is settled, so the tap never waits) through the phone's share sheet, or copies
 // the text line and the link (laptops, a card not drawn yet, a sheet that won't take it). In a
@@ -88,7 +91,7 @@ import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHARACTER_IDS, withCharacter, type CharacterId } from './game/characters.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, ChestReward, Choice, GameEvent, HatId, PlaceId, RunResult, WeaponId } from './game/types.ts'
+import type { BossKindId, CheatId, ChestReward, Choice, GameEvent, HatId, PlaceId, RunResult, WeaponId } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -150,7 +153,18 @@ import { charactersView, createCharacters } from './ui/characters.ts'
 import { createPlaces, placesView, readStadiumSeen, writeStadiumSeen } from './ui/places.ts'
 import { createDaily, dailyView } from './ui/daily.ts'
 import { createScreens, screenFor } from './ui/screens.ts'
-import { copyNote, copyText, createSettings, restoreNote, settingsView } from './ui/settings.ts'
+import {
+  cheatsOf,
+  copyNote,
+  copyText,
+  createSettings,
+  loadCheats,
+  restoreNote,
+  saveCheats,
+  settingsView,
+  withToggle,
+  withWord,
+} from './ui/settings.ts'
 import { createShop, shopView } from './ui/shop.ts'
 import { createStartWeapons, startWeaponsView } from './ui/start-weapon.ts'
 
@@ -172,6 +186,8 @@ const effects = (): Effects => effectsFor(quality.level, reducedMotion.matches)
 /** The damage numbers' pool (made once per page), and the player's switch for them. */
 const damageNumbers = createDamageNumbers()
 let numbersOn = loadNumbersOn(defaultStorage())
+/** The cheats found on this device and which are on (ui/settings.ts, `survivors:cheats`); each new run reads them. */
+let cheats = loadCheats(defaultStorage())
 /**
  * What is left of the freeze after a big moment (freeze.ts), in ms: while it lasts the run steps 0 ms
  * (input still applies, no run time passes) and the particles, numbers and drawing go on.
@@ -190,14 +206,17 @@ let level = 0
  * the base), with the upgrades bought in the shop, the
  * starting weapon picked and the character picked (his scales on top of the upgraded numbers), read
  * from the save each time; until a chest has ever been opened, its first chest holds 3
- * (`chest.first`). The daily game never comes through here, so it is always played as Hagy.
+ * (`chest.first`), and the cheats switched on in the settings (looks only; such a run pays its
+ * coins and counts for nothing else). The daily game never comes through here, so it is always
+ * played as Hagy, without cheats.
  */
 function upgradedConfig(): RunConfig {
   const save = loadSave(defaultStorage())
   const placed = extra ? extraConfig(place) : withLevel(placeConfig(place), levelOpen(save, place, level) ? level : 0)
   const upgraded = applyUpgrades(placed, upgradeLevels(save))
   const base = { ...upgraded, chest: { ...upgraded.chest, first: !save.openedChest } }
-  return withCharacter(withStartWeapon(base, startWeaponFor(save)), characterFor(save))
+  const config = withCharacter(withStartWeapon(base, startWeaponFor(save)), characterFor(save))
+  return { ...config, cheats: cheatsOf(cheats) }
 }
 
 /**
@@ -313,6 +332,8 @@ const settings = createSettings({
   onRestore: restoreCode,
   onMute: toggleMute,
   onNumbers: toggleNumbers,
+  onCheatWord: typeCheatWord,
+  onCheat: toggleCheat,
   onClose: closeSettings,
 })
 const iosInstall = createIosInstall({ onClose: closeIosInstall })
@@ -803,12 +824,12 @@ function closeAlbum(): void {
 /** Over the start or result screen, which stops taking taps and keys until it closes. */
 function openSettings(): void {
   screens.el.inert = true
-  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn))
+  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn, cheats))
 }
 
 /** The save code to the clipboard; where that's refused, the code is selected for a long press. */
 function copyCode(): void {
-  const view = settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn)
+  const view = settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn, cheats)
   void copyText(view.code).then((copied) => {
     if (!settings.isOpen()) return
     settings.show({ ...view, note: copyNote(copied) })
@@ -822,7 +843,7 @@ function restoreCode(code: string): void {
   const save = loadSave(defaultStorage())
   if (restored.ok) settings.clearRestore()
   wornHat = hatFor(save)
-  settings.show(settingsView(save, audio.isMuted(), restoreNote(restored), numbersOn))
+  settings.show(settingsView(save, audio.isMuted(), restoreNote(restored), numbersOn, cheats))
   screens.setBank(save.coins)
   syncInstall()
 }
@@ -838,6 +859,23 @@ function toggleNumbers(): void {
   saveNumbersOn(numbersOn, defaultStorage())
   if (!numbersOn) clearDamageNumbers(damageNumbers)
   settings.setNumbers(numbersOn)
+}
+
+/** A secret word: a known one finds its cheat (switched on, kept on this device); any other does nothing. */
+function typeCheatWord(word: string): void {
+  const next = withWord(cheats, word)
+  if (next === cheats) return
+  cheats = next
+  saveCheats(cheats, defaultStorage())
+  settings.clearCheatWord()
+  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn, cheats))
+}
+
+/** A found cheat on or off, kept on this device; the next run reads it. */
+function toggleCheat(id: CheatId): void {
+  cheats = withToggle(cheats, id)
+  saveCheats(cheats, defaultStorage())
+  settings.show(settingsView(loadSave(defaultStorage()), audio.isMuted(), null, numbersOn, cheats))
 }
 
 // ---------- Sound ----------

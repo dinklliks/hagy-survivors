@@ -489,6 +489,21 @@ export interface DailyRun {
   readonly first: boolean
 }
 
+/**
+ * The fun modes cheat words turn on (ui/settings.ts: a device setting, never in the save): looks
+ * only, read by the scene and never by the sim. A run with any of them on is settled for its coins
+ * alone (progress/economy.ts `recordRun`), and the daily game never has them.
+ */
+export interface RunCheats {
+  /** `bobble`: every bobblehead (whoever is played, the bosses) wears a much bigger head. */
+  readonly bigHeads: boolean
+  /** `giant`: whoever is played is drawn GIANT_HAGY_SCALE times his size (his body in the sim is unchanged). */
+  readonly giantHagy: boolean
+}
+
+/** A cheat's id: one of `RunCheats`' switches. */
+export type CheatId = keyof RunCheats
+
 // ---------- Street objects ----------
 
 /**
@@ -867,6 +882,8 @@ export interface RunResult {
    * `boss:<id>`, `character:<id>`); settling adds the new ones to the save (progress/album.ts).
    */
   readonly met: readonly string[]
+  /** A cheat was on (`RunConfig.cheats`): the run pays its coins and counts for nothing else. */
+  readonly cheated: boolean
 }
 
 // ---------- Events ----------

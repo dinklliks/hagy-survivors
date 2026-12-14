@@ -22,6 +22,7 @@ const LOSS: RunResult = {
   elites: 0,
   character: 'hagy',
   met: [],
+  cheated: false,
   weapons: [],
 }
 const CHOICE: Choice = {
@@ -100,6 +101,7 @@ describe('resultView', () => {
     elites: 0,
     character: 'hagy',
     met: [],
+    cheated: false,
     weapons: ['red-card', 'final-whistle'],
   }
 
