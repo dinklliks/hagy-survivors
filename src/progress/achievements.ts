@@ -316,6 +316,11 @@ export function achievementForCharacter(id: CharacterId, list: readonly Achievem
   return list.find((a) => 'character' in a.unlock && a.unlock.character === id) ?? null
 }
 
+/** The achievement that opens hat `id`, or `null` when none does. */
+export function achievementForHat(id: HatId, list: readonly Achievement[] = ACHIEVEMENTS): Achievement | null {
+  return list.find((a) => 'hat' in a.unlock && a.unlock.hat === id) ?? null
+}
+
 /** The weapons a run can ever start with, in the weapons' order: the card and each one an achievement opens. */
 export function startWeaponIds(list: readonly Achievement[] = ACHIEVEMENTS): WeaponId[] {
   return WEAPON_IDS.filter((id) => id === DEFAULT_START_WEAPON || achievementFor(id, list) !== null)

@@ -9,14 +9,20 @@
 //
 // Picking a character saves him as the one the next run is played as, and sets the starting weapon
 // to his own when that weapon is open (otherwise the pick keeps the starting weapon). The save's
-// `character` is used only while he is open; otherwise the run is played as Hagy. All pure but
-// `pickCharacter`.
+// `character` is used only while he is open; otherwise the run is played as Hagy.
+//
+// The hats: any character can wear one, once the achievement that opens it is had (an unlock
+// `{ hat }`; achievements stay listed, and the totals ones are lasting, so a hat never relocks).
+// The save's `hat` is worn only while it is earned; otherwise none. Looks only: the pick is read by
+// the scene, never by the run's config. All pure but `pickCharacter` and `pickHat`.
 
-import { CHARACTER_IDS, CHARACTERS, type CharacterId } from '../game/characters.ts'
+import { CHARACTER_IDS, CHARACTERS, HAT_IDS, type CharacterId } from '../game/characters.ts'
+import type { HatId } from '../game/types.ts'
 import type { KeyValueStorage } from '../storage.ts'
 import {
   ACHIEVEMENTS,
   achievementForCharacter,
+  achievementForHat,
   hasAchievement,
   startWeaponOpen,
   type Achievement,
@@ -86,6 +92,46 @@ export function pickCharacter(
 ): { readonly ok: true; readonly save: Save } | { readonly ok: false; readonly reason: PickRefusal; readonly save: Save } {
   const before = loadSave(storage)
   const chosen = chooseCharacter(before, id)
+  if (!chosen.ok) return { ok: false, reason: chosen.reason, save: before }
+  if (!writeSave(storage, chosen.save)) return { ok: false, reason: 'unsaved', save: before }
+  return chosen
+}
+
+/** Whether hat `id` can be worn: once the achievement that opens it is had (listed, or a lasting one met). */
+export function hatOpen(save: AchievementSave, id: HatId, list: readonly Achievement[] = ACHIEVEMENTS): boolean {
+  const achievement = achievementForHat(id, list)
+  return achievement !== null && hasAchievement(save, achievement)
+}
+
+/** The hats that can be worn, in the picker's order. */
+export function openHats(save: AchievementSave, list: readonly Achievement[] = ACHIEVEMENTS): HatId[] {
+  return HAT_IDS.filter((id) => hatOpen(save, id, list))
+}
+
+/** The hat worn: the one picked while it is earned, else none. */
+export function hatFor(save: AchievementSave & Pick<Save, 'hat'>, list: readonly Achievement[] = ACHIEVEMENTS): HatId | null {
+  return save.hat !== null && hatOpen(save, save.hat, list) ? save.hat : null
+}
+
+/** `save` wearing `id` (`null`: no hat, always allowed); `locked` when the hat isn't earned. */
+export function chooseHat(
+  save: Save,
+  id: HatId | null,
+): { readonly ok: true; readonly save: Save } | { readonly ok: false; readonly reason: 'locked' } {
+  if (id !== null && !hatOpen(save, id)) return { ok: false, reason: 'locked' }
+  return save.hat === id ? { ok: true, save } : { ok: true, save: { ...save, hat: id } }
+}
+
+/**
+ * Loads the save, puts on `id` (`chooseHat`) and writes it back. Refused (`locked`, or `unsaved`
+ * when the save can't be written) changes nothing; `save` is what is stored then.
+ */
+export function pickHat(
+  storage: KeyValueStorage | undefined,
+  id: HatId | null,
+): { readonly ok: true; readonly save: Save } | { readonly ok: false; readonly reason: PickRefusal; readonly save: Save } {
+  const before = loadSave(storage)
+  const chosen = chooseHat(before, id)
   if (!chosen.ok) return { ok: false, reason: chosen.reason, save: before }
   if (!writeSave(storage, chosen.save)) return { ok: false, reason: 'unsaved', save: before }
   return chosen

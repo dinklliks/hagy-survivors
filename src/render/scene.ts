@@ -47,7 +47,8 @@
 // the whole crowd as a bobblehead (bobblehead.ts, his face from hagy-face.ts by his mood), with a
 // dark outline and a light halo, so he reads in a packed street. A run played as another character
 // (game/characters.ts) draws that referee instead: his own drawn face (or photo) under the same
-// mood layers, dressed in his kit (boss-props.ts `CHARACTER_LOOKS`).
+// mood layers, dressed in his kit (boss-props.ts `CHARACTER_LOOKS`). Whoever is played wears the
+// hat picked (`SceneOptions.hat`, boss-props.ts `characterLook`): looks only, the run never sees it.
 //
 // The "שקט" tokens are stamped from their sheets (sprites.ts) by size, every shadow first and then
 // every sign, so no shadow lies over a sign; a resting one bobs gently over its still shadow.
@@ -145,7 +146,7 @@ import {
   STEAM_SPIN_PERIOD,
   WALK_FRAME_MS,
 } from '../game/tuning.ts'
-import type { BossKindId, EnemyKindTuning, FixedKindId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
+import type { BossKindId, EnemyKindTuning, FixedKindId, HatId, Ms, ShouterKindId, WeaponId } from '../game/types.ts'
 import { RESCUE_HOLD, WAVE_BALL, WAVE_MARK, WAVE_RESCUE, WAVE_RING, spinTurn } from '../game/boss-moves.ts'
 import { FOOD_LOOKS, LOOT_CHEST, LOOT_FOOD, LOOT_SMALL_CHEST } from '../game/loot.ts'
 import { isHagiCalm } from '../game/pickups.ts'
@@ -163,7 +164,7 @@ import {
   type DrawHead,
   type HeadPath,
 } from './bobblehead.ts'
-import { BOSS_LOOKS, CHARACTER_LOOKS, FIGURE_BOX, createLookDrawer, type BossLook } from './boss-props.ts'
+import { BOSS_LOOKS, FIGURE_BOX, characterLook, createLookDrawer, type BossLook } from './boss-props.ts'
 import { viewRect, worldToScreen, type Camera, type WorldRect } from './camera.ts'
 import { CHOIR_HEAD_LIFT, createChoirDrawer, createLetterDrawer, gatherFlight } from './choir-head.ts'
 import { createFloor } from './floor.ts'
@@ -507,11 +508,13 @@ export interface SceneOptions {
   readonly calm?: () => boolean
   /** A boss's face photo once it has loaded, or `null` for the silhouette. */
   readonly bossPhoto?: (boss: BossKindId) => HTMLImageElement | null
+  /** The hat the played character wears (the save's, looks only: the run never knows it), or `null`. */
+  readonly hat?: () => HatId | null
 }
 
 export function createScene(options: SceneOptions = {}): GameScene {
   const floor = createFloor()
-  const drawHagy = createHagyDrawer(options.facePhoto ?? (() => null), options.calm ?? (() => false))
+  const drawHagy = createHagyDrawer(options.facePhoto ?? (() => null), options.calm ?? (() => false), options.hat ?? (() => null))
   const bossPhoto = options.bossPhoto ?? (() => null)
   const drawBosses = createBossDrawer(bossPhoto)
   const drawChoir = createChoirDrawer(() => bossPhoto('choir'))
@@ -1736,12 +1739,16 @@ const HAGY_SHADOW = 'rgba(0, 0, 0, 0.3)'
 const HAGY_FEET_DROP = 0.15
 
 /**
- * Hagy's bobblehead at his place (or the run's character's, in his kit: `CHARACTER_LOOKS`), his face
- * by his mood, over a shadow, with a dark outline and a light halo. While protected after a hit he
+ * Hagy's bobblehead at his place (or the run's character's, in his kit: `CHARACTER_LOOKS`, and the
+ * hat worn: `characterLook`), his face by his mood, over a shadow, with a dark outline and a light halo. While protected after a hit he
  * blinks (`hagyFaint`), not once the run is over. Made once per scene; `draw` fills the same look
  * and edge every frame.
  */
-function createHagyDrawer(photo: (character: CharacterId) => HTMLImageElement | null, calm: () => boolean) {
+function createHagyDrawer(
+  photo: (character: CharacterId) => HTMLImageElement | null,
+  calm: () => boolean,
+  hat: () => HatId | null,
+) {
   const look: {
     photo: HTMLImageElement | null
     effects: readonly FaceEffect[]
@@ -1790,7 +1797,7 @@ function createHagyDrawer(photo: (character: CharacterId) => HTMLImageElement | 
     ctx.beginPath()
     ctx.ellipse(feet.x, feet.y, 0.45 * scale, 0.17 * scale, 0, 0, Math.PI * 2)
     ctx.fill()
-    looks.draw(ctx, feet, scale, dpr, CHARACTER_LOOKS[character], head, edge)
+    looks.draw(ctx, feet, scale, dpr, characterLook(character, hat()), head, edge)
     ctx.restore()
   }
 }

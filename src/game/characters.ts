@@ -7,13 +7,19 @@
 
 import type { RunConfig } from './run.ts'
 import { FOURTH_PICKUP, LINESMAN_HEALTH, LINESMAN_SPEED, VAR_REF_START_RAGE } from './tuning.ts'
-import type { WeaponId } from './types.ts'
+import type { HatId, WeaponId } from './types.ts'
 
 /** Who is played: Hagy, the linesman, the fourth official or the VAR referee. */
 export type CharacterId = 'hagy' | 'linesman' | 'fourth' | 'var-ref'
 
 /** Every character, in the picker's order (Hagy first). */
 export const CHARACTER_IDS: readonly CharacterId[] = ['hagy', 'linesman', 'fourth', 'var-ref']
+
+/**
+ * Every hat, in the hat picker's order. Any character can wear any hat once it is earned; a hat is
+ * looks only and changes none of the numbers here (the run never sees it).
+ */
+export const HAT_IDS: readonly HatId[] = ['cap', 'crown', 'party-hat', 'beret', 'headphones']
 
 /** One character's numbers: scales on the config's (1 changes nothing), and his own weapon. */
 export interface Character {

@@ -4094,6 +4094,104 @@ body {
   filter: grayscale(1) brightness(0.6);
 }
 
+/* The hat picker under the rows: "no hat" and the 5 hats in one row of square swatches (six fit a
+   320 px column), the one worn with a gold rim, a locked one greyed with a lock in its corner; the
+   line under them names the hat worn (or what earns a locked one tapped). */
+.ch-hats {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.ch-hat-row {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.ch-hat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 56px;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.08);
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.16),
+    0 3px 0 rgb(0 0 0 / 0.35);
+  color: rgb(255 255 255 / 0.75);
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.ch-hat:active:not(.locked) {
+  translate: 0 2px;
+  box-shadow:
+    inset 0 0 0 2px rgb(255 255 255 / 0.16),
+    0 1px 0 rgb(0 0 0 / 0.35);
+}
+
+.ch-hat:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 2px;
+}
+
+.ch-hat.worn {
+  box-shadow:
+    inset 0 0 0 2px var(--yellow),
+    0 3px 0 rgb(0 0 0 / 0.35);
+}
+
+.ch-hat.locked {
+  background: rgb(255 255 255 / 0.04);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+}
+
+.ch-hat-art {
+  width: 34px;
+  height: 34px;
+  max-width: 80%;
+  max-height: 80%;
+}
+
+.ch-hat.locked .ch-hat-art {
+  filter: grayscale(1) brightness(0.85);
+  opacity: 0.6;
+}
+
+.ch-hat-none {
+  width: 24px;
+  height: 24px;
+}
+
+.ch-hat-lock {
+  position: absolute;
+  inset-block-end: 3px;
+  inset-inline-end: 3px;
+  width: 13px;
+  height: 13px;
+  color: var(--yellow);
+}
+
+.ch-hat-line {
+  margin: 0;
+  min-height: 1.3em;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-align: center;
+  opacity: 0.9;
+}
+
 /* ---------- Settings (ui/settings.ts) ---------- */
 /* Like the shop's layer: over the screens, the play column only, every tap its own. On a 320 × 568
    phone the panel scrolls; the title and "חזרה" stay at its ends. */

@@ -743,8 +743,10 @@ export type StepInput = readonly InputAction[]
 // ---------- Looks ----------
 
 /**
- * A hat any character can wear: looks only, it changes no number. Each is opened by an achievement
- * (progress/achievements.ts); the hats themselves (drawing, the pick) come with Phase 8's hats.
+ * A hat any character can wear: looks only, it changes no number (it is never in the run's config;
+ * the scene reads the save's pick). Each is opened by an achievement (progress/achievements.ts),
+ * listed in `HAT_IDS` (game/characters.ts), drawn from the props' kit (render/boss-props.ts
+ * `HAT_PROPS`) and picked under the characters (ui/characters.ts, progress/characters.ts `pickHat`).
  */
 export type HatId = 'cap' | 'crown' | 'party-hat' | 'beret' | 'headphones'
 

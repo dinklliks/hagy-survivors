@@ -36,7 +36,9 @@
 // weapon an achievement opened (progress/achievements.ts, earned when a run is settled); the pick
 // is saved and every new run starts with it alone. Beside it, the character the run is played as
 // opens the character picker (ui/characters.ts): Hagy, or a referee a place's win opened
-// (progress/characters.ts); his pick is saved and may set the starting weapon to his own. Once the street is won, the places screen's
+// (progress/characters.ts); his pick is saved and may set the starting weapon to his own. Under the
+// characters, a hat earned by an achievement can be put on (`pickHat`): whoever is played wears it,
+// the daily included; looks only (the scene reads `wornHat`, the run's config never has it). Once the street is won, the places screen's
 // "המשחק של היום" opens the daily game's panel (ui/daily.ts): its play starts the day's run
 // (`startDaily`: the day's key taken right then, the try marked in the save, the day's seed and its
 // config from game/daily.ts, no upgrades, Hagy with the weapon picked there); the run keeps that key,
@@ -84,7 +86,7 @@ import { createRun, step, type Run, type RunConfig } from './game/run.ts'
 import { CHARACTER_IDS, withCharacter, type CharacterId } from './game/characters.ts'
 import { freezeFor, frozenStep, thaw } from './freeze.ts'
 import { CHEST_BANNER, CHEST_EVOLVE_BANNER, FREEZE_JACKPOT, MAX_FRAME_STEP, WAVE_BANNER } from './game/tuning.ts'
-import type { BossKindId, ChestReward, Choice, GameEvent, PlaceId, RunResult, WeaponId } from './game/types.ts'
+import type { BossKindId, ChestReward, Choice, GameEvent, HatId, PlaceId, RunResult, WeaponId } from './game/types.ts'
 import { xpToNext } from './game/xp.ts'
 import { bindKeyboard } from './input/keyboard.ts'
 import { createLoop, type LoopStatus } from './loop.ts'
@@ -118,7 +120,7 @@ import type { ExtraRecord } from './progress/records.ts'
 import { dailyStreak, loadSave, startDailyTry } from './progress/save.ts'
 import { applyUpgrades, purchase, upgradeLevels, type UpgradeId } from './progress/upgrades.ts'
 import { pickStartWeapon, startWeaponFor, withStartWeapon } from './progress/achievements.ts'
-import { characterFor, pickCharacter } from './progress/characters.ts'
+import { characterFor, hatFor, pickCharacter, pickHat } from './progress/characters.ts'
 import { levelOpen } from './progress/unlocks.ts'
 import { encodeSave, restoreSave } from './progress/savecode.ts'
 import { betweenRuns, registerWorker, watchUpdates, type Updates } from './pwa/register.ts'
@@ -208,6 +210,9 @@ function newRun(seed: number = randomSeed(), config: RunConfig = upgradedConfig(
 /** The run being played, or Hagy standing on the street behind the start screen. */
 let run: Run = newRun()
 
+/** The hat whoever is played wears (the save's while earned), read again on each run and pick. */
+let wornHat: HatId | null = hatFor(loadSave(defaultStorage()))
+
 /** The new version waiting behind this page's worker, once the worker is registered (a build only). */
 let updates: Updates | null = null
 /**
@@ -278,6 +283,7 @@ const scene = createScene({
   facePhoto,
   calm: () => reducedMotion.matches,
   bossPhoto: (boss: BossKindId) => bossPhotos.get(boss)?.image() ?? null,
+  hat: () => wornHat,
 })
 const controls = createTouchControls(loop.input, () => canvas.camera())
 const keyboard = bindKeyboard(loop.input, {
@@ -314,7 +320,7 @@ const places = createPlaces(
 )
 const daily = createDaily({ onPlay: startDaily, onClose: closeDaily })
 const weapons = createStartWeapons({ onPick: pickWeapon, onClose: closeWeapons })
-const characters = createCharacters({ onPick: pickCharacterFor, onClose: closeCharacters }, facePhoto)
+const characters = createCharacters({ onPick: pickCharacterFor, onHat: pickHatFor, onClose: closeCharacters }, facePhoto)
 const levelUp = createLevelUp({ onPick: pick, onReroll: reroll, onBlock: block })
 const stall = createSeller({ onBuy: buyFromStall, onLeave: leaveStall })
 const chestReel = createChestReel(
@@ -485,6 +491,7 @@ function sideways(): boolean {
 function startRun(next: () => Run = () => newRun()): void {
   if (sideways()) return
   run = next()
+  wornHat = hatFor(loadSave(defaultStorage()))
   // A referee's own clips (if content.ts names any) play in a run as him; the group's otherwise.
   audio.loadVoices(voicesFor(run.config.character))
   freezeLeft = 0
@@ -683,6 +690,14 @@ function pickCharacterFor(id: CharacterId): void {
   closeCharacters()
 }
 
+/** An earned hat (or none) was put on: saved and worn at once (Hagy behind the screen too); the list stays open. */
+function pickHatFor(id: HatId | null): void {
+  const picked = pickHat(defaultStorage(), id)
+  wornHat = hatFor(picked.save)
+  characters.show(charactersView(picked.save))
+  draw()
+}
+
 /** An open place was picked: the run starts there, at the level picked under its row. */
 function pickPlace(id: PlaceId, picked: number): void {
   place = id
@@ -773,6 +788,7 @@ function restoreCode(code: string): void {
   const restored = restoreSave(defaultStorage(), code)
   const save = loadSave(defaultStorage())
   if (restored.ok) settings.clearRestore()
+  wornHat = hatFor(save)
   settings.show(settingsView(save, audio.isMuted(), restoreNote(restored), numbersOn))
   screens.setBank(save.coins)
   syncInstall()

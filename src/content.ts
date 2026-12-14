@@ -15,6 +15,7 @@ import type {
   EvolvedWeaponId,
   FillerId,
   FoodLook,
+  HatId,
   MergedWeaponId,
   PassiveId,
   PlaceId,
@@ -276,6 +277,11 @@ export interface Content {
   bosses: BossContent[]
   /** The playable characters, by id (game/characters.ts): their names, and the referees' photos and voices. */
   characters: CharactersContent
+  /**
+   * The hats any character can wear, by id (game/characters.ts `HAT_IDS`), as named under the hat
+   * picker's row. Short: about 12 letters at most, one line on a 320 px phone.
+   */
+  hats: Record<HatId, string>
   /** The places, by id, in the order they open (game/places.ts). */
   places: Record<PlaceId, PlaceText>
   /** A won place's level marks and picker on the places screen (`LevelWords`). */
@@ -327,6 +333,13 @@ export const CONTENT: Content = {
     linesman: { name: 'הקוון', photo: null, voices: {} },
     fourth: { name: 'השופט הרביעי', photo: null, voices: {} },
     'var-ref': { name: 'שופט ה-VAR', photo: null, voices: {} },
+  },
+  hats: {
+    cap: 'כובע מצחייה',
+    crown: 'כתר',
+    'party-hat': 'כובע מסיבה',
+    beret: 'כומתה',
+    headphones: 'אוזניות',
   },
   places: {
     street: { name: 'הרחוב', text: 'כל השכונה יצאה לצעוק עליו', in: 'ברחוב', beats: 'הרחוב ניצח', heats: 'הרחוב מתחמם!', silenced: 'המקהלה השתתקה.' },

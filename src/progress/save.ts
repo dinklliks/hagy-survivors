@@ -6,8 +6,8 @@
 // never written over, so going back to the newer game loses nothing.
 // Only `survivors:` keys are ever read or written (the mute setting is audio.ts's own key).
 
-import { CHARACTER_IDS, type CharacterId } from '../game/characters.ts'
-import type { Ms, WeaponId } from '../game/types.ts'
+import { CHARACTER_IDS, HAT_IDS, type CharacterId } from '../game/characters.ts'
+import type { HatId, Ms, WeaponId } from '../game/types.ts'
 import { WEAPON_IDS } from '../game/weapons.ts'
 import type { KeyValueStorage } from '../storage.ts'
 
@@ -36,6 +36,9 @@ export const MIGRATIONS: readonly Migration[] = [
   // 4 → 5: `placeLevels`, no level won yet (a place won so far was won at level 0, the base, which
   // `placesWon` already records; a value already there is kept).
   (old) => ({ placeLevels: {}, ...old }),
+  // 5 → 6 (Phase 8, shared by the hats and the album): `hat`, none worn (a value already there is
+  // kept; the reader checks it).
+  (old) => ({ hat: null, ...old }),
 ]
 
 export const SAVE_VERSION = MIGRATIONS.length + 1
@@ -92,6 +95,11 @@ export interface Save {
    * won has no entry (its level-0 win is in `placesWon`). Unknown ids are kept (a newer game's place).
    */
   readonly placeLevels: Readonly<Record<string, number>>
+  /**
+   * The hat every character wears, or `null` for none (progress/characters.ts `hatFor` checks it is
+   * earned). Looks only: it is never in a run's config.
+   */
+  readonly hat: HatId | null
 }
 
 export const EMPTY_STATS: LifetimeStats = {
@@ -126,6 +134,7 @@ export function emptySave(version: number = SAVE_VERSION): Save {
     character: DEFAULT_CHARACTER,
     characters: [],
     placeLevels: {},
+    hat: null,
   }
 }
 
@@ -208,6 +217,11 @@ function readCharacter(value: unknown): CharacterId {
   return CHARACTER_IDS.find((id) => id === value) ?? DEFAULT_CHARACTER
 }
 
+/** A known hat, else none (a newer game's hat reads as none). */
+function readHat(value: unknown): HatId | null {
+  return HAT_IDS.find((id) => id === value) ?? null
+}
+
 /** The version a saved object claims; a missing or bad one reads as 1, the first ever written. */
 export function savedVersion(value: unknown): number {
   const version = isObject(value) ? value.version : undefined
@@ -244,6 +258,7 @@ export function readSave(value: unknown, migrations: readonly Migration[] = MIGR
     character: readCharacter(saved.character),
     characters: ids(saved.characters),
     placeLevels: record(saved.placeLevels, isCount),
+    hat: readHat(saved.hat),
   }
 }
 

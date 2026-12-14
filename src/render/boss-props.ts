@@ -1,5 +1,5 @@
 // The shared kit of props worn and held by the bobbleheads (bobblehead.ts): the bosses' looks, the
-// playable characters' (`CHARACTER_LOOKS`), and Hagy's hats (task 8.3) later. Each prop is drawn in the
+// playable characters' (`CHARACTER_LOOKS`), and the hats any character can wear (`HAT_PROPS`). Each prop is drawn in the
 // bobblehead's own metres (bobblehead.ts sizes, before any figure scale) around one anchor of
 // `bobbleLayout`: the head's centre, the neck (the torso's top), the right hand, or the hips (the
 // torso's bottom). It is painted once per sheet scale into its own small canvas (like sprites.ts'
@@ -13,7 +13,7 @@
 // The props: a scarf, a giant megaphone, a flag, a tie tied round the head, headphones, a DJ's
 // turntable, a beret, a clipboard, sunglasses, a whistle, a rescue ring, a cap, a matkot paddle,
 // a big hairdo, a handkerchief raised for the hora, a general's cap, a general's ribbons, a crown,
-// and the body's overlays: a team shirt (a white band and a badge), a uniform (a belt, pockets, a
+// a striped party hat with a pompom, and the body's overlays: a team shirt (a white band and a badge), a uniform (a belt, pockets, a
 // badge), a suit (a white shirt's V, lapels and a pocket square), red swim shorts, royal swim
 // shorts and an evening dress (a sequinned gown to the floor). Overlays are painted in their own
 // colours over the body's shirt colour, so the same uniform fits any shirt. The referees' kit: the
@@ -30,14 +30,17 @@
 // general's cap and ribbons; מלך החוף bare-chested in royal swim shorts, a crown and sunglasses.
 //
 // `CHARACTER_LOOKS` dresses the playable characters (game/characters.ts) in the player's yellow
-// shirt: Hagy bare (his hats come in task 8.3), the linesman with his flag, the fourth official with
-// his board, the VAR referee in his headset with his tablet.
+// shirt: Hagy bare, the linesman with his flag, the fourth official with his board, the VAR referee
+// in his headset with his tablet. A hat earned and picked (`HatId`) is worn by whoever is played:
+// `characterLook` puts its prop (`HAT_PROPS`: four of the bosses' own, and the party hat) in the
+// look's `hat` slot, stamped over everything else, so the VAR referee keeps his headset under it.
 //
-// `propAnchor`, `propRect`, `figureRect`, `propMetrics`, `PROP_ART`'s boxes and `BOSS_LOOKS` are
-// pure and tested; painting touches the DOM and is checked in the dev server.
+// `propAnchor`, `propRect`, `figureRect`, `propMetrics`, `PROP_ART`'s boxes, `BOSS_LOOKS`,
+// `HAT_PROPS` and `characterLook` are pure and tested; painting touches the DOM and is checked in
+// the dev server.
 
-import type { CharacterId } from '../game/characters.ts'
-import type { BossKindId } from '../game/types.ts'
+import { CHARACTER_IDS, HAT_IDS, type CharacterId } from '../game/characters.ts'
+import type { BossKindId, HatId } from '../game/types.ts'
 import { bobbleLayout, type BobbleEdge, type BobbleLayout, type DrawHead, type ScreenRect, drawBobblehead } from './bobblehead.ts'
 import type { ScreenPoint } from './camera.ts'
 import { spritePpm, type SpriteBox } from './sprites.ts'
@@ -63,6 +66,7 @@ export type PropId =
   | 'general-cap'
   | 'ribbons'
   | 'crown'
+  | 'party-hat'
   | 'team-shirt'
   | 'uniform'
   | 'suit'
@@ -156,6 +160,8 @@ export interface BossLook {
   readonly hand: PropId | null
   /** Anything else on him: the DJ's deck in front of him, the general's ribbons, the king's sunglasses. */
   readonly extra: PropId | null
+  /** A playable character's hat (`characterLook`), stamped last, over his head prop; bosses have none. */
+  readonly hat?: PropId | null
 }
 
 /** The bride's mother's gown: its bodice is her shirt colour, its skirt an overlay (`evening-dress`). */
@@ -191,6 +197,28 @@ export const CHARACTER_LOOKS: Readonly<Record<CharacterId, BossLook>> = {
   linesman: { shirt: PLAYER_SHIRT, body: null, head: null, hand: 'offside-flag', extra: null },
   fourth: { shirt: PLAYER_SHIRT, body: null, head: null, hand: 'number-board', extra: null },
   'var-ref': { shirt: PLAYER_SHIRT, body: null, head: 'headset', hand: 'tablet', extra: null },
+}
+
+/** Each hat's prop in the kit: the matkot champion's cap, the beach king's crown, the sergeant's beret, the DJ's headphones. */
+export const HAT_PROPS: Readonly<Record<HatId, PropId>> = {
+  cap: 'cap',
+  crown: 'crown',
+  'party-hat': 'party-hat',
+  beret: 'beret',
+  headphones: 'headphones',
+}
+
+/** Every character's look with every hat, made once (the scene picks one per frame). */
+const HATTED_LOOKS: ReadonlyMap<CharacterId, ReadonlyMap<HatId, BossLook>> = new Map(
+  CHARACTER_IDS.map((id) => [
+    id,
+    new Map(HAT_IDS.map((hat) => [hat, { ...CHARACTER_LOOKS[id], hat: HAT_PROPS[hat] }])),
+  ]),
+)
+
+/** Character `id`'s look wearing `hat` (`null`: his own look, bare-headed but for his kit). */
+export function characterLook(id: CharacterId, hat: HatId | null): BossLook {
+  return (hat === null ? undefined : HATTED_LOOKS.get(id)?.get(hat)) ?? CHARACTER_LOOKS[id]
 }
 
 // ---------- The art ----------
@@ -464,6 +492,35 @@ function paintCrown(ctx: Ctx): void {
   disc(ctx, 0, -0.59, 0.055, GEM_RED)
   disc(ctx, -0.28, -0.59, 0.04, GEM_BLUE)
   disc(ctx, 0.28, -0.59, 0.04, GEM_BLUE)
+  ctx.restore()
+}
+
+const PARTY = '#3a86ff'
+const PARTY_STRIPE = '#ffd23f'
+const POMPOM = '#ff2e88'
+/** The party hat's tilt, to his right (radians). */
+const PARTY_TILT = 0.15
+
+function paintPartyHat(ctx: Ctx): void {
+  // A cone on the crown of his head, tipped to one side, with two stripes, a band and a pompom.
+  ctx.save()
+  ctx.rotate(PARTY_TILT)
+  ctx.beginPath()
+  ctx.moveTo(-0.34, -0.5)
+  ctx.lineTo(0, -1.08)
+  ctx.lineTo(0.34, -0.5)
+  ctx.closePath()
+  finish(ctx, PARTY)
+  ctx.save()
+  ctx.clip()
+  ctx.fillStyle = PARTY_STRIPE
+  ctx.fillRect(-0.4, -0.66, 0.8, 0.07)
+  ctx.fillRect(-0.4, -0.86, 0.8, 0.06)
+  ctx.restore()
+  ctx.beginPath()
+  ctx.ellipse(0, -0.5, 0.36, 0.07, 0, 0, Math.PI * 2)
+  finish(ctx, PARTY_STRIPE)
+  disc(ctx, 0, -1.08, 0.08, POMPOM)
   ctx.restore()
 }
 
@@ -955,6 +1012,7 @@ export const PROP_ART: Readonly<Record<PropId, PropArt>> = {
   handkerchief: { anchor: 'hand', under: false, box: { left: 0.08, right: 0.6, up: 0.92, down: 0.08 }, paint: paintHandkerchief },
   'general-cap': { anchor: 'head', under: false, box: { left: 0.71, right: 0.71, up: 0.98, down: 0 }, paint: paintGeneralCap },
   crown: { anchor: 'head', under: false, box: { left: 0.68, right: 0.7, up: 1.19, down: 0 }, paint: paintCrown },
+  'party-hat': { anchor: 'head', under: false, box: { left: 0.4, right: 0.55, up: 1.2, down: 0 }, paint: paintPartyHat },
   ribbons: { anchor: 'hips', under: true, box: { left: 0, right: 0.24, up: 0.26, down: 0 }, paint: paintRibbons },
   turntable: { anchor: 'hips', under: false, box: { left: 0.62, right: 0.62, up: 0.3, down: 0.36 }, paint: paintTurntable },
   'team-shirt': { anchor: 'hips', under: true, box: { left: 0.27, right: 0.27, up: 0.45, down: 0.04 }, paint: paintTeamShirt },
@@ -1057,6 +1115,7 @@ export function createLookDrawer(): LookDrawer {
     stamp(ctx, current.head, false)
     stamp(ctx, current.hand, false)
     stamp(ctx, current.extra, false)
+    stamp(ctx, current.hat ?? null, false)
   }
 
   return {
@@ -1072,4 +1131,21 @@ export function createLookDrawer(): LookDrawer {
       drawBobblehead(ctx, feet, figureScale, look.shirt, dressedHead, edge)
     },
   }
+}
+
+/**
+ * Paints hat `id` on its own (a picker's swatch), centred on `x`, `y` and fitted into a square of
+ * `size` px of `ctx`'s current space. Painted afresh each call: for a few still buttons only.
+ */
+export function paintHat(ctx: Ctx, id: HatId, x: number, y: number, size: number): void {
+  const art = PROP_ART[HAT_PROPS[id]]
+  const b = art.box
+  const span = Math.max(b.left + b.right, b.up + b.down)
+  if (!(span > 0) || !(size > 0)) return
+  const s = size / span
+  ctx.save()
+  ctx.translate(x - ((b.right - b.left) / 2) * s, y - ((b.down - b.up) / 2) * s)
+  ctx.scale(s, s)
+  art.paint(ctx)
+  ctx.restore()
 }

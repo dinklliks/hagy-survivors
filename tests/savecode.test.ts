@@ -33,6 +33,7 @@ const FULL: Save = {
   character: 'linesman',
   characters: ['linesman'],
   placeLevels: { street: 2 },
+  hat: 'crown',
 }
 
 /** A code made by hand: `head` signed with the real checksum. */

@@ -43,9 +43,9 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** `value` without its empty entries (0, '', false, [], {}), nested objects too; `undefined` if nothing is left. */
+/** `value` without its empty entries (0, '', false, null, [], {}), nested objects too; `undefined` if nothing is left. */
 function compact(value: unknown): unknown {
-  if (value === 0 || value === '' || value === false) return undefined
+  if (value === 0 || value === '' || value === false || value === null) return undefined
   if (Array.isArray(value)) return value.length === 0 ? undefined : value
   if (!isObject(value)) return value
   const kept = Object.entries(value)
